@@ -3,8 +3,8 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { 
     ArrowLeft, Trophy as TrophyIcon, Swords, ClipboardCheck, Award, 
-    Target, TrendingUp, Activity, ShieldCheck, Zap, Download, Loader2, X, 
-    MessageSquare, Send, BookOpen 
+    Target, TrendingUp, Activity, Zap, Download, Loader2, X, 
+    MessageSquare, Send, BookOpen, Flag 
 } from 'lucide-react';
 import { 
     LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, 
@@ -167,46 +167,55 @@ export default function PlayerDashboard({
 
     const myJournals = playerJournals ? playerJournals.filter(j => j.studentId === student.id) : [];
 
+    const isModal = Boolean(onClose);
+
     return (
-        <div className="fixed inset-0 z-[300] bg-slate-900/60 backdrop-blur-xl flex justify-center p-0 md:p-6 overflow-y-auto animate-in fade-in zoom-in-95 duration-300">
-            <div className="bg-slate-50/90 w-full max-w-7xl min-h-screen md:min-h-0 md:rounded-[3rem] shadow-2xl border border-white/20 flex flex-col relative">
+        <div className={isModal ? "fixed inset-0 z-[300] bg-slate-900/60 backdrop-blur-xl flex justify-center p-0 md:p-6 overflow-y-auto animate-in fade-in zoom-in-95 duration-300" : "w-full animate-in fade-in duration-300"}>
+            <div className={`bg-slate-50/90 w-full max-w-7xl ${isModal ? 'min-h-screen md:min-h-0 shadow-2xl' : 'shadow-sm'} rounded-3xl md:rounded-[3rem] border border-slate-200/60 flex flex-col relative`}>
                 
                 {/* Header */}
-                <div className="sticky top-0 z-50 bg-white/70 backdrop-blur-lg px-8 py-6 border-b border-slate-200/50 flex items-center justify-between md:rounded-t-[3rem]">
-                    <div className="flex items-center gap-6">
+                <div className={`${isModal ? 'sticky top-0 z-50' : ''} bg-white/80 backdrop-blur-lg px-5 sm:px-8 py-5 border-b border-slate-200/50 flex items-center justify-between rounded-t-3xl md:rounded-t-[3rem]`}>
+                    <div className="flex items-center gap-4 sm:gap-6">
                         {onClose && (
-                            <button onClick={onClose} className="p-3 bg-white text-slate-500 hover:text-blue-600 rounded-full shadow-sm hover:shadow-md transition-all active:scale-95 border border-slate-100">
+                            <button onClick={onClose} className="p-2.5 sm:p-3 bg-white text-slate-500 hover:text-blue-600 rounded-full shadow-sm hover:shadow-md transition-all active:scale-95 border border-slate-100">
                                 <ArrowLeft size={20} strokeWidth={2.5}/>
                             </button>
                         )}
-                        <h3 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-slate-800 to-slate-500 tracking-tight">
+                        <h3 className="text-base sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-slate-800 to-slate-500 tracking-tight">
                             PLAYER INTELLIGENCE
                         </h3>
                     </div>
-                    <div className="flex items-center gap-4">
-                        <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="hidden md:flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-6 py-2.5 rounded-full font-bold text-sm shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 hover:-translate-y-0.5 transition-all disabled:opacity-50">
+                    <div className="flex items-center gap-3">
+                        <button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 sm:px-6 py-2.5 rounded-full font-bold text-xs sm:text-sm shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 hover:-translate-y-0.5 transition-all disabled:opacity-50">
                             {isGeneratingPDF ? <Loader2 className="animate-spin" size={16}/> : <Download size={16}/>}
-                            Export Portfolio
+                            <span className="hidden sm:inline">Export Portfolio</span>
+                            <span className="sm:hidden">匯出 PDF</span>
                         </button>
                         {onClose && <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-800 transition-colors md:hidden"><X size={24}/></button>}
                     </div>
                 </div>
 
-                <div className="p-6 md:p-12 space-y-12 overflow-y-auto">
+                <div className="p-4 sm:p-6 md:p-10 space-y-8 md:space-y-12 overflow-y-auto">
                     
                     {/* Hero Section */}
-                    <div className="flex flex-col md:flex-row items-center gap-8 text-center md:text-left bg-white p-10 rounded-[3rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden">
+                    <div className="flex flex-col md:flex-row items-center gap-6 md:gap-8 text-center md:text-left bg-white p-6 sm:p-10 rounded-3xl md:rounded-[3rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-bl from-blue-50 via-indigo-50/50 to-transparent rounded-bl-full pointer-events-none"></div>
-                        <div className="w-32 h-32 md:w-40 md:h-40 bg-slate-100 rounded-[2.5rem] flex items-center justify-center text-6xl font-black text-slate-300 border-8 border-white shadow-xl uppercase shrink-0 relative z-10 overflow-hidden">
-                            {student.photo_url ? <img src={student.photo_url} alt={student.name} className="w-full h-full object-cover"/> : student.name[0]}
+                        <div className="w-28 h-28 md:w-40 md:h-40 bg-slate-100 rounded-[2rem] md:rounded-[2.5rem] flex items-center justify-center text-5xl md:text-6xl font-black text-slate-300 border-8 border-white shadow-xl uppercase shrink-0 relative z-10 overflow-hidden">
+                            {student.photo_url ? <img src={student.photo_url} alt={student.name} className="w-full h-full object-cover"/> : student.name?.[0]}
                         </div>
-                        <div className="relative z-10">
-                            <h2 className="text-5xl md:text-6xl font-black text-slate-800 tracking-tight mb-2">{student.name}</h2>
-                            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 text-sm font-bold">
-                                <span className="bg-slate-100 text-slate-600 px-4 py-1.5 rounded-full uppercase tracking-widest">Class {student.class}</span>
-                                <span className="bg-blue-50 text-blue-600 px-4 py-1.5 rounded-full uppercase tracking-widest">{student.squashClass || 'Team Player'}</span>
-                                <span className="bg-amber-50 text-amber-600 px-4 py-1.5 rounded-full flex items-center gap-1 uppercase tracking-widest"><Award size={14}/> {student.badge || '無章'}</span>
+                        <div className="relative z-10 flex-1">
+                            <h2 className="text-3xl sm:text-5xl md:text-6xl font-black text-slate-800 tracking-tight mb-3">{student.name}</h2>
+                            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
+                                <span className="bg-slate-100 text-slate-600 px-3.5 py-1.5 rounded-full uppercase tracking-widest">Class {student.class}</span>
+                                <span className="bg-blue-50 text-blue-600 px-3.5 py-1.5 rounded-full uppercase tracking-widest">{student.squashClass || 'Team Player'}</span>
+                                <span className="bg-amber-50 text-amber-600 px-3.5 py-1.5 rounded-full flex items-center gap-1 uppercase tracking-widest"><Award size={14}/> {student.badge || '無章'}</span>
                             </div>
+                            {student.seasonGoal && (
+                                <div className="mt-4 inline-flex items-center gap-2 bg-indigo-50/80 border border-indigo-100 text-indigo-700 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold max-w-xl">
+                                    <Flag size={15} className="shrink-0 text-indigo-500" />
+                                    <span className="text-left">本季目標：{student.seasonGoal}</span>
+                                </div>
+                            )}
                         </div>
                     </div>
 

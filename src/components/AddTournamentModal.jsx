@@ -1,7 +1,7 @@
 // src/components/AddTournamentModal.jsx (Version 5.2 - Team Formation)
 
 import React, { useState } from 'react';
-import { X, Swords, Loader2, CalendarRange, Clock, Users, Target, LayoutTemplate, UserPlus, Trash2 } from 'lucide-react';
+import { X, Swords, Users, Target, LayoutTemplate } from 'lucide-react';
 import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 import { generateRoundRobinSchedule, generateKnockoutSchedule } from '../utils/scheduler';

@@ -33,7 +33,7 @@ export default function TemplateDownloader({ type }) {
             fileName = 'schedule_template.csv';
             
         } else {
-            console.warn(`TemplateDownloader: 未知的範本類型 -> ${type}`);
+            console.error(`TemplateDownloader: 未知的範本類型 -> ${type}`);
             return;
         }
 

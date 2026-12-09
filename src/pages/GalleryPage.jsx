@@ -1,7 +1,7 @@
 // src/pages/GalleryPage.jsx (Version 3.8 - JSX Fix)
 
 import React from 'react';
-import { ArrowLeft, ImageIcon, Folder, PlusCircle, Video, ChevronRight, Trash2, Loader2, CloudDownload } from 'lucide-react';
+import { ArrowLeft, ImageIcon, Folder, PlusCircle, Video, ChevronRight, Trash2, CloudDownload } from 'lucide-react';
 import { PageHeader, Card, PrimaryButton, SecondaryButton } from '../components/ui.jsx';
 
 export default function GalleryPage({

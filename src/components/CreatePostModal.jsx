@@ -9,7 +9,6 @@ import { useFeedback } from '../context/FeedbackContext';
 export default function CreatePostModal({ onClose, currentUserInfo, role, appId }) {
     const { toast } = useFeedback();
     const [content, setContent] = useState('');
-    const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -18,7 +17,6 @@ export default function CreatePostModal({ onClose, currentUserInfo, role, appId 
         const file = e.target.files[0];
         if (file) {
             try {
-                setImageFile(file);
                 const compressedDataUrl = await compressImage(file, 0.7);
                 setImagePreview(compressedDataUrl);
             } catch (err) {
@@ -102,7 +100,7 @@ export default function CreatePostModal({ onClose, currentUserInfo, role, appId 
                         <div className="relative mb-4 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50">
                             <button 
                                 type="button"
-                                onClick={() => { setImageFile(null); setImagePreview(''); }}
+                                onClick={() => { setImagePreview(''); }}
                                 className="absolute top-2 right-2 p-1.5 bg-slate-900/50 text-white rounded-full hover:bg-slate-900 transition-colors"
                             >
                                 <X size={16} />

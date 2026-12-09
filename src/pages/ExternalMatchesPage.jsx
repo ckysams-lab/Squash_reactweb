@@ -1,7 +1,7 @@
 // src/pages/ExternalMatchesPage.jsx (Version 2.1 - Batch Input)
 
 import React, { useState, useMemo } from 'react';
-import { BookMarked, Save, Globe, Trophy, User, X, PlusCircle, Trash2 } from 'lucide-react';
+import { BookMarked, Save, PlusCircle, Trash2 } from 'lucide-react';
 import { writeBatch, collection, doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { APP_ID } from '../config';

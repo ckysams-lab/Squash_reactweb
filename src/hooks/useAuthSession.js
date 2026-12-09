@@ -1,0 +1,148 @@
+// src/hooks/useAuthSession.js — 集中管理 Firebase Auth 狀態、Custom Claims 角色驗證與登入/登出流程
+import { useState, useEffect, useCallback } from 'react';
+import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
+import { APP_ID } from '../config';
+
+export function useAuthSession({ students = [], toast, navigate }) {
+  const [user, setUser] = useState(null);
+  const [role, setRole] = useState(null);
+  const [appId, setAppId] = useState(APP_ID);
+  const [currentUserInfo, setCurrentUserInfo] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showLoginModal, setShowLoginModal] = useState(true);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      if (!u) {
+        setUser(null);
+        setRole(null);
+        setCurrentUserInfo(null);
+        setShowLoginModal(true);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const tokenResult = await u.getIdTokenResult();
+        const claims = tokenResult?.claims || {};
+        if (claims.tenantId) setAppId(claims.tenantId);
+
+        const resolvedRole =
+          claims.role === 'admin' || claims.role === 'student'
+            ? claims.role
+            : u.email?.toLowerCase().endsWith('@bcklas.squash')
+            ? 'student'
+            : 'admin';
+
+        setUser(u);
+        setRole(resolvedRole);
+        setShowLoginModal(false);
+      } catch (err) {
+        console.error('Failed to resolve auth token claims:', err);
+        setUser(u);
+        setRole(u.email?.toLowerCase().endsWith('@bcklas.squash') ? 'student' : 'admin');
+        setShowLoginModal(false);
+      } finally {
+        setLoading(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (role === 'student' && user?.email) {
+      const normalized = user.email.toLowerCase();
+      const matched = students.find((s) => s.authEmail?.toLowerCase() === normalized);
+      if (matched) {
+        setCurrentUserInfo(matched);
+      } else {
+        setCurrentUserInfo((prev) => prev || { name: '同學', authEmail: normalized });
+      }
+    } else if (role === 'admin') {
+      setCurrentUserInfo(null);
+    }
+  }, [role, user, students]);
+
+  const handleLogin = useCallback(
+    async (type, credentials) => {
+      if (type === 'admin') {
+        const { email, password } = credentials;
+        if (!email || !password) {
+          toast.warning('請輸入教練電郵和密碼');
+          return;
+        }
+        try {
+          const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+          const tokenResult = await cred.user.getIdTokenResult();
+          const claimRole = tokenResult?.claims?.role;
+          const isStudentAccount =
+            claimRole === 'student' || cred.user.email?.toLowerCase().endsWith('@bcklas.squash');
+
+          if (isStudentAccount) {
+            await signOut(auth);
+            toast.error('此帳號為學員帳號，請切換至「學員入口」登入。');
+            return;
+          }
+          if (tokenResult?.claims?.tenantId) setAppId(tokenResult.claims.tenantId);
+          setRole('admin');
+          setShowLoginModal(false);
+          navigate('/competitions');
+          toast.success('歡迎回來，教練！');
+        } catch (error) {
+          console.error('Admin Login failed', error);
+          toast.error('登入失敗：請確認教練帳號密碼是否正確');
+        }
+      } else {
+        const { classStr, classNo, password } = credentials;
+        if (!classStr || !classNo || !password) {
+          toast.warning('請輸入班別、班號和密碼');
+          return;
+        }
+        const studentAuthEmail = `${classStr.toLowerCase().trim()}${classNo.trim()}@bcklas.squash`;
+        try {
+          const cred = await signInWithEmailAndPassword(auth, studentAuthEmail, password);
+          const tokenResult = await cred.user.getIdTokenResult();
+          if (tokenResult?.claims?.tenantId) setAppId(tokenResult.claims.tenantId);
+          const matchedStudent = students.find((s) => s.authEmail?.toLowerCase() === studentAuthEmail);
+          if (matchedStudent) {
+            setCurrentUserInfo(matchedStudent);
+          } else {
+            setCurrentUserInfo({ name: '同學', authEmail: studentAuthEmail });
+          }
+          setRole('student');
+          setShowLoginModal(false);
+          navigate('/competitions');
+          toast.success('登入成功！');
+        } catch (error) {
+          console.error('Student Login failed', error);
+          toast.error('登入失敗：請確認班別、班號和密碼是否正確');
+        }
+      }
+    },
+    [students, toast, navigate]
+  );
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await signOut(auth);
+      setRole(null);
+      setCurrentUserInfo(null);
+      setShowLoginModal(true);
+      navigate('/');
+    } catch (e) {
+      console.error('Logout error', e);
+    }
+  }, [navigate]);
+
+  return {
+    user,
+    role,
+    appId,
+    currentUserInfo,
+    setCurrentUserInfo,
+    loading,
+    showLoginModal,
+    handleLogin,
+    handleLogout,
+  };
+}

@@ -3,9 +3,9 @@
 
 import React, { useMemo, useState } from 'react';
 import { 
-    Award, Columns, History, PlusCircle, Trophy, UserCog, 
-    Medal, Calendar as CalendarIcon, Users, User, Filter, 
-    ArrowUpRight, Crown, Trash2 // 👉 修復：補回這兩個缺失的圖示
+    Award, Columns, History, PlusCircle, Trophy, 
+    Medal, Calendar as CalendarIcon, Users, Filter, 
+    ArrowUpRight, Crown, Trash2
 } from 'lucide-react';
 
 // 輔助函數：根據日期計算學年 (例如 2023-10-15 -> "23/24 學年")

@@ -3,8 +3,8 @@
 // 加入「雙重比對機制 (ID + 姓名)」，確保早期未綁定 ID 的賽事紀錄也能正確轉換為狀態燈。
 
 import React, { useState } from 'react';
-import { Search, Trophy as TrophyIcon, Crown, Info, Globe, Trash2, Swords, X, Target, Zap, Plus, Minus, Activity } from 'lucide-react';
-import { BADGE_DATA, ACHIEVEMENT_DATA } from '../constants/data';
+import { Search, Trophy as TrophyIcon, Crown, Trash2, Swords, X, Target, Plus, Minus } from 'lucide-react';
+import { BADGE_DATA } from '../constants/data';
 
 import { PageHeader, Card } from '../components/ui';
 import { useFeedback } from '../context/FeedbackContext';

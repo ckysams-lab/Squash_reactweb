@@ -1,7 +1,7 @@
 // src/components/LiveScoreboardDisplay.jsx (Version 4.5 - Full Score Sheet)
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Maximize2, Minimize2, X, ListChecks } from 'lucide-react';
+import { Maximize2, X, ListChecks } from 'lucide-react';
 
 const AnimatedNumber = ({ value }) => {
     const [animate, setAnimate] = useState(false);

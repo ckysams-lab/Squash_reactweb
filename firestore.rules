@@ -7,14 +7,8 @@ rules_version = '2';
 // 設計原則：
 //   1. 租戶（tenant）與角色（role）一律取自 Auth Custom Claims，永不信任
 //      客戶端可寫的 localStorage / 前端變數。
-//   2. 學生本人驗證透過 Firebase Auth 簽發的不可偽造 token.email 與
-//      students 文件的 authEmail 欄位比對。
+//   2. 學生本人驗證透過 Firebase Auth 簽發的不可偽造 token.email / auth.uid。
 //   3. 預設拒絕：任何未明確允許的路徑一律拒絕。
-//
-// ⚠️ 部署前置條件（順序不可顛倒）：
-//   先設定好 ADMIN_EMAILS 並執行 scripts/set-claims.mjs，再部署本規則：
-//     ADMIN_EMAILS="coach@example.com" node scripts/set-claims.mjs
-//     firebase deploy --only firestore:rules
 // ============================================================================
 
 service cloud.firestore {
@@ -45,6 +39,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/artifacts/$(t)/public/data/students/$(studentId))
         && get(/databases/$(database)/documents/artifacts/$(t)/public/data/students/$(studentId)).data.authEmail == request.auth.token.email;
     }
+    // 驗證學員僅改動 rsvps Map 中屬於自己 request.auth.uid 的鍵值
+    function isOwnRsvpUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvps'])
+        && request.resource.data.rsvps is map
+        && request.resource.data.rsvps.diff(resource.data.get('rsvps', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
 
     match /artifacts/{appId}/public/data {
 
@@ -62,7 +62,7 @@ service cloud.firestore {
         allow read, write: if isAdminOf(appId);
       }
 
-      // 3. 學員資料：成員可讀；管理員可完整讀寫；學生僅可更新自己的 featuredBadges（最多 3 個）
+      // 3. 學員資料：成員可讀；管理員可完整讀寫；學員本人僅可更新 featuredBadges（最多 3 個）與 seasonGoal（最多 500 字）
       match /students/{studentId} {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
@@ -72,13 +72,13 @@ service cloud.firestore {
             && role() == 'student'
             && request.auth.token.email != null
             && resource.data.authEmail == request.auth.token.email
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'lastUpdated'])
-            && request.resource.data.featuredBadges is list
-            && request.resource.data.featuredBadges.size() <= 3
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'seasonGoal', 'lastUpdated'])
+            && (!('featuredBadges' in request.resource.data) || (request.resource.data.featuredBadges is list && request.resource.data.featuredBadges.size() <= 3))
+            && (!('seasonGoal' in request.resource.data) || (request.resource.data.seasonGoal is string && request.resource.data.seasonGoal.size() <= 500))
           );
       }
 
-      // 4. 聯賽賽事：成員可讀與更新 cheers（僅 cheers 欄位且為 list）；其餘寫入僅限管理員
+      // 4. 聯賽賽事：成員可讀與更新 cheers；其餘寫入僅限管理員
       match /league_matches/{matchId} {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
@@ -90,7 +90,19 @@ service cloud.firestore {
           );
       }
 
-      // 5. 球員成長日誌：僅管理員可建立/刪除；學生僅可回覆屬於自己的日誌（不可偽造教練日誌）
+      // 5. 訓練日程與比賽公告：管理員可完整寫入；學員僅可更新 rsvps Map 下屬於自己 uid 的報名/請假狀態
+      match /schedules/{scheduleId} {
+        allow read: if isMemberOf(appId);
+        allow create, delete: if isAdminOf(appId);
+        allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnRsvpUpdate());
+      }
+      match /competitions/{compId} {
+        allow read: if isMemberOf(appId);
+        allow create, delete: if isAdminOf(appId);
+        allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnRsvpUpdate());
+      }
+
+      // 6. 球員成長日誌：僅管理員可建立/刪除；學生僅可回覆屬於自己的日誌
       match /player_journals/{journalId} {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
@@ -104,7 +116,7 @@ service cloud.firestore {
           );
       }
 
-      // 6. 球隊動態牆（Social Feed）：成員可發布貼文（不可冒充角色/UID）、按讚與留言；作者或管理員可刪除
+      // 7. 球隊動態牆（Social Feed）：成員可發布貼文、按讚與留言；作者或管理員可刪除
       match /feed_posts/{postId} {
         allow read: if isMemberOf(appId);
         allow create: if isMemberOf(appId)
@@ -126,7 +138,7 @@ service cloud.firestore {
           || (isMemberOf(appId) && resource.data.authorUid == request.auth.uid);
       }
 
-      // 7. 其餘集合：讀限同租戶成員、寫限同租戶管理員
+      // 8. 其餘集合：讀限同租戶成員、寫限同租戶管理員
       match /{col}/{docId} {
         allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config';
         allow write: if isAdminOf(appId);

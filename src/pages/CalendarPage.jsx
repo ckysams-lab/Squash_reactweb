@@ -1,27 +1,79 @@
-// src/pages/CalendarPage.jsx (Version 3.2 - Added Delete Button)
+// src/pages/CalendarPage.jsx (Version 4.0 - Training RSVP / Leave Application & Live Detail Modal)
 
-import React from 'react';
-import { Calendar as CalendarIcon, Clock, MapPin, Upload, Filter, ChevronDown, Trash2 } from 'lucide-react'; // 👈 引入 Trash2
+import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+    Calendar as CalendarIcon, Clock, MapPin, Upload, Filter, ChevronDown,
+    Trash2, User, CheckCircle2, AlertCircle, X
+} from 'lucide-react';
 import { Calendar, momentLocalizer } from 'react-big-calendar';
 import moment from 'moment';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
+import { doc, updateDoc } from 'firebase/firestore';
 
 import { PageHeader, Card } from '../components/ui.jsx';
 import TemplateDownloader from '../components/TemplateDownloader.jsx';
+import { db, auth } from '../firebase';
+import { APP_ID } from '../config';
+import { useFeedback } from '../context/FeedbackContext';
 
 const localizer = momentLocalizer(moment);
 
 export default function CalendarPage({
     role,
+    currentUserInfo,
+    schedules = [],
     uniqueTrainingClasses,
     selectedClassFilter,
     setSelectedClassFilter,
     calendarEvents,
-    setSelectedSchedule,
     handleCSVImportSchedules,
-    // 👇 確保這裡有接收 deleteItem
-    deleteItem 
+    deleteItem,
+    appId = APP_ID
 }) {
+    const navigate = useNavigate();
+    const { toast, promptDialog } = useFeedback();
+    const [selectedScheduleId, setSelectedScheduleId] = useState(null);
+
+    // 始終由即時 schedules 陣列取得最新資料（讓學員點擊報名/請假後立即反映於畫面）
+    const activeSchedule = useMemo(
+        () => schedules.find((s) => s.id === selectedScheduleId) || null,
+        [schedules, selectedScheduleId]
+    );
+
+    const handleStudentTrainingRsvp = async (schedule, status) => {
+        const uid = auth.currentUser?.uid;
+        if (!uid || role !== 'student') return;
+
+        let reason = '';
+        if (status === 'excused') {
+            const inputReason = await promptDialog({
+                title: '申請訓練請假',
+                message: `請輸入 ${schedule.date}（${schedule.trainingClass}）的請假原因：`,
+                placeholder: '例如：身體不適 / 補習 / 校內測驗',
+                required: true,
+            });
+            if (inputReason === null) return;
+            reason = inputReason.trim();
+        }
+
+        try {
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'schedules', schedule.id), {
+                [`rsvps.${uid}`]: {
+                    studentId: currentUserInfo?.id || uid,
+                    name: currentUserInfo?.name || '學員',
+                    class: currentUserInfo?.class || '',
+                    status, // 'attending' | 'excused'
+                    reason,
+                    updatedAt: new Date().toISOString(),
+                },
+            });
+            toast.success(status === 'attending' ? '已登記出席此堂訓練！' : '已送出請假通知予教練！');
+        } catch (err) {
+            console.error('Training RSVP update failed:', err);
+            toast.error('更新狀態失敗，請檢查網路連線。');
+        }
+    };
 
     const CustomToolbar = (toolbar) => {
         const goToBack = () => toolbar.onNavigate('PREV');
@@ -35,13 +87,13 @@ export default function CalendarPage({
                     <button onClick={goToCurrent} className="px-4 py-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-blue-600 font-black">今天</button>
                     <button onClick={goToNext} className="p-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-slate-500 font-bold">&gt;</button>
                 </div>
-                <h3 className="text-xl font-black text-slate-800">{toolbar.label}</h3>
+                <h3 className="text-lg sm:text-xl font-black text-slate-800">{toolbar.label}</h3>
                 <div className="flex gap-2">
                     {['month', 'week', 'agenda'].map(view => (
                         <button 
                             key={view} 
                             onClick={() => toolbar.onView(view)} 
-                            className={`px-4 py-2 rounded-xl transition-all font-bold text-sm ${toolbar.view === view ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:bg-white hover:shadow-sm'}`}
+                            className={`px-4 py-2 rounded-xl transition-all font-bold text-xs sm:text-sm ${toolbar.view === view ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:bg-white hover:shadow-sm'}`}
                         >
                             {view === 'month' ? '月' : view === 'week' ? '週' : '列表'}
                         </button>
@@ -51,23 +103,28 @@ export default function CalendarPage({
         );
     };
 
+    const currentUid = auth.currentUser?.uid;
+    const myRsvp = activeSchedule && currentUid ? activeSchedule.rsvps?.[currentUid] : null;
+    const activeRsvpEntries = activeSchedule ? Object.values(activeSchedule.rsvps || {}) : [];
+    const attendingList = activeRsvpEntries.filter((r) => r.status === 'attending');
+    const excusedList = activeRsvpEntries.filter((r) => r.status === 'excused');
+
     return (
-        <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700 font-bold">
-            
+        <div className="space-y-6 sm:space-y-8 animate-in slide-in-from-bottom-10 duration-500 font-bold">
             <PageHeader 
                 title="訓練日程表" 
-                subtitle="查看所有訓練班的上課時間與地點" 
+                subtitle="點擊日曆課程可查看詳情、報名出席或預先向教練請假" 
                 icon={CalendarIcon} 
             />
 
-            <Card className="flex flex-col lg:flex-row items-center justify-between gap-6 overflow-visible">
+            <Card className="flex flex-col lg:flex-row items-center justify-between gap-4 sm:gap-6 overflow-visible">
                 <div className="flex-1 w-full flex flex-col sm:flex-row gap-4">
                     <div className="relative flex-1 sm:flex-none sm:w-64">
                         <Filter className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
                         <select 
                             value={selectedClassFilter} 
                             onChange={(e) => setSelectedClassFilter(e.target.value)} 
-                            className="w-full pl-12 pr-10 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-black appearance-none cursor-pointer hover:bg-slate-100 focus:border-blue-500 outline-none transition-all"
+                            className="w-full pl-12 pr-10 py-3.5 sm:py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-black appearance-none cursor-pointer hover:bg-slate-100 focus:border-blue-500 outline-none transition-all"
                         >
                             {uniqueTrainingClasses.map(cls => (
                                 <option key={cls} value={cls}>{cls === 'ALL' ? '顯示所有班別' : cls}</option>
@@ -78,9 +135,9 @@ export default function CalendarPage({
                 </div>
 
                 {role === 'admin' && (
-                    <div className="flex w-full lg:w-auto flex-col sm:flex-row gap-4">
+                    <div className="flex w-full lg:w-auto flex-col sm:flex-row gap-3 sm:gap-4">
                         <TemplateDownloader type="schedule" />
-                        <label className="bg-slate-800 text-white px-8 py-4 rounded-2xl cursor-pointer hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold active:scale-95">
+                        <label className="bg-slate-800 text-white px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl cursor-pointer hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold active:scale-95">
                             <Upload size={18}/> 批量匯入日程
                             <input type="file" className="hidden" accept=".csv" onChange={handleCSVImportSchedules}/>
                         </label>
@@ -88,8 +145,8 @@ export default function CalendarPage({
                 )}
             </Card>
 
-            <Card className="h-[800px] flex flex-col" noPadding>
-                <div className="flex-1 p-6">
+            <Card className="h-[650px] sm:h-[780px] flex flex-col" noPadding>
+                <div className="flex-1 p-3 sm:p-6">
                     <Calendar
                         localizer={localizer}
                         events={calendarEvents}
@@ -98,16 +155,15 @@ export default function CalendarPage({
                         style={{ height: '100%' }}
                         views={['month', 'week', 'agenda']}
                         components={{ toolbar: CustomToolbar }}
-                        // 當點擊日曆上的事件時，將整包資料存入 selectedSchedule
-                        onSelectEvent={(event) => setSelectedSchedule(event.resource)} 
+                        onSelectEvent={(event) => setSelectedScheduleId(event.resource?.id)}
                         eventPropGetter={(event) => {
                             let bgColor = '#3b82f6'; 
-                            if(event.resource.trainingClass.includes('精英') || event.resource.trainingClass.includes('校隊')) bgColor = '#f59e0b'; 
-                            if(event.resource.trainingClass.includes('興趣') || event.resource.trainingClass.includes('初班')) bgColor = '#10b981'; 
+                            if (event.resource.trainingClass?.includes('精英') || event.resource.trainingClass?.includes('校隊')) bgColor = '#f59e0b'; 
+                            if (event.resource.trainingClass?.includes('興趣') || event.resource.trainingClass?.includes('初班')) bgColor = '#10b981'; 
                             
                             return {
                                 style: {
-                                    backgroundColor: bgColor, borderRadius: '8px', opacity: 0.9, color: 'white', border: 'none',
+                                    backgroundColor: bgColor, borderRadius: '8px', opacity: 0.92, color: 'white', border: 'none',
                                     display: 'block', fontWeight: 'bold', fontSize: '12px', padding: '2px 6px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
                                 }
                             };
@@ -116,6 +172,121 @@ export default function CalendarPage({
                     />
                 </div>
             </Card>
+
+            {/* 訓練詳情與出席報名 / 請假 Modal */}
+            {activeSchedule && (
+                <div className="fixed inset-0 z-[300] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in" onClick={() => setSelectedScheduleId(null)}>
+                    <div className="bg-white rounded-3xl sm:rounded-[2.5rem] w-full max-w-lg p-6 sm:p-9 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-start justify-between gap-4">
+                            <h3 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-3">
+                                <span className="w-3 h-3 rounded-full bg-blue-500 shrink-0"></span>
+                                {activeSchedule.trainingClass} 訓練詳情
+                            </h3>
+                            <button onClick={() => setSelectedScheduleId(null)} className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100">
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        <div className="space-y-3 text-sm sm:text-base bg-slate-50 p-5 rounded-2xl border border-slate-100">
+                            <div className="flex items-center gap-3"><CalendarIcon size={18} className="text-slate-400"/><span className="font-bold">{activeSchedule.date}</span></div>
+                            <div className="flex items-center gap-3"><Clock size={18} className="text-slate-400"/><span className="font-bold">{activeSchedule.time || '16:00'}</span></div>
+                            <div className="flex items-center gap-3"><MapPin size={18} className="text-slate-400"/><span className="font-bold">{activeSchedule.location}</span></div>
+                            {activeSchedule.coach && (
+                                <div className="flex items-center gap-3"><User size={18} className="text-slate-400"/><span className="font-bold">{activeSchedule.coach}</span></div>
+                            )}
+                            {activeSchedule.notes && (
+                                <div className="pt-3 border-t border-slate-200/70 text-xs sm:text-sm text-slate-600">{activeSchedule.notes}</div>
+                            )}
+                        </div>
+
+                        {/* 學員專屬：報名出席 / 申請請假 */}
+                        {role === 'student' && (
+                            <div className="space-y-3">
+                                <p className="text-xs font-black text-slate-400 uppercase tracking-widest">我的出席狀態回報</p>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleStudentTrainingRsvp(activeSchedule, 'attending')}
+                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+                                            myRsvp?.status === 'attending'
+                                                ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-200'
+                                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                                        }`}
+                                    >
+                                        <CheckCircle2 size={17} /> 準時出席
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleStudentTrainingRsvp(activeSchedule, 'excused')}
+                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+                                            myRsvp?.status === 'excused'
+                                                ? 'bg-purple-600 text-white shadow-lg shadow-purple-200'
+                                                : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
+                                        }`}
+                                    >
+                                        <AlertCircle size={17} /> 申請請假
+                                    </button>
+                                </div>
+                                {myRsvp?.status === 'excused' && myRsvp.reason && (
+                                    <p className="text-xs text-purple-700 bg-purple-50 px-3.5 py-2 rounded-xl">
+                                        已登記請假原因：{myRsvp.reason}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        {/* 出席與請假名單摘要（教練與隊員皆可檢視出席人數，教練可看請假原因） */}
+                        <div className="space-y-3 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between text-xs font-black text-slate-500">
+                                <span>已回報出席：{attendingList.length} 人</span>
+                                <span>請假：{excusedList.length} 人</span>
+                            </div>
+                            {attendingList.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {attendingList.map((r, i) => (
+                                        <span key={i} className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold">
+                                            {r.name} {r.class ? `(${r.class})` : ''}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                            {role === 'admin' && excusedList.length > 0 && (
+                                <div className="space-y-1.5 bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100">
+                                    <p className="text-[11px] font-black text-purple-800">請假名單與原因：</p>
+                                    {excusedList.map((r, i) => (
+                                        <p key={i} className="text-xs text-purple-700">
+                                            • {r.name} ({r.class})：{r.reason || '未填寫原因'}
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {role === 'admin' && (
+                            <div className="pt-4 border-t border-slate-100 flex gap-3">
+                                <button
+                                    onClick={() => {
+                                        deleteItem('schedules', activeSchedule.id);
+                                        setSelectedScheduleId(null);
+                                    }}
+                                    className="flex-1 py-3.5 bg-rose-50 text-rose-600 font-black rounded-2xl hover:bg-rose-500 hover:text-white transition-all text-sm flex items-center justify-center gap-2"
+                                >
+                                    <Trash2 size={17}/> 刪除此課程
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setSelectedScheduleId(null);
+                                        navigate('/admin/attendance');
+                                    }}
+                                    className="flex-1 py-3.5 bg-blue-600 text-white font-black rounded-2xl hover:bg-blue-700 transition-all shadow-md text-sm"
+                                >
+                                    前往點名
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

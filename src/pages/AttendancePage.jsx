@@ -1,222 +1,596 @@
-// src/pages/AttendancePage.jsx (Version 1.1 - List / Grid View Toggle)
-import React, { useState } from 'react';
-import { 
-  ClipboardCheck, Clock, Star, MapPin, Info, Save, 
+// src/pages/AttendancePage.jsx (Version 2.0 - Court-side Mobile UX, Backfill Dates, Present/Late/Excused & RSVP Sync)
+import React, { useState, useMemo } from 'react';
+import {
+  ClipboardCheck, Clock, Star, MapPin, Info, Save,
   Loader2, FileBarChart, Download, Filter, CheckCircle2,
-  LayoutGrid, List 
+  LayoutGrid, List, Search, CheckSquare, RotateCcw, Calendar as CalendarIcon, AlertCircle, Trash2
 } from 'lucide-react';
+import { collection, doc, writeBatch, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { sanitizeCsvCell } from '../utils/helpers';
+import { useFeedback } from '../context/FeedbackContext';
+
+const STATUS_META = {
+  present: { label: '出席', short: 'v', bg: 'bg-emerald-500', softBg: 'bg-emerald-50 border-emerald-300 text-emerald-700', badge: 'bg-emerald-100 text-emerald-700' },
+  late: { label: '遲到', short: 'L', bg: 'bg-amber-500', softBg: 'bg-amber-50 border-amber-300 text-amber-700', badge: 'bg-amber-100 text-amber-700' },
+  excused: { label: '請假', short: 'E', bg: 'bg-purple-500', softBg: 'bg-purple-50 border-purple-300 text-purple-700', badge: 'bg-purple-100 text-purple-700' },
+};
 
 export default function AttendancePage({
-    todaySchedule,
-    pendingAttendance,
-    savePendingAttendance,
-    isUpdating,
-    attendanceClassFilter,
-    setAttendanceClassFilter,
-    exportMatrixAttendanceCSV,
-    uniqueTrainingClasses,
-    studentsInSelectedAttendanceClass,
-    attendanceLogs,
-    togglePendingAttendance
+  students = [],
+  schedules = [],
+  attendanceLogs = [],
+  uniqueTrainingClasses = ['ALL'],
+  attendanceClassFilter,
+  setAttendanceClassFilter,
+  db,
+  appId,
 }) {
-    // 1.1 新增：管理列表與網格視角的本地狀態
-    const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'list'
+  const { toast, confirmDialog } = useFeedback();
+  const todayStr = new Date().toISOString().split('T')[0];
 
-    return (
-        <div className="space-y-10 animate-in fade-in slide-in-from-bottom-6 duration-700 font-bold">
-            
-            {/* 頂部今日日程看板 (維持不變) */}
-            <div className={`p-12 rounded-[4rem] text-white flex flex-col md:flex-row justify-between items-center shadow-2xl relative overflow-hidden transition-all duration-1000 ${todaySchedule ? 'bg-gradient-to-br from-blue-600 to-indigo-700' : 'bg-slate-800'}`}>
-                <div className="absolute -right-20 -bottom-20 opacity-10 rotate-12">
-                    <ClipboardCheck size={300}/>
-                </div>
-                <div className="relative z-10">
-                    <h3 className="text-4xl font-black flex items-center gap-4 mb-4">教練點名工具 <Clock size={32}/> <span className="text-sm bg-white/20 px-3 py-1 rounded-full border border-white/30">v1.1</span></h3>
-                    <div className="flex flex-wrap gap-4">
-                        {todaySchedule ? (
-                            <>
-                                <div className="bg-white/20 backdrop-blur-md px-5 py-2 rounded-full border border-white/10 flex items-center gap-2">
-                                    <Star size={14} className="text-yellow-300 fill-yellow-300"/>
-                                    <span className="text-sm font-black">今日：{todaySchedule.trainingClass}</span>
-                                </div>
-                                <div className="bg-white/20 backdrop-blur-md px-5 py-2 rounded-full border border-white/10 flex items-center gap-2">
-                                    <MapPin size={14}/>
-                                    <span className="text-sm font-black">{todaySchedule.location}</span>
-                                </div>
-                            </>
-                        ) : (
-                            <div className="bg-slate-700/50 backdrop-blur-md px-5 py-2 rounded-full border border-white/5 flex items-center gap-2">
-                                <Info size={14}/>
-                                <span className="text-sm font-black text-slate-300">今日無預設訓練，進行一般點名</span>
-                            </div>
-                        )}
-                    </div>
-                </div>
-                <div className="relative z-10 bg-white/10 px-10 py-6 rounded-[2.5rem] backdrop-blur-md mt-10 md:mt-0 text-center border border-white/10 shadow-inner">
-                    <p className="text-[10px] uppercase tracking-[0.3em] text-blue-100 font-black opacity-60">Today's Date</p>
-                    <p className="text-2xl font-black mt-1 font-mono">{new Date().toLocaleDateString()}</p>
-                </div>
-            </div>
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedSessionId, setSelectedSessionId] = useState('AUTO');
+  const [viewMode, setViewMode] = useState('grid');
+  const [searchQuery, setSearchQuery] = useState('');
+  // { [studentId]: 'present' | 'late' | 'excused' }
+  const [pendingMap, setPendingMap] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
 
-            {/* 懸浮儲存按鈕 */}
-            {pendingAttendance.length > 0 && (
-                <div className="fixed bottom-10 right-10 z-50 animate-in fade-in slide-in-from-bottom-5 duration-300">
-                    <button 
-                        onClick={savePendingAttendance} 
-                        disabled={isUpdating}
-                        className="flex items-center gap-4 px-8 py-5 bg-blue-600 text-white rounded-3xl shadow-2xl shadow-blue-200 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-wait"
-                    >
-                        {isUpdating ? <Loader2 size={24} className="animate-spin" /> : <Save size={24} />}
-                        <div className="text-left">
-                            <span className="text-xl font-black">儲存點名紀錄</span>
-                            <span className="block text-xs text-blue-200">已選擇 {pendingAttendance.length} 位學生</span>
-                        </div>
-                    </button>
-                </div>
-            )}
+  // 找出所選日期的所有排定訓練
+  const matchingSchedules = useMemo(
+    () => schedules.filter((s) => s.date === selectedDate),
+    [schedules, selectedDate]
+  );
 
-            {/* 出席率報表匯出區 */}
-            <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 mb-8 mt-8">
-                <div className="flex items-center gap-4">
-                    <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl"><FileBarChart size={24}/></div>
-                    <div>
-                        <h4 className="font-black text-slate-800">出席率報表中心</h4>
-                        <p className="text-[10px] text-slate-400 font-bold">匯出 CSV 檢查各班出席狀況</p>
-                    </div>
-                </div>
-                <div className="flex gap-2">
-                    <button onClick={() => exportMatrixAttendanceCSV(attendanceClassFilter)} className="px-6 py-3 bg-emerald-500 text-white hover:bg-emerald-600 rounded-2xl text-xs font-black shadow-lg shadow-emerald-100 transition-all flex items-center gap-2">
-                        <Download size={16}/> 匯出班級點名總表
-                    </button>
-                </div>
-            </div>
+  const activeSchedule = useMemo(() => {
+    if (matchingSchedules.length === 0) return null;
+    if (selectedSessionId !== 'AUTO') {
+      return matchingSchedules.find((s) => s.id === selectedSessionId) || matchingSchedules[0];
+    }
+    if (attendanceClassFilter && attendanceClassFilter !== 'ALL') {
+      const byFilter = matchingSchedules.find((s) => s.trainingClass === attendanceClassFilter);
+      if (byFilter) return byFilter;
+    }
+    return matchingSchedules[0];
+  }, [matchingSchedules, selectedSessionId, attendanceClassFilter]);
 
-            {/* 班別過濾器 & 1.1 視角切換器 */}
-            <div className="bg-white p-6 rounded-[2.5rem] border border-slate-100 shadow-sm flex flex-col lg:flex-row items-center justify-between gap-6">
-                <div className="flex flex-col md:flex-row items-center gap-6 w-full">
-                    <div className="flex items-center gap-3 text-slate-400 min-w-max">
-                        <Filter size={20} /><span>選擇點名班別：</span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                        {uniqueTrainingClasses.map(cls => (
-                            <button 
-                                key={cls} 
-                                onClick={() => setAttendanceClassFilter(cls)} 
-                                className={`px-6 py-3 rounded-2xl text-sm font-black transition-all ${attendanceClassFilter === cls ? 'bg-blue-600 text-white shadow-lg shadow-blue-100' : 'bg-slate-50 text-slate-400 hover:bg-slate-100 border border-slate-100'}`}
-                            >
-                                {cls === 'ALL' ? '🌍 全部學員' : cls}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-                
-                {/* 新增：雙模式切換按鈕 */}
-                <div className="flex bg-slate-100 p-1.5 rounded-2xl border-2 border-slate-100 shrink-0">
-                    <button 
-                        onClick={() => setViewMode('grid')} 
-                        className={`p-3 rounded-xl transition-all ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                        title="網格模式"
-                    >
-                        <LayoutGrid size={20}/>
-                    </button>
-                    <button 
-                        onClick={() => setViewMode('list')} 
-                        className={`p-3 rounded-xl transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
-                        title="列表模式"
-                    >
-                        <List size={20}/>
-                    </button>
-                </div>
-            </div>
+  const effectiveTrainingClass = activeSchedule?.trainingClass
+    || (attendanceClassFilter !== 'ALL' ? attendanceClassFilter : '一般練習');
+  const effectiveLocation = activeSchedule?.location || '學校壁球場';
 
-            {/* 學生點名區：根據 viewMode 切換渲染版面 */}
-            {studentsInSelectedAttendanceClass.length > 0 ? (
-                viewMode === 'grid' ? (
-                    /* ====== 網格模式 (Grid View) ====== */
-                    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6 animate-in fade-in">
-                        {studentsInSelectedAttendanceClass.map(s => {
-                            const isAttended = todaySchedule && attendanceLogs.some(log => log.studentId === s.id && log.date === todaySchedule.date && log.trainingClass === todaySchedule.trainingClass);
-                            const isPending = pendingAttendance.includes(s.id);
-                            return (
-                                <button 
-                                    key={s.id} 
-                                    onClick={() => { if (!isAttended) togglePendingAttendance(s.id); }}
-                                    disabled={isAttended}
-                                    className={`group p-8 rounded-[3rem] border shadow-sm transition-all flex flex-col items-center text-center relative overflow-hidden 
-                                        ${isAttended 
-                                            ? 'bg-emerald-50 border-emerald-200 shadow-emerald-50 cursor-not-allowed' 
-                                            : isPending 
-                                            ? 'border-blue-500 shadow-xl shadow-blue-50 ring-4 ring-blue-100' 
-                                            : 'bg-white border-slate-100 hover:border-blue-500 hover:shadow-lg'
-                                        }`}
-                                >
-                                    <div className={`w-20 h-20 rounded-[2rem] flex items-center justify-center text-3xl mb-4 transition-all font-black uppercase 
-                                        ${isAttended ? 'bg-emerald-200 text-white rotate-12' : isPending ? 'bg-blue-600 text-white rotate-6' : 'bg-slate-50 text-slate-300 border border-slate-100 group-hover:bg-blue-100'}
-                                    `}>
-                                        {s.name[0]}
-                                    </div>
-                                    <p className={`font-black text-xl transition-all ${isAttended ? 'text-emerald-700' : isPending ? 'text-blue-600' : 'text-slate-800'}`}>{s.name}</p>
-                                    <p className="text-[10px] text-slate-400 mt-1 uppercase font-black tracking-widest">{s.class} ({s.classNo})</p>
-                                    <div className="mt-1 text-[10px] text-blue-500 font-bold truncate max-w-full px-2" title={s.squashClass}>{s.squashClass}</div>
-                                    
-                                    <div className={`absolute top-4 right-4 transition-all ${isAttended ? 'text-emerald-500' : isPending ? 'text-blue-500' : 'text-slate-100 group-hover:text-blue-100'}`}>
-                                        <CheckCircle2 size={24}/>
-                                    </div>
-                                    
-                                    {isAttended && (<div className="absolute bottom-0 left-0 right-0 bg-emerald-500 text-white text-[10px] py-1 font-black uppercase tracking-widest">已出席</div>)}
-                                    {isPending && !isAttended && (<div className="absolute bottom-0 left-0 right-0 bg-blue-600 text-white text-[10px] py-1 font-black uppercase tracking-widest">待儲存</div>)}
-                                </button>
-                            );
-                        })}
-                    </div>
-                ) : (
-                    /* ====== 列表模式 (List View) ====== */
-                    <div className="flex flex-col gap-3 animate-in fade-in">
-                        {studentsInSelectedAttendanceClass.map(s => {
-                            const isAttended = todaySchedule && attendanceLogs.some(log => log.studentId === s.id && log.date === todaySchedule.date && log.trainingClass === todaySchedule.trainingClass);
-                            const isPending = pendingAttendance.includes(s.id);
-                            return (
-                                <button 
-                                    key={s.id} 
-                                    onClick={() => { if (!isAttended) togglePendingAttendance(s.id); }}
-                                    disabled={isAttended}
-                                    className={`w-full group p-4 rounded-[2rem] border transition-all flex items-center justify-between relative overflow-hidden
-                                        ${isAttended 
-                                            ? 'bg-emerald-50 border-emerald-200 cursor-not-allowed' 
-                                            : isPending 
-                                            ? 'border-blue-500 shadow-md shadow-blue-50 ring-2 ring-blue-100 bg-white' 
-                                            : 'bg-white border-slate-100 hover:border-blue-500 hover:shadow-md'
-                                        }`}
-                                >
-                                    <div className="flex items-center gap-4">
-                                        <div className={`w-12 h-12 rounded-[1rem] flex items-center justify-center text-xl transition-all font-black uppercase shrink-0
-                                            ${isAttended ? 'bg-emerald-200 text-white' : isPending ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-400 border border-slate-100 group-hover:bg-blue-100'}
-                                        `}>
-                                            {s.name[0]}
-                                        </div>
-                                        <div className="text-left">
-                                            <p className={`font-black text-lg transition-all ${isAttended ? 'text-emerald-700' : isPending ? 'text-blue-600' : 'text-slate-800'}`}>{s.name}</p>
-                                            <p className="text-xs text-slate-400 uppercase font-black tracking-widest">{s.class} ({s.classNo}) • <span className="text-blue-500">{s.squashClass}</span></p>
-                                        </div>
-                                    </div>
-                                    
-                                    <div className="flex items-center gap-3 shrink-0">
-                                        {isAttended ? (
-                                            <span className="bg-emerald-100 text-emerald-700 text-xs px-3 py-1.5 rounded-xl font-black flex items-center gap-1"><CheckCircle2 size={16}/> 已出席</span>
-                                        ) : isPending ? (
-                                            <span className="bg-blue-100 text-blue-700 text-xs px-3 py-1.5 rounded-xl font-black flex items-center gap-1"><CheckCircle2 size={16}/> 待儲存</span>
-                                        ) : (
-                                            <span className="text-slate-300 group-hover:text-blue-400 text-xs font-black transition-colors px-3">點擊點名</span>
-                                        )}
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </div>
-                )
-            ) : (
-                <div className="py-20 text-center text-slate-300 font-bold bg-white rounded-[3rem] border border-dashed">此班別暫無學員資料</div>
-            )}
-        </div>
+  // 建立學生於所選日期 + 班別的已儲存點名紀錄索引
+  const existingLogByStudent = useMemo(() => {
+    const map = {};
+    attendanceLogs.forEach((log) => {
+      if (log.date === selectedDate && log.trainingClass === effectiveTrainingClass) {
+        map[log.studentId] = log;
+      }
+    });
+    return map;
+  }, [attendanceLogs, selectedDate, effectiveTrainingClass]);
+
+  // 取得該場次學員預先提交的 RSVP 狀態（由 studentId 對應）
+  const rsvpByStudentId = useMemo(() => {
+    const map = {};
+    if (activeSchedule?.rsvps && typeof activeSchedule.rsvps === 'object') {
+      Object.values(activeSchedule.rsvps).forEach((entry) => {
+        if (entry?.studentId) map[entry.studentId] = entry;
+      });
+    }
+    return map;
+  }, [activeSchedule]);
+
+  const visibleStudents = useMemo(() => {
+    const sorted = [...students].sort(
+      (a, b) => (a.class || '').localeCompare(b.class || '') || (a.classNo || '').localeCompare(b.classNo || '')
     );
+    return sorted.filter((s) => {
+      const matchClass = attendanceClassFilter === 'ALL' || (s.squashClass && s.squashClass.includes(attendanceClassFilter));
+      const q = searchQuery.trim().toLowerCase();
+      const matchSearch = !q
+        || (s.name || '').toLowerCase().includes(q)
+        || (s.class || '').toLowerCase().includes(q);
+      return matchClass && matchSearch;
+    });
+  }, [students, attendanceClassFilter, searchQuery]);
+
+  const setStudentPendingStatus = (studentId, status) => {
+    setPendingMap((prev) => {
+      const next = { ...prev };
+      if (next[studentId] === status) {
+        delete next[studentId];
+      } else {
+        next[studentId] = status;
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllPresent = () => {
+    const next = { ...pendingMap };
+    let added = 0;
+    visibleStudents.forEach((s) => {
+      if (!existingLogByStudent[s.id] && !next[s.id]) {
+        const rsvp = rsvpByStudentId[s.id];
+        next[s.id] = rsvp?.status === 'excused' ? 'excused' : 'present';
+        added++;
+      }
+    });
+    if (added === 0) {
+      toast.info('目前列表學員皆已點名或已在待存清單中。');
+      return;
+    }
+    setPendingMap(next);
+    toast.info(`已將 ${added} 名學員標記至待存清單（已預先請假者自動標為請假）`);
+  };
+
+  const handleDeleteExistingLog = async (log, studentName, e) => {
+    e.stopPropagation();
+    const ok = await confirmDialog({
+      title: '撤銷已儲存點名',
+      message: `確定要撤銷 ${studentName} 於 ${selectedDate}（${effectiveTrainingClass}）的點名紀錄嗎？`,
+      confirmText: '撤銷紀錄',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance_logs', log.id));
+      toast.success(`已撤銷 ${studentName} 的點名紀錄`);
+    } catch (err) {
+      console.error('Failed to delete attendance log:', err);
+      toast.error('撤銷失敗，請檢查網絡連線。');
+    }
+  };
+
+  const handleSaveAttendance = async () => {
+    const entries = Object.entries(pendingMap);
+    if (entries.length === 0) {
+      toast.warning('沒有需要儲存的點名記錄。');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const batch = writeBatch(db);
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'attendance_logs');
+
+      entries.forEach(([studentId, status]) => {
+        const student = students.find((s) => s.id === studentId);
+        if (!student) return;
+        const existing = existingLogByStudent[studentId];
+        const targetRef = existing ? doc(colRef, existing.id) : doc(colRef);
+        batch.set(targetRef, {
+          studentId: student.id,
+          name: student.name,
+          class: student.class,
+          classNo: student.classNo,
+          status, // 'present' | 'late' | 'excused'
+          trainingClass: effectiveTrainingClass,
+          date: selectedDate,
+          location: effectiveLocation,
+          timestamp: serverTimestamp(),
+        });
+      });
+
+      await batch.commit();
+      toast.success(`成功儲存 ${entries.length} 筆（${selectedDate} ${effectiveTrainingClass}）點名紀錄！`);
+      setPendingMap({});
+    } catch (err) {
+      console.error('Batch attendance save failed:', err);
+      toast.error('儲存失敗，請檢查網絡或權限。');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleExportMatrixCSV = () => {
+    const targetClass = attendanceClassFilter;
+    if (!targetClass || targetClass === 'ALL') {
+      toast.warning('請先從下方篩選器選擇一個特定班別再匯出報表。');
+      return;
+    }
+    const classStudents = students.filter((s) => s.squashClass && s.squashClass.includes(targetClass));
+    if (classStudents.length === 0) {
+      toast.info(`「${targetClass}」沒有找到任何學員。`);
+      return;
+    }
+    const classLogs = attendanceLogs.filter((l) => l.trainingClass === targetClass);
+    const uniqueDates = [...new Set(classLogs.map((l) => l.date))].sort((a, b) => a.localeCompare(b));
+    if (uniqueDates.length === 0) {
+      toast.info(`「${targetClass}」沒有任何點名記錄可供匯出。`);
+      return;
+    }
+
+    const scheduleInfo = schedules.find((s) => s.trainingClass === targetClass) || {};
+    let csvContent = '\uFEFF';
+    csvContent += `${sanitizeCsvCell(targetClass)},,${sanitizeCsvCell(scheduleInfo.day || ' ')},${sanitizeCsvCell(scheduleInfo.time || ' ')}${','.repeat(uniqueDates.length + 2)}\n`;
+    csvContent += `${sanitizeCsvCell(scheduleInfo.location || ' ')},,,,${uniqueDates.map(sanitizeCsvCell).join(',')},出席次數,出席率\n`;
+
+    [...classStudents]
+      .sort((a, b) => (a.class || '').localeCompare(b.class || '') || (a.classNo || '').localeCompare(b.classNo || ''))
+      .forEach((student) => {
+        let attendedCount = 0;
+        const dateCells = uniqueDates.map((date) => {
+          const log = classLogs.find((l) => l.studentId === student.id && l.date === date);
+          if (!log) return '';
+          const st = log.status || 'present';
+          if (st === 'present' || st === 'late') attendedCount++;
+          return STATUS_META[st]?.short || 'v';
+        });
+        const rate = uniqueDates.length > 0 ? `${Math.round((attendedCount / uniqueDates.length) * 100)}%` : '0%';
+        const row = [
+          sanitizeCsvCell(student.class),
+          sanitizeCsvCell(student.classNo),
+          sanitizeCsvCell(student.name),
+          sanitizeCsvCell(student.phone || ''),
+          ...dateCells,
+          String(attendedCount),
+          rate,
+        ];
+        csvContent += row.join(',') + '\n';
+      });
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${targetClass}_點名總表_${todayStr}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`已匯出「${targetClass}」點名總表（v=出席, L=遲到, E=請假）！`);
+  };
+
+  const pendingCount = Object.keys(pendingMap).length;
+
+  return (
+    <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-500 font-bold">
+      {/* 頂部日程與日期選擇看板 */}
+      <div className={`p-6 sm:p-10 rounded-3xl sm:rounded-[3rem] text-white flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 shadow-2xl relative overflow-hidden transition-all ${activeSchedule ? 'bg-gradient-to-br from-blue-600 to-indigo-700' : 'bg-slate-800'}`}>
+        <div className="absolute -right-20 -bottom-20 opacity-10 rotate-12 pointer-events-none">
+          <ClipboardCheck size={280} />
+        </div>
+        <div className="relative z-10 space-y-3 w-full lg:w-auto">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-2xl sm:text-4xl font-black flex items-center gap-3">
+              球場快速點名 <Clock size={28} />
+            </h3>
+            <span className="text-xs bg-white/20 px-3 py-1 rounded-full border border-white/30">v2.0 支援補點與請假</span>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:gap-3">
+            {activeSchedule ? (
+              <>
+                <div className="bg-white/20 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2 text-xs sm:text-sm">
+                  <Star size={14} className="text-yellow-300 fill-yellow-300" />
+                  <span>班別：{activeSchedule.trainingClass}</span>
+                </div>
+                <div className="bg-white/20 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2 text-xs sm:text-sm">
+                  <MapPin size={14} />
+                  <span>{activeSchedule.location}</span>
+                </div>
+              </>
+            ) : (
+              <div className="bg-slate-700/60 backdrop-blur-md px-4 py-1.5 rounded-full border border-white/10 flex items-center gap-2 text-xs sm:text-sm text-slate-200">
+                <Info size={14} />
+                <span>該日無排定課表，將以「{effectiveTrainingClass}」記錄點名</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 日期與場次切換器（支援補點過去日期） */}
+        <div className="relative z-10 bg-white/10 p-4 sm:p-5 rounded-2xl sm:rounded-3xl backdrop-blur-md border border-white/15 w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div>
+            <label className="text-[10px] uppercase tracking-widest text-blue-100 block mb-1 flex items-center gap-1">
+              <CalendarIcon size={12} /> 點名日期（可補點）
+            </label>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setSelectedSessionId('AUTO');
+                setPendingMap({});
+              }}
+              className="bg-white text-slate-800 rounded-xl px-3.5 py-2 text-sm font-black outline-none w-full"
+            />
+          </div>
+          {matchingSchedules.length > 1 && (
+            <div>
+              <label className="text-[10px] uppercase tracking-widest text-blue-100 block mb-1">當日場次</label>
+              <select
+                value={activeSchedule?.id || ''}
+                onChange={(e) => {
+                  setSelectedSessionId(e.target.value);
+                  setPendingMap({});
+                }}
+                className="bg-white text-slate-800 rounded-xl px-3.5 py-2 text-sm font-black outline-none w-full"
+              >
+                {matchingSchedules.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.trainingClass} ({s.time || '未定'})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 懸浮儲存按鈕 */}
+      {pendingCount > 0 && (
+        <div className="fixed bottom-5 right-5 left-5 sm:left-auto sm:bottom-8 sm:right-8 z-50 animate-in fade-in slide-in-from-bottom-5 duration-300">
+          <button
+            onClick={handleSaveAttendance}
+            disabled={isSaving}
+            className="w-full sm:w-auto flex items-center justify-center gap-4 px-6 sm:px-8 py-4 sm:py-5 bg-blue-600 text-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-blue-500/30 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
+          >
+            {isSaving ? <Loader2 size={24} className="animate-spin" /> : <Save size={24} />}
+            <div className="text-left">
+              <span className="text-base sm:text-xl font-black block">儲存點名紀錄 ({pendingCount} 人)</span>
+              <span className="block text-[11px] text-blue-100">{selectedDate} • {effectiveTrainingClass}</span>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* 工具與報表匯出列 */}
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl shrink-0"><FileBarChart size={22} /></div>
+          <div>
+            <h4 className="font-black text-slate-800 text-sm sm:text-base">出席率報表與快捷操作</h4>
+            <p className="text-[11px] text-slate-400">支援出席 (v)、遲到 (L)、請假 (E) 狀態統計匯出</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={handleSelectAllPresent}
+            className="flex-1 sm:flex-none px-4 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+          >
+            <CheckSquare size={15} /> 全選未點名
+          </button>
+          {pendingCount > 0 && (
+            <button
+              onClick={() => setPendingMap({})}
+              className="px-4 py-2.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw size={15} /> 清空待存
+            </button>
+          )}
+          <button
+            onClick={handleExportMatrixCSV}
+            className="flex-1 sm:flex-none px-5 py-2.5 bg-emerald-500 text-white hover:bg-emerald-600 rounded-xl text-xs font-black shadow-md shadow-emerald-100 transition-all flex items-center justify-center gap-1.5"
+          >
+            <Download size={15} /> 匯出班級總表 CSV
+          </button>
+        </div>
+      </div>
+
+      {/* 班別過濾、搜尋與視角切換 */}
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <Filter size={18} className="text-slate-400 shrink-0 mr-1" />
+            {uniqueTrainingClasses.map((cls) => (
+              <button
+                key={cls}
+                onClick={() => setAttendanceClassFilter(cls)}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap transition-all ${
+                  attendanceClassFilter === cls
+                    ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                    : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-100'
+                }`}
+              >
+                {cls === 'ALL' ? '全部學員' : cls}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="relative flex-1 lg:w-60">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="搜尋姓名或班別..."
+                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold outline-none focus:border-blue-500"
+              />
+            </div>
+            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+                title="網格模式"
+              >
+                <LayoutGrid size={18} />
+              </button>
+              <button
+                onClick={() => setViewMode('list')}
+                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+                title="列表模式"
+              >
+                <List size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 學生點名區 */}
+      {visibleStudents.length > 0 ? (
+        viewMode === 'grid' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6 animate-in fade-in">
+            {visibleStudents.map((s) => {
+              const savedLog = existingLogByStudent[s.id];
+              const savedStatus = savedLog ? (savedLog.status || 'present') : null;
+              const pendingStatus = pendingMap[s.id] || null;
+              const currentStatus = pendingStatus || savedStatus;
+              const meta = currentStatus ? STATUS_META[currentStatus] || STATUS_META.present : null;
+              const rsvp = rsvpByStudentId[s.id];
+
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => setStudentPendingStatus(s.id, 'present')}
+                  className={`group p-4 sm:p-6 rounded-3xl border transition-all flex flex-col items-center text-center relative overflow-hidden cursor-pointer select-none ${
+                    pendingStatus
+                      ? 'border-blue-500 shadow-xl ring-2 ring-blue-200 bg-white'
+                      : savedLog
+                      ? `${meta.softBg}`
+                      : 'bg-white border-slate-100 hover:border-blue-400 hover:shadow-md'
+                  }`}
+                >
+                  {savedLog && !pendingStatus && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteExistingLog(savedLog, s.name, e)}
+                      className="absolute top-3 left-3 p-1.5 rounded-full bg-white/80 text-slate-400 hover:text-rose-600 hover:bg-white shadow-sm transition-colors"
+                      title="撤銷此筆已存點名"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+
+                  {rsvp && (
+                    <div
+                      className={`mb-2 px-2.5 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1 ${
+                        rsvp.status === 'excused' ? 'bg-purple-100 text-purple-700' : 'bg-blue-50 text-blue-600'
+                      }`}
+                      title={rsvp.reason ? `原因：${rsvp.reason}` : undefined}
+                    >
+                      <AlertCircle size={11} />
+                      {rsvp.status === 'excused' ? `預先請假${rsvp.reason ? ` (${rsvp.reason})` : ''}` : '已報名出席'}
+                    </div>
+                  )}
+
+                  <div
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center text-2xl mb-3 transition-all font-black uppercase ${
+                      meta ? `${meta.bg} text-white` : 'bg-slate-50 text-slate-400 border border-slate-100 group-hover:bg-blue-50 group-hover:text-blue-600'
+                    }`}
+                  >
+                    {s.name?.[0]}
+                  </div>
+                  <p className="font-black text-base sm:text-lg text-slate-800 truncate max-w-full">{s.name}</p>
+                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">{s.class} ({s.classNo})</p>
+                  {s.squashClass && (
+                    <span className="mt-1 text-[10px] text-blue-500 font-bold truncate max-w-full px-2">{s.squashClass}</span>
+                  )}
+
+                  {/* 三態快捷按鈕 */}
+                  <div className="grid grid-cols-3 gap-1 w-full mt-4 pt-3 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
+                    {Object.entries(STATUS_META).map(([key, info]) => {
+                      const active = currentStatus === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setStudentPendingStatus(s.id, key)}
+                          className={`py-1.5 rounded-lg text-[10px] font-black transition-all ${
+                            active ? `${info.bg} text-white shadow-sm` : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
+                          }`}
+                        >
+                          {info.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {pendingStatus && (
+                    <div className="mt-2 text-[10px] font-black text-blue-600">● 待儲存（{STATUS_META[pendingStatus].label}）</div>
+                  )}
+                  {!pendingStatus && savedLog && (
+                    <div className="mt-2 text-[10px] font-black opacity-80 flex items-center gap-1">
+                      <CheckCircle2 size={12} /> 已記錄：{meta.label}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5 animate-in fade-in">
+            {visibleStudents.map((s) => {
+              const savedLog = existingLogByStudent[s.id];
+              const savedStatus = savedLog ? (savedLog.status || 'present') : null;
+              const pendingStatus = pendingMap[s.id] || null;
+              const currentStatus = pendingStatus || savedStatus;
+              const meta = currentStatus ? STATUS_META[currentStatus] || STATUS_META.present : null;
+              const rsvp = rsvpByStudentId[s.id];
+
+              return (
+                <div
+                  key={s.id}
+                  className={`w-full p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    pendingStatus
+                      ? 'border-blue-500 ring-2 ring-blue-100 bg-white'
+                      : savedLog
+                      ? `${meta.softBg}`
+                      : 'bg-white border-slate-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-base font-black uppercase shrink-0 ${
+                        meta ? `${meta.bg} text-white` : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {s.name?.[0]}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-black text-base text-slate-800">{s.name}</p>
+                        {rsvp && (
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${rsvp.status === 'excused' ? 'bg-purple-100 text-purple-700' : 'bg-blue-50 text-blue-600'}`}>
+                            {rsvp.status === 'excused' ? `預先請假${rsvp.reason ? `：${rsvp.reason}` : ''}` : '已報名出席'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400 font-bold">
+                        {s.class} ({s.classNo}) {s.squashClass ? `• ${s.squashClass}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 self-end sm:self-center">
+                    {Object.entries(STATUS_META).map(([key, info]) => {
+                      const active = currentStatus === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setStudentPendingStatus(s.id, key)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
+                            active ? `${info.bg} text-white shadow-sm` : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {info.label}
+                        </button>
+                      );
+                    })}
+                    {savedLog && !pendingStatus && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteExistingLog(savedLog, s.name, e)}
+                        className="p-2 text-slate-400 hover:text-rose-600 rounded-xl hover:bg-white transition-colors"
+                        title="撤銷已存紀錄"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        <div className="py-16 text-center text-slate-400 font-bold bg-white rounded-3xl border border-dashed">
+          找不到符合條件的學員資料
+        </div>
+      )}
+    </div>
+  );
 }

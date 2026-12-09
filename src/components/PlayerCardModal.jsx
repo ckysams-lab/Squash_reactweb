@@ -1,7 +1,7 @@
 // src/components/PlayerCardModal.jsx (Version 5.4 - Final Data Sync Fix)
 
 import React, { useRef, useState, useMemo } from 'react';
-import { ChevronRight, Download, Loader2, Trophy as TrophyIcon, Crown, X, Star } from 'lucide-react';
+import { ChevronRight, Download, Loader2, X, Star } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import { useFeedback } from '../context/FeedbackContext';
 

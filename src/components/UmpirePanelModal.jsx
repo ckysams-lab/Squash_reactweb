@@ -1,7 +1,7 @@
 // src/components/UmpirePanelModal.jsx (Version 4.7 - Full Bracket Progression & Detailed Game Scores)
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Activity, Timer, RotateCcw, Swords, Play, Flag, Crosshair, TrendingDown, ListChecks } from 'lucide-react';
+import { X, Activity, RotateCcw, Play, Flag, Crosshair, TrendingDown, ListChecks } from 'lucide-react';
 import { collection, doc, serverTimestamp, addDoc, updateDoc, writeBatch, increment } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 

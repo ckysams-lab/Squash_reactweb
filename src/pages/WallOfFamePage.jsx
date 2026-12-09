@@ -1,7 +1,7 @@
 // src/pages/WallOfFamePage.jsx (Version 2.3 - Grouped Trophies)
 
 import React, { useState, useMemo } from 'react';
-import { X, Users, Award as AwardIcon, Star, Trophy, Medal } from 'lucide-react';
+import { X, Users, Star, Trophy, Medal } from 'lucide-react';
 import { PageHeader } from '../components/ui.jsx';
 
 // 判斷獎項顏色與圖示的輔助函式

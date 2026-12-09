@@ -1,6 +1,6 @@
 // src/components/TacticalBoardModal.jsx (Version 4.0 - Strategy Board Added)
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, Target, Save, CheckCircle2, XCircle, CircleDashed, ArrowDownToLine, SignalHigh, Undo2, Minus, Plus, PenTool, Eraser, Navigation } from 'lucide-react';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';

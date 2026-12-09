@@ -1,7 +1,6 @@
 // src/pages/SeasonArchivesPage.jsx
 import React from 'react';
 import { Archive, Trophy, Calendar, Medal, Trash2 } from 'lucide-react';
-import { BADGE_DATA } from '../constants/data';
 
 export default function SeasonArchivesPage({ archives, handleArchiveSeason, role, deleteItem }) {
     
