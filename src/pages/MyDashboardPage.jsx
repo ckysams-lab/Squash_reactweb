@@ -17,7 +17,10 @@ export default function MyDashboardPage({
     selectedFeaturedBadges,
     setSelectedFeaturedBadges,
     handleSaveFeaturedBadges,
-    isUpdating
+    isUpdating,
+    playerJournals,
+    handleAddJournalEntry,
+    handleReplyJournalEntry
 }) {
     return (
         <>
@@ -31,6 +34,9 @@ export default function MyDashboardPage({
                 currentUserInfo={currentUserInfo}
                 role={role}
                 handleCheerMatch={handleCheerMatch}
+                playerJournals={playerJournals}
+                handleAddJournalEntry={handleAddJournalEntry}
+                handleReplyJournalEntry={handleReplyJournalEntry}
             />
 
             {/* 勳章展示牆編輯器 Modal 視窗 */}

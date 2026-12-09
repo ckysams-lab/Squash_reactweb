@@ -7,6 +7,7 @@ import TemplateDownloader from '../components/TemplateDownloader';
 
 // 👇 引入我們的 UI 元件庫
 import { PageHeader, Card, PrimaryButton, SecondaryButton, DangerButton } from '../components/ui';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function SettingsPage({
     systemConfig, setSystemConfig, importEncoding, setImportEncoding,
@@ -14,25 +15,34 @@ export default function SettingsPage({
     handleSeasonReset, setIsUpdating, db, appId
     // 3.1 更新：移除了未定義的 handleCSVImportExternalTournaments, handleCSVImportTrophies, handleCSVImportAlumni
 }) {
-    
+    const { toast, promptDialog } = useFeedback();
+
     const handleAddSingleTournament = async () => { 
-        const name = prompt('請輸入單一賽事名稱:'); 
-        if (name) {
-            try { await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'external_tournaments'), { name, timestamp: serverTimestamp() }); } 
-            catch (e) { console.error(e); alert("新增失敗"); }
+        const name = await promptDialog({
+            title: '新增校外賽事',
+            message: '請輸入單一賽事名稱：',
+            placeholder: '例如：全港學界壁球賽',
+            required: true,
+        });
+        if (name && name.trim()) {
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'external_tournaments'), { name: name.trim(), timestamp: serverTimestamp() });
+                toast.success(`已新增賽事「${name.trim()}」`);
+            } 
+            catch (e) { console.error(e); toast.error("新增失敗"); }
         }
     };
     
     const handleSaveSystemConfig = async () => { 
         setIsUpdating(true); 
-        try { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system'), systemConfig); alert('系統設定已更新！'); } 
-        catch (e) { console.error(e); alert("儲存失敗。"); }
+        try { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system'), systemConfig); toast.success('系統設定已更新！'); } 
+        catch (e) { console.error(e); toast.error("儲存失敗。"); }
         setIsUpdating(false); 
     };
 
     // 3.1 新增：用來攔截點擊的提示函數
     const handleDisabledFeature = () => {
-        alert("此批量匯入功能目前暫停使用。");
+        toast.info("此批量匯入功能目前暫停使用。");
     };
 
     return (

@@ -26,3 +26,8 @@ dist-ssr
 # Local Environment Variables
 .env.local
 .env.*.local
+
+# Firebase local cache & admin credentials
+.firebase/
+*serviceAccount*.json
+google-credentials*.json

@@ -6,8 +6,10 @@ import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore
 
 import { generateRoundRobinSchedule, generateKnockoutSchedule } from '../utils/scheduler';
 import { PrimaryButton, SecondaryButton } from './ui';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function AddTournamentModal({ onClose, db, appId, students, setSelectedTournament }) {
+    const { toast } = useFeedback();
 
     const [step, setStep] = useState(1);
     const [tournamentType, setTournamentType] = useState('round-robin');
@@ -34,15 +36,15 @@ export default function AddTournamentModal({ onClose, db, appId, students, setSe
     };
 
     const handleNextStep = () => {
-        if (newTournamentName.trim() === '') return alert('請先輸入賽事名稱！');
+        if (newTournamentName.trim() === '') return toast.warning('請先輸入賽事名稱！');
         if (step === 2) {
-            if (tournamentPlayers.length < 2) return alert('請至少選擇兩位參賽球員。');
+            if (tournamentPlayers.length < 2) return toast.warning('請至少選擇兩位參賽球員。');
             
             // 如果是團體賽，進入排陣畫面 (Step 3)
             if (tournamentType === 'team') {
                 const requiredPlayers = teamCount * playersPerTeam;
                 if (tournamentPlayers.length < requiredPlayers) {
-                    return alert(`您設定了 ${teamCount} 隊，每隊 ${playersPerTeam} 人，總共需要 ${requiredPlayers} 名球員，但目前只選了 ${tournamentPlayers.length} 人。`);
+                    return toast.warning(`您設定了 ${teamCount} 隊，每隊 ${playersPerTeam} 人，總共需要 ${requiredPlayers} 名球員，但目前只選了 ${tournamentPlayers.length} 人。`);
                 }
                 
                 // 初始化排陣資料結構
@@ -144,7 +146,7 @@ export default function AddTournamentModal({ onClose, db, appId, students, setSe
                     });
                 } else {
                     setIsUpdating(false);
-                    return alert(scheduleResult.message);
+                    return toast.error(scheduleResult.message);
                 }
 
             } else if (tournamentType === 'team') {
@@ -156,7 +158,7 @@ export default function AddTournamentModal({ onClose, db, appId, students, setSe
                 });
                 if (!isComplete) {
                     setIsUpdating(false);
-                    return alert('請將所有隊伍的排陣（單打席次）填滿後再生成賽程。');
+                    return toast.warning('請將所有隊伍的排陣（單打席次）填滿後再生成賽程。');
                 }
 
                 // 產生隊伍間的對戰組合 (這裡簡單作法：如果是2隊就打一場，如果是多隊就產生單循環)
@@ -193,14 +195,14 @@ export default function AddTournamentModal({ onClose, db, appId, students, setSe
 
             if (matchCount > 0) {
                 await batch.commit();
-                alert(`✅ 成功創建 ${newTournamentName.trim()}！\n共生成了 ${matchCount} 場比賽。`);
+                toast.success(`成功創建 ${newTournamentName.trim()}！共生成了 ${matchCount} 場比賽。`);
                 setSelectedTournament(newTournamentName.trim());
                 onClose();
             }
 
         } catch (e) {
             console.error("Failed to generate matches:", e);
-            alert("生成比賽失敗，請檢查網路連線。");
+            toast.error("生成比賽失敗，請檢查網路連線。");
         }
         setIsUpdating(false);
     };

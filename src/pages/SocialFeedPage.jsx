@@ -3,6 +3,7 @@
 import React from 'react';
 import { MessageSquare, PlusCircle, Heart, MessageCircle } from 'lucide-react';
 import { PageHeader, Card, PrimaryButton } from '../components/ui.jsx';
+import { parseTimestamp } from '../utils/helpers';
 
 export default function SocialFeedPage({
     role,
@@ -76,7 +77,7 @@ export default function SocialFeedPage({
                                             {post.authorRole === 'admin' && <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded uppercase tracking-wider">教練</span>}
                                         </h4>
                                         <p className="text-xs font-bold text-slate-400">
-                                            {new Date(post.createdAt || post.timestamp?.toDate()).toLocaleString()}
+                                            {parseTimestamp(post.createdAt || post.timestamp)?.toLocaleString() || '剛剛'}
                                         </p>
                                     </div>
                                 </div>
@@ -120,7 +121,7 @@ export default function SocialFeedPage({
                                                     <div className="bg-white p-3 rounded-2xl rounded-tl-none shadow-sm flex-1 border border-slate-100">
                                                         <div className="flex items-baseline gap-2 mb-1">
                                                             <span className="font-bold text-slate-800 text-sm">{comment.authorName}</span>
-                                                            <span className="text-[10px] text-slate-400">{new Date(comment.createdAt).toLocaleDateString()}</span>
+                                                            <span className="text-[10px] text-slate-400">{parseTimestamp(comment.createdAt)?.toLocaleDateString() || '剛剛'}</span>
                                                         </div>
                                                         <p className="text-sm text-slate-600">{comment.text}</p>
                                                     </div>

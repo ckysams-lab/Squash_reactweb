@@ -6,6 +6,7 @@ import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
 // 引入共用 UI 元件 (讓外觀保持一致)
 import { PrimaryButton, SecondaryButton } from './ui'; 
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function EditPlayerModal({ 
     student, 
@@ -15,6 +16,7 @@ export default function EditPlayerModal({
     compressImage,
     handleSetupStudentAuth // 👈 接收來自 App.jsx 的函式
 }) {
+    const { toast } = useFeedback();
     const [playerData, setPlayerData] = useState(student);
     const [isUploading, setIsUploading] = useState(false);
     const [isUpdating, setIsUpdating] = useState(false);
@@ -33,10 +35,10 @@ export default function EditPlayerModal({
         try {
             const compressedBase64 = await compressImage(file, 0.8);
             setPlayerData(prev => ({ ...prev, photo_url: compressedBase64 }));
-            alert('新頭像處理成功！請記得點擊最下方的「確認更新」來儲存。');
+            toast.info('新頭像處理成功！請記得點擊最下方的「儲存所有變更」來儲存。');
         } catch (error) {
             console.error("Photo compression failed", error);
-            alert('照片處理失敗，請重試。');
+            toast.error('照片處理失敗，請重試。');
         } finally {
             setIsUploading(false);
         }
@@ -44,7 +46,7 @@ export default function EditPlayerModal({
 
     const handleUpdatePlayer = async () => {
         if (!playerData.name || !playerData.class) {
-            alert('姓名和班別為必填項！');
+            toast.warning('姓名和班別為必填項！');
             return;
         }
         setIsUpdating(true);
@@ -54,11 +56,11 @@ export default function EditPlayerModal({
                 ...playerData,
                 lastUpdated: serverTimestamp()
             });
-            alert('✅ 成功更新隊員資料！');
+            toast.success('成功更新隊員資料！');
             onClose();
         } catch (e) {
             console.error("更新隊員失敗: ", e);
-            alert('更新失敗，請檢查網絡連線。');
+            toast.error('更新失敗，請檢查網絡連線。');
         }
         setIsUpdating(false);
     };
@@ -66,7 +68,7 @@ export default function EditPlayerModal({
     // 👇 新增：處理在彈跳視窗內設定密碼的邏輯
     const handlePasswordSetup = async () => {
         if (!newPassword || newPassword.length < 6) {
-            alert("密碼無效或太短 (最少需要 6 位數)！");
+            toast.warning("密碼無效或太短 (最少需要 6 位數)！");
             return;
         }
         // 直接以參數傳遞密碼，零副作用；不再覆寫全域 window.prompt。

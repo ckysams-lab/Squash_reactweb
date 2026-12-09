@@ -2,8 +2,10 @@
 import React, { useState } from 'react';
 import { X, ImageIcon, Save, Loader2 } from 'lucide-react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function AddAwardModal({ onClose, db, appId, compressImage }) {
+  const { toast } = useFeedback();
   // 將原本在 App.jsx 的狀態移到這裡，變成 Modal 專屬的局部狀態
   const [isUpdating, setIsUpdating] = useState(false);
   const [awardPhotoPreview, setAwardPhotoPreview] = useState(null);
@@ -23,10 +25,10 @@ export default function AddAwardModal({ onClose, db, appId, compressImage }) {
     try {
       const compressedUrl = await compressImage(file, 0.8);
       setNewAwardData(prev => ({ ...prev, photoUrl: compressedUrl }));
-      setAwardPhotoPreview(URL.createObjectURL(file));
+      setAwardPhotoPreview(compressedUrl);
     } catch (err) {
       console.error("Award photo upload failed:", err);
-      alert("照片上傳或壓縮失敗。");
+      toast.error("照片上傳或壓縮失敗。");
     }
     setIsUpdating(false);
   };
@@ -34,7 +36,7 @@ export default function AddAwardModal({ onClose, db, appId, compressImage }) {
   const handleSaveAward = async () => {
     const { title, studentName, date, rank } = newAwardData;
     if (!title || !studentName || !date || !rank) {
-      alert("請填寫所有必填欄位：獎項名稱、名次、獲獎學生和日期。");
+      toast.warning("請填寫所有必填欄位：獎項名稱、名次、獲獎學生和日期。");
       return;
     }
     setIsUpdating(true);
@@ -43,11 +45,11 @@ export default function AddAwardModal({ onClose, db, appId, compressImage }) {
         ...newAwardData,
         timestamp: serverTimestamp()
       });
-      alert('🏆 獎項新增成功！');
+      toast.success('獎項新增成功！');
       onClose(); // 儲存成功後自動關閉 Modal
     } catch (e) {
       console.error("Failed to save award:", e);
-      alert('新增失敗，請檢查網絡連線。');
+      toast.error('新增失敗，請檢查網絡連線。');
     }
     setIsUpdating(false);
   };

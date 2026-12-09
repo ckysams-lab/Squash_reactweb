@@ -1,5 +1,78 @@
 // src/utils/helpers.js
 
+/**
+ * 驗證外部連結是否為安全的 http/https URL，防止 javascript: 等危險協定注入。
+ * @param {string} rawUrl
+ * @returns {string|null} 合法則回傳正規化 URL，否則回傳 null
+ */
+export const sanitizeHttpUrl = (rawUrl) => {
+    if (!rawUrl || typeof rawUrl !== 'string') return null;
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return null;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.toString();
+        }
+        return null;
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * 防止試算表公式注入（CSV Formula Injection）並妥善處理逗號/換行/雙引號跳脫。
+ */
+export const sanitizeCsvCell = (value) => {
+    const raw = value === null || value === undefined ? '' : String(value);
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    if (/[",\n\r]/.test(neutralized)) {
+        return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+    return neutralized;
+};
+
+/**
+ * 解析單行 CSV（支援雙引號包裹含逗號的欄位與 "" 跳脫）。
+ * @param {string} line
+ * @returns {string[]}
+ */
+export const parseCsvRow = (line) => {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current.trim());
+    return result;
+};
+
+/**
+ * 安全解析 Firestore Timestamp / Date / ISO 字串，回傳 Date 物件或 null。
+ */
+export const parseTimestamp = (value) => {
+    if (!value) return null;
+    if (typeof value?.toDate === 'function') return value.toDate();
+    if (typeof value?.seconds === 'number') return new Date(value.seconds * 1000);
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+};
+
 export const toDataURL = (url) => {
     return new Promise((resolve) => {
         if (!url || url.startsWith('data:image')) { resolve(url); return; }
@@ -47,12 +120,14 @@ export const readCSVFile = (file, encoding) => {
 };
 
 export const compressImage = (file, quality = 0.7) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.readAsDataURL(file);
+      reader.onerror = reject;
       reader.onload = (event) => {
         const img = new Image();
         img.src = event.target.result;
+        img.onerror = reject;
         img.onload = () => {
           const canvas = document.createElement('canvas');
           const MAX_WIDTH = 1280;
@@ -74,7 +149,7 @@ export const compressImage = (file, quality = 0.7) => {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          
+
           const dataUrl = canvas.toDataURL('image/jpeg', quality);
           resolve(dataUrl);
         };
@@ -83,6 +158,7 @@ export const compressImage = (file, quality = 0.7) => {
 };
 
 export const getYouTubeEmbedUrl = (url) => {
+    if (!url || typeof url !== 'string') return null;
     const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
     const match = url.match(regExp);
     return (match && match[2].length === 11) ? `https://www.youtube.com/embed/${match[2]}` : null;

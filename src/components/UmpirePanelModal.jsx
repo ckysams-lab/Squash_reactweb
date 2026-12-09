@@ -3,11 +3,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Activity, Timer, RotateCcw, Swords, Play, Flag, Crosshair, TrendingDown, ListChecks } from 'lucide-react';
 import { collection, doc, serverTimestamp, addDoc, updateDoc, writeBatch, increment } from 'firebase/firestore';
+import { useFeedback } from '../context/FeedbackContext';
 
 const UmpirePanelModal = ({ 
     onClose, activeLeagueMatch, setActiveLeagueMatch, liveMatches, 
     leagueMatches, students, rankedStudents, BADGE_DATA, db, appId 
 }) => {
+    const { toast, confirmDialog } = useFeedback();
     const [p1Name, setP1Name] = useState(activeLeagueMatch ? activeLeagueMatch.player1Name : '');
     const [p2Name, setP2Name] = useState(activeLeagueMatch ? activeLeagueMatch.player2Name : '');
     const [matchFormat, setMatchFormat] = useState('11'); 
@@ -37,7 +39,7 @@ const UmpirePanelModal = ({
     };
 
     const startLiveMatch = async () => {
-        if (!p1Name || !p2Name) return alert("請確認雙方球員姓名");
+        if (!p1Name || !p2Name) return toast.warning("請確認雙方球員姓名");
         try {
             await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'live_matches'), {
                 player1: p1Name, player2: p2Name,
@@ -62,7 +64,7 @@ const UmpirePanelModal = ({
         const matchRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', match.id);
         const lastAction = currentLog[currentLog.length - 1];
         
-        if (window.confirm(`確定要撤銷上一球 (${lastAction.p1Score}-${lastAction.p2Score}) 的紀錄嗎？`)) {
+        if (await confirmDialog({ title: '撤銷上一球', message: `確定要撤銷上一球 (${lastAction.p1Score}-${lastAction.p2Score}) 的紀錄嗎？`, confirmText: '撤銷', danger: true })) {
             const newLog = [...currentLog];
             newLog.pop();
             const prevAction = newLog.length > 0 ? newLog[newLog.length - 1] : null;
@@ -73,7 +75,7 @@ const UmpirePanelModal = ({
                 serveSide: 'R', pointLog: newLog, updatedAt: serverTimestamp()
             };
             if (lastAction.p1Score === 0 && lastAction.p2Score === 0 && (match.games1 > 0 || match.games2 > 0)) {
-                alert("⚠️ 注意：此分涉及跨局結算，請直接手動修正下一局比分。");
+                toast.warning("此分涉及跨局結算，請直接手動修正下一局比分。");
                 return;
             }
             await updateDoc(matchRef, updateData);
@@ -81,7 +83,7 @@ const UmpirePanelModal = ({
     };
 
     const handleAction = async (match, playerNum, actionType, cause = null) => {
-        if (match.matchWinner) return alert("比賽已經結束！");
+        if (match.matchWinner) return toast.info("比賽已經結束！");
         const matchRef = doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', match.id);
         let newScore1 = match.score1;
         let newScore2 = match.score2;
@@ -130,7 +132,7 @@ const UmpirePanelModal = ({
             const newGameScores = [...(match.gameScores || []), currentGameScore];
             updateData.gameScores = newGameScores; // 即時寫入，讓外面的 LIVE 方塊看到詳細比分
             
-            if (window.confirm(`【第 ${match.games1 + match.games2 + 1} 局結束】\n${winningPlayerName} 贏得此局！`)) {
+            if (await confirmDialog({ title: `第 ${match.games1 + match.games2 + 1} 局結束`, message: `${winningPlayerName} 贏得此局！確認記錄局數嗎？`, confirmText: '確認結算' })) {
                 const newGames1 = gameWinnerNum === 1 ? match.games1 + 1 : match.games1;
                 const newGames2 = gameWinnerNum === 2 ? match.games2 + 1 : match.games2;
                 const gamesNeededToWin = match.bestOf === 1 ? 1 : (match.bestOf === 3 ? 2 : 3);
@@ -203,7 +205,7 @@ const UmpirePanelModal = ({
     };
 
     const endMatch = async (matchId) => {
-        if(window.confirm("確定要下架這場比賽嗎？")) {
+        if (await confirmDialog({ title: '下架即時比賽', message: '確定要下架這場比賽嗎？', confirmText: '下架', danger: true })) {
             await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', matchId), { status: 'finished' });
             setActiveLeagueMatch(null); 
         }

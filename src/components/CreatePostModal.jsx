@@ -1,11 +1,13 @@
 // src/components/CreatePostModal.jsx
 import React, { useState } from 'react';
 import { X, Image as ImageIcon, Send } from 'lucide-react';
-import { db } from '../firebase'; // 確保能連線到資料庫
+import { db, auth } from '../firebase'; // 確保能連線到資料庫
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { toDataURL, compressImage } from '../utils/helpers'; // 引入我們之前做的工具
+import { compressImage } from '../utils/helpers';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function CreatePostModal({ onClose, currentUserInfo, role, appId }) {
+    const { toast } = useFeedback();
     const [content, setContent] = useState('');
     const [imageFile, setImageFile] = useState(null);
     const [imagePreview, setImagePreview] = useState('');
@@ -15,9 +17,14 @@ export default function CreatePostModal({ onClose, currentUserInfo, role, appId 
     const handleImageChange = async (e) => {
         const file = e.target.files[0];
         if (file) {
-            setImageFile(file);
-            const compressedDataUrl = await compressImage(file, 0.7);
-            setImagePreview(compressedDataUrl);
+            try {
+                setImageFile(file);
+                const compressedDataUrl = await compressImage(file, 0.7);
+                setImagePreview(compressedDataUrl);
+            } catch (err) {
+                console.error('Image compression failed:', err);
+                toast.error('圖片處理失敗，請重試。');
+            }
         }
     };
 
@@ -28,29 +35,31 @@ export default function CreatePostModal({ onClose, currentUserInfo, role, appId 
 
         setIsSubmitting(true);
         try {
-            // 準備寫入資料庫的物件
+            // 準備寫入資料庫的物件（含 authorUid 以符合 firestore.rules 驗證）
             const newPost = {
-                type: 'user_post', // 標記這是一般使用者的貼文
+                type: 'user_post',
                 content: content.trim(),
-                imageUrl: imagePreview || null, // 如果有圖片就存 Base64，否則存 null
-                authorId: currentUserInfo?.id || 'admin',
-                authorName: currentUserInfo?.name || '系統管理員',
+                imageUrl: imagePreview || null,
+                authorUid: auth.currentUser?.uid || '',
+                authorId: currentUserInfo?.id || auth.currentUser?.uid || 'admin',
+                authorName: role === 'admin' ? '校隊教練' : (currentUserInfo?.name || '隊員'),
                 authorRole: role,
-                authorPhotoUrl: currentUserInfo?.photoUrl || null,
-                timestamp: serverTimestamp(), // 讓 Firebase 伺服器決定時間
-                likes: [], // 按讚的人的 ID 陣列
-                comments: [] // 預留留言功能
+                authorPhotoUrl: currentUserInfo?.photo_url || currentUserInfo?.photoUrl || null,
+                timestamp: serverTimestamp(),
+                likes: [],
+                comments: []
             };
 
             // 寫入 Firestore 的 feed_posts 集合中
             const postsRef = collection(db, 'artifacts', appId, 'public', 'data', 'feed_posts');
             await addDoc(postsRef, newPost);
+            toast.success('動態發佈成功！');
 
             // 發布成功後關閉視窗
             onClose();
         } catch (error) {
             console.error("發佈動態失敗:", error);
-            alert("發佈失敗，請稍後再試。");
+            toast.error("發佈失敗，請稍後再試。");
         } finally {
             setIsSubmitting(false);
         }

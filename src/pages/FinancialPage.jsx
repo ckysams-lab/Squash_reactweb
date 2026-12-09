@@ -4,11 +4,11 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { doc, collection, onSnapshot, addDoc, deleteDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { DollarSign, TrendingUp, TrendingDown, PlusCircle, Trash2, Users, Target, Calendar, Tag, PieChart as PieChartIcon } from 'lucide-react';
 import { db } from '../firebase';
+import { APP_ID } from '../config';
 import { PageHeader, Card, PrimaryButton } from '../components/ui.jsx';
 import FinancialItemModal from '../components/FinancialItemModal.jsx';
 import { PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip as RechartsTooltip } from 'recharts';
-
-const appId = 'bcklas-squash-core-v1'; 
+import { useFeedback } from '../context/FeedbackContext';
 
 const FinancialItem = ({ item, onDelete, onToggleBillable }) => (
     <div className="bg-white p-4 rounded-2xl border border-slate-200 flex justify-between items-center group">
@@ -41,7 +41,8 @@ const FinancialItem = ({ item, onDelete, onToggleBillable }) => (
     </div>
 );
 
-export default function FinancialPage() {
+export default function FinancialPage({ appId = APP_ID }) {
+    const { toast, confirmDialog } = useFeedback();
     const [allItems, setAllItems] = useState([]);
     const [totalStudents, setTotalStudents] = useState(50);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -57,9 +58,11 @@ export default function FinancialPage() {
         const unsubscribe = onSnapshot(itemsColRef, (snapshot) => {
             const financialData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
             setAllItems(financialData.sort((a, b) => (b.timestamp?.seconds ?? 0) - (a.timestamp?.seconds ?? 0)));
+        }, (err) => {
+            console.error('Error loading financial_items:', err);
         });
         return () => unsubscribe();
-    }, []);
+    }, [appId]);
 
     const handleAddItem = (type) => {
         setModalType(type);
@@ -71,18 +74,36 @@ export default function FinancialPage() {
             const itemsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'financial_items');
             await addDoc(itemsColRef, { ...itemData, isBillable: itemData.type === 'expenditure' ? true : null, timestamp: serverTimestamp() });
             setIsModalOpen(false);
-        } catch (error) { console.error("Error adding document: ", error); alert('儲存失敗'); }
+            toast.success('財務項目已儲存！');
+        } catch (error) { console.error("Error adding document: ", error); toast.error('儲存失敗'); }
     };
     
     const handleToggleBillable = async (itemId, newIsBillable) => {
-        const itemDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'financial_items', itemId);
-        await updateDoc(itemDocRef, { isBillable: newIsBillable });
+        try {
+            const itemDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'financial_items', itemId);
+            await updateDoc(itemDocRef, { isBillable: newIsBillable });
+        } catch (error) {
+            console.error('Failed to toggle billable:', error);
+            toast.error('更新狀態失敗');
+        }
     };
 
     const handleDeleteItem = async (itemId) => {
-        if (window.confirm('您確定要永久刪除這個項目嗎？')) {
-            const itemDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'financial_items', itemId);
-            await deleteDoc(itemDocRef);
+        const confirmed = await confirmDialog({
+            title: '刪除財務項目',
+            message: '您確定要永久刪除這個項目嗎？',
+            confirmText: '刪除',
+            danger: true,
+        });
+        if (confirmed) {
+            try {
+                const itemDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'financial_items', itemId);
+                await deleteDoc(itemDocRef);
+                toast.success('項目已刪除');
+            } catch (error) {
+                console.error('Delete failed:', error);
+                toast.error('刪除失敗');
+            }
         }
     };
     

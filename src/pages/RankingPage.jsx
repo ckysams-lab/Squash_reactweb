@@ -7,10 +7,12 @@ import { Search, Trophy as TrophyIcon, Crown, Info, Globe, Trash2, Swords, X, Ta
 import { BADGE_DATA, ACHIEVEMENT_DATA } from '../constants/data';
 
 import { PageHeader, Card } from '../components/ui';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function RankingPage({
     role, rankedStudents, filteredStudents, searchTerm, setSearchTerm, setShowPlayerCard, handleExternalComp, deleteItem, adjustPoints, leagueMatches 
 }) {
+    const { toast, confirmDialog, promptDialog } = useFeedback();
     const [matchModalData, setMatchModalData] = useState(null);
     const [matchType, setMatchType] = useState("internal_challenge");
     const [isExternal, setIsExternal] = useState(false);
@@ -32,19 +34,33 @@ export default function RankingPage({
         const newScores = [...gameScores]; newScores[idx][field] = val; setGameScores(newScores);
     };
 
-    const handleManualAdjust = (student, isAdd) => {
+    const handleManualAdjust = async (student, isAdd) => {
         const actionStr = isAdd ? '加分' : '扣分';
-        const valStr = prompt(`請輸入要為 ${student.name} ${actionStr}的數值 (正整數):`, "10");
+        const valStr = await promptDialog({
+            title: `${student.name} — 手動${actionStr}`,
+            message: `請輸入要為 ${student.name} ${actionStr}的數值（正整數）：`,
+            defaultValue: '10',
+            inputType: 'number',
+            required: true,
+            validate: (v) => {
+                const n = parseInt(v, 10);
+                return Number.isNaN(n) || n <= 0 ? '請輸入有效的正整數！' : null;
+            },
+        });
         if (valStr === null) return;
         const val = parseInt(valStr, 10);
-        if (isNaN(val) || val <= 0) { alert("請輸入有效的正整數！"); return; }
 
         const finalVal = isAdd ? val : -val;
-        if (confirm(`確認為 ${student.name} ${actionStr} ${val} 分？`)) {
+        const confirmed = await confirmDialog({
+            title: `確認${actionStr}`,
+            message: `確認為 ${student.name} ${actionStr} ${val} 分？`,
+            confirmText: '確定',
+        });
+        if (confirmed) {
             if (typeof adjustPoints === 'function') {
                 adjustPoints(student.id, finalVal, `教練手動${actionStr}`);
-                alert(`✅ 成功為 ${student.name} ${actionStr} ${val} 分！`);
-            } else { alert("⚠️ 系統錯誤：找不到 adjustPoints 函數。"); }
+                toast.success(`成功為 ${student.name} ${actionStr} ${val} 分！`);
+            } else { toast.error("系統錯誤：找不到 adjustPoints 函數。"); }
         }
     };
 
@@ -83,17 +99,17 @@ export default function RankingPage({
     }
 
     const handleMatchSubmit = () => {
-        if (totalPointsMatch === 0) return alert("請輸入至少一局的比分！");
+        if (totalPointsMatch === 0) return toast.warning("請輸入至少一局的比分！");
         const player = matchModalData; const playerRating = player.totalPoints || 1000;
         let oppRating; let opponentNameForAlert;
 
         if (!isExternal) {
-            if (!opponentId) return alert("請選擇校內對手！");
+            if (!opponentId) return toast.warning("請選擇校內對手！");
             const opponent = rankedStudents.find(s => s.id === opponentId);
             if (!opponent) return;
             oppRating = opponent.totalPoints || 1000; opponentNameForAlert = opponent.name;
         } else {
-            if (!externalOppRating) return alert("請選擇外部對手的預估實力！");
+            if (!externalOppRating) return toast.warning("請選擇外部對手的預估實力！");
             oppRating = parseInt(externalOppRating, 10); opponentNameForAlert = externalOppName.trim() || "未知外部對手";
         }
 
@@ -107,18 +123,18 @@ export default function RankingPage({
         if (typeof adjustPoints === 'function') {
             adjustPoints(player.id, playerDelta);
             if (!isExternal) adjustPoints(opponentId, oppDelta);
-            alert(`✅ 小分制 Elo 結算成功！\n\n【積分變動】\n${player.name}: ${playerDelta > 0 ? '+'+playerDelta : playerDelta} 分\n${!isExternal ? opponentNameForAlert + ': ' + (oppDelta > 0 ? '+'+oppDelta : oppDelta) + ' 分' : '(外校生不紀錄積分)'}`);
-        } else { alert("⚠️ 找不到 adjustPoints 函數！"); }
+            toast.success(`小分制 Elo 結算成功！\n${player.name}: ${playerDelta > 0 ? '+'+playerDelta : playerDelta} 分\n${!isExternal ? opponentNameForAlert + ': ' + (oppDelta > 0 ? '+'+oppDelta : oppDelta) + ' 分' : '(外校生不紀錄積分)'}`);
+        } else { toast.error("找不到 adjustPoints 函數！"); }
         setMatchModalData(null);
     };
 
     const handleCalibrationSubmit = () => {
         const player = calibrationModalData; const currentPoints = player.totalPoints || 1000; const targetPoints = parseInt(calibrationTier, 10);
         const delta = targetPoints - currentPoints;
-        if (delta === 0) { alert("目標積分與目前積分相同，無需調整！"); setCalibrationModalData(null); return; }
+        if (delta === 0) { toast.info("目標積分與目前積分相同，無需調整！"); setCalibrationModalData(null); return; }
         if (typeof adjustPoints === 'function') {
-            adjustPoints(player.id, delta); alert(`✅ 初始評級設定成功！\n\n${player.name} 的積分已從 ${currentPoints} 分調整為 ${targetPoints} 分。`);
-        } else { alert("⚠️ 找不到 adjustPoints 函數！"); }
+            adjustPoints(player.id, delta); toast.success(`初始評級設定成功！${player.name} 積分由 ${currentPoints} 調整為 ${targetPoints} 分。`);
+        } else { toast.error("找不到 adjustPoints 函數！"); }
         setCalibrationModalData(null);
     };
 

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { X, UserPlus, Upload, Loader2 } from 'lucide-react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { useFeedback } from '../context/FeedbackContext';
 
 const AddPlayerModal = ({ onClose, db, appId, compressImage }) => {
+    const { toast } = useFeedback();
     const [newPlayer, setNewPlayer] = useState({
         name: '',
         class: '',
@@ -25,10 +27,10 @@ const AddPlayerModal = ({ onClose, db, appId, compressImage }) => {
             // 使用系統現有的 compressImage 函式轉成 Base64
             const compressedBase64 = await compressImage(file, 0.8);
             setNewPlayer(prev => ({ ...prev, photo_url: compressedBase64 }));
-            alert('頭像處理成功！');
+            toast.success('頭像處理成功！');
         } catch (error) {
             console.error("Photo compression failed", error);
-            alert('照片處理失敗，請重試。');
+            toast.error('照片處理失敗，請重試。');
         } finally {
             setIsUploading(false);
         }
@@ -36,14 +38,14 @@ const AddPlayerModal = ({ onClose, db, appId, compressImage }) => {
 
     const handleAddPlayer = async () => {
         if (!newPlayer.name || !newPlayer.class) {
-            alert('姓名和班別為必填項！');
+            toast.warning('姓名和班別為必填項！');
             return;
         }
         
         try {
             await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'students'), {
-                name: newPlayer.name,
-                class: newPlayer.class.toUpperCase(),
+                name: newPlayer.name.trim(),
+                class: newPlayer.class.toUpperCase().trim(),
                 classNo: newPlayer.classNo || '00',
                 gender: newPlayer.gender,
                 dob: newPlayer.dob,
@@ -54,11 +56,11 @@ const AddPlayerModal = ({ onClose, db, appId, compressImage }) => {
                 createdAt: serverTimestamp(),
                 lastUpdated: serverTimestamp()
             });
-            alert('✅ 成功新增隊員！');
+            toast.success('成功新增隊員！');
             onClose();
         } catch (e) {
             console.error("新增隊員失敗: ", e);
-            alert('新增失敗，請檢查網絡連線。');
+            toast.error('新增失敗，請檢查網絡連線。');
         }
     };
 

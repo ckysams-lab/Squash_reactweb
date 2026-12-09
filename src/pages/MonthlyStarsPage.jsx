@@ -33,15 +33,29 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
         if (!winner || !winner.studentId) return null;
         
         const isMale = gender === 'male';
-        // 根據性別設定不同的顏色主題
-        const themeColor = isMale ? 'blue' : 'pink';
+        // 使用完整靜態類別對照表，確保 Tailwind v4 不會因動態字串插值遺漏樣式
+        const theme = isMale
+            ? {
+                cardBorder: 'border-blue-100 hover:border-blue-300',
+                glowBg: 'bg-blue-50',
+                badgeBg: 'bg-blue-500',
+                nameText: 'text-blue-600',
+                quoteIcon: 'text-blue-400',
+            }
+            : {
+                cardBorder: 'border-pink-100 hover:border-pink-300',
+                glowBg: 'bg-pink-50',
+                badgeBg: 'bg-pink-500',
+                nameText: 'text-pink-600',
+                quoteIcon: 'text-pink-400',
+            };
         const ThemeIcon = isMale ? Trophy : Star;
 
         return (
-            <div className={`flex flex-col bg-white rounded-3xl border-2 border-${themeColor}-100 shadow-sm overflow-hidden transition-all hover:shadow-xl hover:border-${themeColor}-300 relative group`}>
+            <div className={`flex flex-col bg-white rounded-3xl border-2 ${theme.cardBorder} shadow-sm overflow-hidden transition-all hover:shadow-xl relative group`}>
                 
                 {/* 裝飾性背景 */}
-                <div className={`absolute -top-24 -right-24 w-48 h-48 bg-${themeColor}-50 rounded-full opacity-50 blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-700`}></div>
+                <div className={`absolute -top-24 -right-24 w-48 h-48 ${theme.glowBg} rounded-full opacity-50 blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-700`}></div>
 
                 {/* 照片區塊 */}
                 <div className="w-full h-80 bg-slate-100 relative flex items-center justify-center border-b border-slate-100 overflow-hidden">
@@ -58,7 +72,7 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                         </div>
                     )}
                     {/* 性別與獎項標籤 */}
-                    <div className={`absolute top-4 left-4 bg-${themeColor}-500 text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center gap-2 tracking-widest`}>
+                    <div className={`absolute top-4 left-4 ${theme.badgeBg} text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center gap-2 tracking-widest`}>
                         <ThemeIcon size={14} /> 
                         {isMale ? '最佳男隊員' : '最佳女隊員'}
                     </div>
@@ -67,7 +81,7 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                 {/* 資料區塊 */}
                 <div className="p-8 flex-1 flex flex-col relative z-10">
                     <div className="mb-6 border-b border-slate-100 pb-4">
-                        <h3 className={`text-3xl font-black text-${themeColor}-600 mb-1`}>{winner.studentName}</h3>
+                        <h3 className={`text-3xl font-black ${theme.nameText} mb-1`}>{winner.studentName}</h3>
                         <p className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
                              <User size={14} /> Class {winner.studentClass}
                         </p>
@@ -77,7 +91,7 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                         {/* 獲選原因 */}
                         <div>
                             <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                <Quote size={14} className={`text-${themeColor}-400`} /> 教練評語 (獲選原因)
+                                <Quote size={14} className={theme.quoteIcon} /> 教練評語 (獲選原因)
                             </h4>
                             <p className="text-slate-700 font-medium leading-relaxed bg-slate-50 p-4 rounded-2xl text-sm border border-slate-100">
                                 {winner.reason || "教練尚未填寫評語。"}

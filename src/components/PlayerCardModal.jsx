@@ -3,6 +3,7 @@
 import React, { useRef, useState, useMemo } from 'react';
 import { ChevronRight, Download, Loader2, Trophy as TrophyIcon, Crown, X, Star } from 'lucide-react';
 import { toPng } from 'html-to-image';
+import { useFeedback } from '../context/FeedbackContext';
 
 const getAcademicYear = (dateString) => {
     const date = new Date(dateString);
@@ -162,6 +163,7 @@ const PlayerCardModal = ({
     const uniqueAchievements = [...new Set(achievements.filter(ach => ach.studentId === student.id).map(ach => ach.badgeId))].slice(0, 3);
     const logoUrl = systemConfig?.schoolLogo || "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png";
 
+    const { toast } = useFeedback();
     const handleDownload = async (e) => {
       e.stopPropagation();
       if (!cardRef.current || isDownloading) return;
@@ -173,7 +175,7 @@ const PlayerCardModal = ({
         link.href = dataUrl;
         link.click();
       } catch (err) {
-        alert("下載卡片失敗，請重試。");
+        toast.error("下載卡片失敗，請重試。");
       } finally {
         setIsDownloading(false);
       }

@@ -3,8 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { X, DollarSign, Tag, Check } from 'lucide-react';
 import { PrimaryButton } from './ui';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function FinancialItemModal({ item, type, onSave, onClose }) {
+    const { toast } = useFeedback();
     const [name, setName] = useState('');
     const [amount, setAmount] = useState('');
     const [category, setCategory] = useState('');
@@ -25,7 +27,7 @@ export default function FinancialItemModal({ item, type, onSave, onClose }) {
     const handleSave = () => {
         const amountNumber = parseFloat(amount);
         if (!name || isNaN(amountNumber) || amountNumber <= 0) {
-            alert('請填寫有效的項目名稱和正數金額。');
+            toast.warning('請填寫有效的項目名稱和正數金額。');
             return;
         }
         onSave({
@@ -37,13 +39,14 @@ export default function FinancialItemModal({ item, type, onSave, onClose }) {
     };
     
     const title = type === 'income' ? '新增收入項目' : '新增支出項目';
-    const accentColor = type === 'income' ? 'emerald' : 'rose';
+    const headerBg = type === 'income' ? 'bg-emerald-50' : 'bg-rose-50';
+    const headerText = type === 'income' ? 'text-emerald-800' : 'text-rose-800';
 
     return (
         <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={onClose}>
             <div className="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl relative" onClick={e => e.stopPropagation()}>
-                <div className={`p-6 border-b rounded-t-[2rem] bg-${accentColor}-50`}>
-                    <h3 className={`text-2xl font-black text-${accentColor}-800`}>{title}</h3>
+                <div className={`p-6 border-b rounded-t-[2rem] ${headerBg}`}>
+                    <h3 className={`text-2xl font-black ${headerText}`}>{title}</h3>
                     <button onClick={onClose} className="absolute top-6 right-6 p-2 bg-white rounded-full text-slate-400 hover:text-slate-800 shadow-sm transition-colors">
                         <X size={20} />
                     </button>

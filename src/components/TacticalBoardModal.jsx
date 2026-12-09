@@ -3,8 +3,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Target, Save, CheckCircle2, XCircle, CircleDashed, ArrowDownToLine, SignalHigh, Undo2, Minus, Plus, PenTool, Eraser, Navigation } from 'lucide-react';
 import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { useFeedback } from '../context/FeedbackContext';
 
 export default function TacticalBoardModal({ onClose, db, appId }) {
+    const { toast, confirmDialog } = useFeedback();
     
     // --- 核心模式切換 ---
     // 'record' = 記錄落點模式, 'strategy' = 戰術推演模式
@@ -35,7 +37,7 @@ export default function TacticalBoardModal({ onClose, db, appId }) {
     ];
 
     const handleTacticalClick = (zone) => {
-        if (!tacticalData.p1) return alert("請先輸入我方球員姓名！");
+        if (!tacticalData.p1) return toast.warning("請先輸入我方球員姓名！");
         const playerName = activePlayer === 1 ? tacticalData.p1 : tacticalData.p2;
         const opponentName = activePlayer === 1 ? tacticalData.p2 : tacticalData.p1;
         const newShot = { player: playerName, opponent: opponentName || '未知', zone: zone, shotResult: currentShotResult, shotType: currentShotType, rallyLength: rallyLength, date: new Date().toISOString().split('T')[0] };
@@ -48,7 +50,7 @@ export default function TacticalBoardModal({ onClose, db, appId }) {
     };
 
     const handleSpecialErrorClick = (errorZoneId, errorLabel) => {
-        if (!tacticalData.p1) return alert("請先輸入我方球員姓名！");
+        if (!tacticalData.p1) return toast.warning("請先輸入我方球員姓名！");
         const playerName = activePlayer === 1 ? tacticalData.p1 : tacticalData.p2;
         const opponentName = activePlayer === 1 ? tacticalData.p2 : tacticalData.p1;
         const newShot = { player: playerName, opponent: opponentName || '未知', zone: errorZoneId, shotResult: 'error', shotType: currentShotType, rallyLength: rallyLength, date: new Date().toISOString().split('T')[0] };
@@ -79,9 +81,9 @@ export default function TacticalBoardModal({ onClose, db, appId }) {
             const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_shots');
             pendingTacticalShots.forEach(shot => batch.set(doc(colRef), { ...shot, timestamp: serverTimestamp() }));
             await batch.commit();
-            alert(`✅ 成功儲存 ${pendingTacticalShots.length} 筆紀錄！`);
+            toast.success(`成功儲存 ${pendingTacticalShots.length} 筆紀錄！`);
             setPendingTacticalShots([]); 
-        } catch(e) { alert("儲存失敗，請檢查網路連線。"); }
+        } catch(e) { toast.error("儲存失敗，請檢查網路連線。"); }
     };
 
 
@@ -139,16 +141,28 @@ export default function TacticalBoardModal({ onClose, db, appId }) {
     };
 
     // 清空畫板
-    const clearBoard = () => {
-        if (window.confirm("確定要清空畫板上的所有戰術嗎？")) {
+    const clearBoard = async () => {
+        const confirmed = await confirmDialog({
+            title: '清空戰術畫板',
+            message: '確定要清空畫板上的所有戰術嗎？',
+            confirmText: '清空',
+            danger: true,
+        });
+        if (confirmed) {
             setDrawings([]);
             setPlayersOnCourt([]);
         }
     };
 
-    const handleClose = () => {
+    const handleClose = async () => {
         if (pendingTacticalShots.length > 0) {
-            if (window.confirm(`您還有 ${pendingTacticalShots.length} 筆紀錄未儲存，確定要關閉嗎？`)) {
+            const confirmed = await confirmDialog({
+                title: '尚有未儲存紀錄',
+                message: `您還有 ${pendingTacticalShots.length} 筆紀錄未儲存，確定要關閉嗎？`,
+                confirmText: '捨棄並關閉',
+                danger: true,
+            });
+            if (confirmed) {
                 setPendingTacticalShots([]); onClose(); 
             }
         } else { onClose(); }

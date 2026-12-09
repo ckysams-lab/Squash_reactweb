@@ -15,6 +15,7 @@ import { ACHIEVEMENT_DATA } from '../constants/data';
 import { toJpeg } from 'html-to-image';
 import jsPDF from 'jspdf';
 import PortfolioGenerator from './PortfolioGenerator'; 
+import { useFeedback } from '../context/FeedbackContext';
 
 // 客製化數據卡片元件
 const StatCard = ({ title, value, icon: Icon, colorClass, bgClass, subtitle }) => (
@@ -46,6 +47,7 @@ export default function PlayerDashboard({
     handleAddJournalEntry,
     handleReplyJournalEntry
 }) {
+    const { toast } = useFeedback();
     const portfolioRef = useRef(null);
     const journalContainerRef = useRef(null);
     
@@ -117,7 +119,7 @@ export default function PlayerDashboard({
             
         } catch (error) {
             console.error("PDF 產生失敗:", error);
-            alert("履歷產生失敗，請稍後再試。");
+            toast.error("履歷產生失敗，請稍後再試。");
         } finally {
             setIsGeneratingPDF(false);
         }

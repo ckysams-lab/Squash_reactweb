@@ -1,6 +1,7 @@
 // src/pages/DashboardPage.jsx (Version 4.0 - Team Academic-Sports Balance)
 
 import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   Users, CalendarIcon, Award, LayoutDashboard, TrendingUp, CheckCircle2, 
   Download, BookOpen // 👈 引入 BookOpen 圖示
@@ -19,6 +20,7 @@ export default function DashboardPage({
     dashboardStats,
     assessments // 👈 接收新傳入的 assessments
 }) {
+    const navigate = useNavigate();
 
     // ✅ FIX: Guard props that may be undefined on first render (Firebase loads async)
     const safeStudents = Array.isArray(students) ? students : [];
@@ -225,9 +227,9 @@ export default function DashboardPage({
                     <h3 className="text-2xl font-black text-slate-800">管理捷徑</h3>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                     <SecondaryButton icon={Download} onClick={() => alert('請至各別頁面下載報表')}>匯出本月出席總表</SecondaryButton>
-                     <SecondaryButton icon={Award} onClick={() => alert('請至「隊員檔案庫」個別更新')}>更新本月晉級名單</SecondaryButton>
-                     <SecondaryButton icon={CalendarIcon} onClick={() => alert('請至「訓練日程」頁面匯入')}>發佈下個月訓練日程</SecondaryButton>
+                     <SecondaryButton icon={Download} onClick={() => navigate('/admin/attendance')}>匯出本月出席總表</SecondaryButton>
+                     <SecondaryButton icon={Award} onClick={() => navigate('/admin/students')}>更新本月晉級名單</SecondaryButton>
+                     <SecondaryButton icon={CalendarIcon} onClick={() => navigate('/schedules')}>發佈下個月訓練日程</SecondaryButton>
                 </div>
             </Card>
 

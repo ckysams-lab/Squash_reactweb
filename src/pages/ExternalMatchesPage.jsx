@@ -4,9 +4,9 @@ import React, { useState, useMemo } from 'react';
 import { BookMarked, Save, Globe, Trophy, User, X, PlusCircle, Trash2 } from 'lucide-react';
 import { writeBatch, collection, doc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { APP_ID } from '../config';
 import { PageHeader, Card, PrimaryButton } from '../components/ui.jsx';
-
-const appId = 'bcklas-squash-core-v1';
+import { useFeedback } from '../context/FeedbackContext';
 
 // A single row for entering a result
 const ResultRow = ({ rowData, students, onUpdate, onRemove }) => {
@@ -43,7 +43,8 @@ const ResultRow = ({ rowData, students, onUpdate, onRemove }) => {
     );
 };
 
-export default function ExternalMatchesPage({ externalTournaments, students }) {
+export default function ExternalMatchesPage({ externalTournaments, students, appId = APP_ID }) {
+    const { toast } = useFeedback();
     const [commonInfo, setCommonInfo] = useState({ tournamentName: '', date: new Date().toISOString().split('T')[0] });
     const [results, setResults] = useState([{ id: 1, player1Id: '', opponentSchool: '', opponentPlayerName: '', isWin: null, score: '' }]);
     const [isUpdating, setIsUpdating] = useState(false);
@@ -62,13 +63,13 @@ export default function ExternalMatchesPage({ externalTournaments, students }) {
 
     const handleSaveAllResults = async () => {
         if (!commonInfo.tournamentName || !commonInfo.date) {
-            alert('請先選擇賽事名稱和比賽日期。');
+            toast.warning('請先選擇賽事名稱和比賽日期。');
             return;
         }
 
         const validResults = results.filter(r => r.player1Id && r.isWin !== null);
         if (validResults.length === 0) {
-            alert('沒有可儲存的有效賽果。請至少為一名隊員選擇「勝」或「敗」。');
+            toast.warning('沒有可儲存的有效賽果。請至少為一名隊員選擇「勝」或「敗」。');
             return;
         }
 
@@ -99,11 +100,11 @@ export default function ExternalMatchesPage({ externalTournaments, students }) {
             }
 
             await batch.commit();
-            alert(`✅ 成功儲存 ${validResults.length} 筆賽果！`);
+            toast.success(`成功儲存 ${validResults.length} 筆賽果！`);
             setResults([{ id: 1, player1Id: '', opponentSchool: '', opponentPlayerName: '', isWin: null, score: '' }]); // Reset form
         } catch (error) {
             console.error("Batch save failed: ", error);
-            alert('批量儲存失敗，請檢查網絡連線。');
+            toast.error('批量儲存失敗，請檢查網絡連線。');
         }
         setIsUpdating(false);
     };
