@@ -442,12 +442,12 @@ export default function CompetitionsPage({
                             HK Squash 官網 <ExternalLink size={12} />
                         </a>
                         <a
-                            href="https://www.asiansquash.org/calendar/"
+                            href="https://www.asiansquash.org/eventpage/ajss-event"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="px-3.5 py-2.5 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
                         >
-                            ASF 亞壁聯官網 <ExternalLink size={12} />
+                            ASF AJSS 官網 <ExternalLink size={12} />
                         </a>
                         <button
                             type="button"

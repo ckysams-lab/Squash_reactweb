@@ -174,7 +174,7 @@ export const parseRssXml = (xml, { source, sourceLabel, baseUrl }) => {
 };
 
 /** 從一般官網 HTML 頁面抽取賽事公告連結與鄰近日期 */
-export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, limit = 15 }) => {
+export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, limit = 15, forceJunior = false }) => {
   if (!html || typeof html !== 'string') return [];
   const items = [];
   const anchorRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
@@ -186,9 +186,9 @@ export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, lim
     const url = resolveSafeUrl(href, baseUrl);
     if (!url || !looksLikeTournamentItem(title, url)) continue;
 
-    // 往前後 180 字元尋找鄰近日期文字
-    const start = Math.max(0, match.index - 180);
-    const end = Math.min(html.length, match.index + match[0].length + 180);
+    // 往前後 220 字元尋找鄰近日期文字
+    const start = Math.max(0, match.index - 220);
+    const end = Math.min(html.length, match.index + match[0].length + 220);
     const surrounding = cleanHtmlText(html.slice(start, end));
     const date = extractIsoDate(title) || extractIsoDate(surrounding);
 
@@ -200,7 +200,7 @@ export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, lim
       date,
       url,
       summary: '',
-      isJunior: isJuniorRelated(`${title} ${surrounding}`),
+      isJunior: forceJunior || isJuniorRelated(`${title} ${surrounding}`),
     });
   }
 

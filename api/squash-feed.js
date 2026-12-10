@@ -69,13 +69,12 @@ async function fetchHkSquashFeed() {
 }
 
 async function fetchAsfFeed() {
-  const portalUrl = 'https://www.asiansquash.org/calendar/';
+  const portalUrl = 'https://www.asiansquash.org/eventpage/ajss-event';
   const candidates = [
-    { url: 'https://www.asiansquash.org/wp-json/wp/v2/posts?per_page=15', type: 'wp' },
-    { url: 'https://www.asiansquash.org/feed/', type: 'rss' },
-    { url: 'https://www.asiansquash.org/calendar/', type: 'html' },
-    { url: 'https://www.asiansquash.org/tournaments/', type: 'html' },
-    { url: 'https://www.asiansquash.org/', type: 'html' },
+    { url: 'https://www.asiansquash.org/eventpage/ajss-event', type: 'html', forceJunior: true },
+    { url: 'https://www.asiansquash.org/wp-json/wp/v2/posts?per_page=15', type: 'wp', forceJunior: false },
+    { url: 'https://www.asiansquash.org/feed/', type: 'rss', forceJunior: false },
+    { url: 'https://www.asiansquash.org/calendar/', type: 'html', forceJunior: false },
   ];
 
   const collected = [];
@@ -90,31 +89,32 @@ async function fetchAsfFeed() {
         const json = JSON.parse(raw);
         items = parseWpPostsJson(json, {
           source: 'asf',
-          sourceLabel: 'ASF 亞洲壁聯',
+          sourceLabel: 'ASF 亞洲壁聯 (AJSS)',
           baseUrl: 'https://www.asiansquash.org/',
         });
       } else if (target.type === 'rss') {
         items = parseRssXml(raw, {
           source: 'asf',
-          sourceLabel: 'ASF 亞洲壁聯',
+          sourceLabel: 'ASF 亞洲壁聯 (AJSS)',
           baseUrl: 'https://www.asiansquash.org/',
         });
       } else {
         items = parseHtmlAnnouncements(raw, {
           source: 'asf',
-          sourceLabel: 'ASF 亞洲壁聯',
+          sourceLabel: target.forceJunior ? 'ASF 亞青巡迴賽 (AJSS)' : 'ASF 亞洲壁聯',
           baseUrl: target.url,
-          limit: 12,
+          limit: 15,
+          forceJunior: Boolean(target.forceJunior),
         });
       }
       collected.push(...items);
-      if (deduplicateFeedItems(collected).length >= 8) break;
+      if (deduplicateFeedItems(collected).length >= 10) break;
     } catch {
       // 自動嘗試下一個後備來源
     }
   }
 
-  const finalItems = deduplicateFeedItems(collected).slice(0, 12);
+  const finalItems = deduplicateFeedItems(collected).slice(0, 15);
   return {
     ok: anySucceeded && finalItems.length > 0,
     reachable: anySucceeded,
@@ -151,7 +151,7 @@ export default async function handler(req, res) {
       updatedAt: new Date().toISOString(),
       sources: {
         hksquash: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.hksquash.org.hk/' },
-        asf: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.asiansquash.org/calendar/' },
+        asf: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.asiansquash.org/eventpage/ajss-event' },
       },
       items: [],
       error: '暫時無法連接官方網站',
