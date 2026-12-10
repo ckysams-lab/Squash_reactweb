@@ -286,7 +286,15 @@ export default function LeaguePage({
   }, [leagueMatches]);
 
   useEffect(() => {
-      if (bracketNames.length > 0 && !selectedBracket) { setSelectedBracket(bracketNames[0]); }
+      if (leagueNames.length > 0 && !leagueNames.includes(selectedTournament)) {
+          setSelectedTournament(leagueNames[0]);
+      }
+  }, [leagueNames, selectedTournament, setSelectedTournament]);
+
+  useEffect(() => {
+      if (bracketNames.length > 0 && !bracketNames.includes(selectedBracket)) {
+          setSelectedBracket(bracketNames[0]);
+      }
   }, [bracketNames, selectedBracket]);
 
   const currentLeagueMatches = useMemo(() => {
@@ -944,22 +952,24 @@ export default function LeaguePage({
                 </button>
             </div>
 
-            <div className="relative shadow-sm rounded-xl">
-              {viewMode === 'league' ? (
-                  <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-slate-700 outline-none cursor-pointer hover:bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all min-w-[220px]">
-                    {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-              ) : (
-                  <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="appearance-none bg-amber-50 border border-amber-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-amber-700 outline-none cursor-pointer hover:bg-white hover:border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition-all min-w-[220px]">
-                    {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-              )}
-              <ChevronDown size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none ${viewMode === 'league' ? 'text-slate-400' : 'text-amber-500'}`} />
-            </div>
+            {viewMode !== 'tables' && (
+              <div className="relative shadow-sm rounded-xl">
+                {viewMode === 'league' ? (
+                    <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-slate-700 outline-none cursor-pointer hover:bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all min-w-[220px]">
+                      {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                ) : (
+                    <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="appearance-none bg-amber-50 border border-amber-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-amber-700 outline-none cursor-pointer hover:bg-white hover:border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition-all min-w-[220px]">
+                      {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                )}
+                <ChevronDown size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none ${viewMode === 'league' ? 'text-slate-400' : 'text-amber-500'}`} />
+              </div>
+            )}
 
             {role === 'admin' && (
               <>
-                {(viewMode === 'league' ? selectedTournament : selectedBracket) && (
+                {viewMode !== 'tables' && (viewMode === 'league' ? selectedTournament : selectedBracket) && (
                     <button onClick={() => handleDeleteCollection('tournament', viewMode === 'league' ? selectedTournament : selectedBracket, viewMode)} className="p-3 bg-white border border-red-200 text-red-500 rounded-xl hover:bg-red-50 hover:border-red-300 transition-all shadow-sm" title="刪除整個聯賽/大會">
                         <Trash2 size={18} />
                     </button>
