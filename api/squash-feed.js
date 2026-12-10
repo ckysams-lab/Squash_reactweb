@@ -6,9 +6,9 @@ import {
 } from '../src/features/competitions/feedParser.js';
 
 const FETCH_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (compatible; BCKLAS-Squash-Portal/1.0; +https://github.com/ckysams-lab/Squash_reactweb)',
-  Accept: 'application/json, application/rss+xml, application/xml, text/html;q=0.9, */*;q=0.8',
-  'Accept-Language': 'zh-HK,zh-TW;q=0.9,en-US;q=0.8,en;q=0.7',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9,zh-HK;q=0.8',
 };
 
 async function fetchWithTimeout(url, timeoutMs = 8500) {
@@ -69,44 +69,38 @@ async function fetchHkSquashFeed() {
 
 async function fetchAsfFeed() {
   const portalUrl = 'https://www.asiansquash.org/eventpage/ajss-event';
-  const candidates = [
-    { url: 'https://www.asiansquash.org/eventpage/ajss-event', type: 'asf_box', sourceLabel: 'ASF 亞青巡迴賽 (AJSS)', forceJunior: true },
-    { url: 'https://www.asiansquash.org/eventpage/asian-championships-major-games', type: 'asf_box', sourceLabel: 'ASF 亞洲錦標賽', forceJunior: false },
-  ];
+  let reachable = false;
+  let items = [];
+  let errorMsg = null;
 
-  const collected = [];
-  let anySucceeded = false;
-
-  for (const target of candidates) {
-    try {
-      const raw = await fetchWithTimeout(target.url, 9500);
-      anySucceeded = true;
-      let items = parseAsfEventBoxes(raw, {
+  try {
+    const raw = await fetchWithTimeout(portalUrl, 12000);
+    reachable = true;
+    items = parseAsfEventBoxes(raw, {
+      source: 'asf',
+      sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
+      baseUrl: portalUrl,
+      forceJunior: true,
+    });
+    if (items.length === 0) {
+      items = parseHtmlAnnouncements(raw, {
         source: 'asf',
-        sourceLabel: target.sourceLabel,
-        baseUrl: target.url,
-        forceJunior: target.forceJunior,
+        sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
+        baseUrl: portalUrl,
+        limit: 15,
+        forceJunior: true,
       });
-      if (items.length === 0) {
-        items = parseHtmlAnnouncements(raw, {
-          source: 'asf',
-          sourceLabel: target.sourceLabel,
-          baseUrl: target.url,
-          limit: 12,
-          forceJunior: target.forceJunior,
-        });
-      }
-      collected.push(...items);
-    } catch {
-      // 自動嘗試下一個來源
     }
+  } catch (err) {
+    errorMsg = err?.message || 'fetch failed';
   }
 
-  const finalItems = deduplicateFeedItems(collected).slice(0, 15);
+  const finalItems = deduplicateFeedItems(items).slice(0, 15);
   return {
-    ok: anySucceeded && finalItems.length > 0,
-    reachable: anySucceeded,
+    ok: reachable && finalItems.length > 0,
+    reachable,
     portalUrl,
+    error: errorMsg,
     items: finalItems,
   };
 }
@@ -117,8 +111,12 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  // Vercel Edge 快取 6 小時，背景 12 小時自動更新（避免重複抓取官網）
-  res.setHeader('Cache-Control', 'public, s-maxage=21600, stale-while-revalidate=43200');
+  const isForceRefresh = Boolean(req.query?.t);
+  // 正常存取由 Vercel Edge 快取 6 小時；手動點「立即同步」則繞過快取即時重抓
+  res.setHeader(
+    'Cache-Control',
+    isForceRefresh ? 'no-store' : 'public, s-maxage=21600, stale-while-revalidate=43200'
+  );
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
   try {
@@ -129,7 +127,7 @@ export default async function handler(req, res) {
       updatedAt: new Date().toISOString(),
       sources: {
         hksquash: { ok: hk.ok, reachable: hk.reachable, count: hk.items.length, portalUrl: hk.portalUrl },
-        asf: { ok: asf.ok, reachable: asf.reachable, count: asf.items.length, portalUrl: asf.portalUrl },
+        asf: { ok: asf.ok, reachable: asf.reachable, count: asf.items.length, portalUrl: asf.portalUrl, error: asf.error },
       },
       items,
     });
