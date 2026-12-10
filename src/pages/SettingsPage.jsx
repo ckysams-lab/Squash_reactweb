@@ -1,8 +1,8 @@
 // src/pages/SettingsPage.jsx (Version 3.2 - Cleaned disabled legacy CSV sections)
 
 import React, { useState } from 'react';
-import { ImageIcon, Trash2, Plus, History, Save, Settings2, GraduationCap } from 'lucide-react';
-import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { ImageIcon, Trash2, Plus, History, Save, Settings2, GraduationCap, Download, Database, Loader2 } from 'lucide-react';
+import { collection, addDoc, doc, setDoc, getDocs, serverTimestamp } from 'firebase/firestore';
 import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
 
 // 👇 引入我們的 UI 元件庫
@@ -16,6 +16,52 @@ export default function SettingsPage({
 }) {
     const { toast, promptDialog } = useFeedback();
     const [showPromotionModal, setShowPromotionModal] = useState(false);
+    const [isBackingUp, setIsBackingUp] = useState(false);
+
+    const handleExportDatabaseBackup = async () => {
+        setIsBackingUp(true);
+        try {
+            const collectionsToBackup = [
+                'students', 'school_students', 'training_classes', 'schedules',
+                'attendance_logs', 'league_matches', 'competitions', 'awards',
+                'achievements', 'assessments', 'player_journals', 'monthly_stars',
+                'trophies', 'alumni', 'external_tournaments', 'season_archives',
+                'financial_items', 'feed_posts'
+            ];
+            const backupPayload = {
+                exportedAt: new Date().toISOString(),
+                appId,
+                collections: {},
+            };
+            const snaps = await Promise.all(
+                collectionsToBackup.map((name) =>
+                    getDocs(collection(db, 'artifacts', appId, 'public', 'data', name))
+                        .then((snap) => ({ name, docs: snap.docs.map((d) => ({ id: d.id, ...d.data() })) }))
+                        .catch(() => ({ name, docs: [] }))
+                )
+            );
+            snaps.forEach(({ name, docs }) => {
+                backupPayload.collections[name] = docs;
+            });
+
+            const jsonStr = JSON.stringify(backupPayload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `bcklas_squash_backup_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            toast.success(`資料庫備份完成！共匯出 ${collectionsToBackup.length} 個資料表。`);
+        } catch (err) {
+            console.error('Database backup failed:', err);
+            toast.error('備份匯出失敗，請檢查網絡連線或管理員權限。');
+        } finally {
+            setIsBackingUp(false);
+        }
+    };
 
     const handleAddSingleTournament = async () => { 
         const name = await promptDialog({
@@ -127,6 +173,29 @@ export default function SettingsPage({
                         className="w-full sm:w-auto px-6 py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-sm hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2 shrink-0"
                     >
                         <GraduationCap size={18} /> 開啟升班精靈
+                    </button>
+                </div>
+            </Card>
+
+            {/* 區塊 4: 資料庫一鍵安全備份 */}
+            <Card className="border-emerald-100 bg-gradient-to-br from-emerald-50/50 to-white">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+                            <Database className="text-emerald-600" size={22} /> 資料庫一鍵完整備份 (JSON)
+                        </h3>
+                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
+                            下載包含所有學員、全校名冊、訓練班、點名、聯賽、評估與財務紀錄的 JSON 備份檔。建議在年度升班或重置賽季前先留存一份。
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        disabled={isBackingUp}
+                        onClick={handleExportDatabaseBackup}
+                        className="w-full sm:w-auto px-6 py-3.5 bg-emerald-600 text-white rounded-2xl font-black text-sm hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+                    >
+                        {isBackingUp ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
+                        {isBackingUp ? '備份匯出中...' : '下載完整備份'}
                     </button>
                 </div>
             </Card>

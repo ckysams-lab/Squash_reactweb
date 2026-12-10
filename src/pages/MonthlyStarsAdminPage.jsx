@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Image as ImageIcon, Loader2, Printer, Save } from 'lucide-react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { toPng } from 'html-to-image';
 import PosterGenerator from '../components/PosterGenerator';
 import { compressImage, toDataURL } from '../utils/helpers';
 import { useFeedback } from '../context/FeedbackContext';
@@ -92,8 +93,7 @@ export default function MonthlyStarsAdminPage({
     const dataToRender = JSON.parse(JSON.stringify(editData));
 
     try {
-      const [{ default: html2canvas }, malePhotoData, femalePhotoData, logoData] = await Promise.all([
-        import('html2canvas'),
+      const [malePhotoData, femalePhotoData, logoData] = await Promise.all([
         toDataURL(dataToRender.maleWinner.fullBodyPhotoUrl),
         toDataURL(dataToRender.femaleWinner.fullBodyPhotoUrl),
         toDataURL(systemConfig?.schoolLogo),
@@ -114,14 +114,18 @@ export default function MonthlyStarsAdminPage({
           return;
         }
         try {
-          const canvas = await html2canvas(posterElement, { scale: 2, useCORS: true });
-          const image = canvas.toDataURL('image/png', 1.0);
+          const image = await toPng(posterElement, {
+            pixelRatio: 2,
+            backgroundColor: '#ffffff',
+            cacheBust: true,
+          });
           const link = document.createElement('a');
           link.href = image;
           link.download = `Monthly_Star_Poster_${selectedMonth}.png`;
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
+          toast.success('每月之星海報已下載！');
         } catch (canvasError) {
           console.error('海報生成失敗:', canvasError);
           toast.error('海報生成失敗，可能是由於網路或圖片格式問題。');

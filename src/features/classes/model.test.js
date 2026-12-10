@@ -8,6 +8,9 @@ import {
   mergeMasterStudents,
   computeClassRosterSync,
   buildClassRosterCsv,
+  findMatchingStudent,
+  findDuplicateStudentGroups,
+  generateRecurringScheduleDates,
 } from './model';
 
 describe('classes model', () => {
@@ -85,5 +88,33 @@ describe('classes model', () => {
       [{ class: '4A', classNo: '2', name: '=CMD()', badge: '銅章', phone: '90001111', parentName: '張太' }]
     );
     expect(csv).toContain("'=CMD()");
+  });
+
+  it('detects duplicate students and merges classes, points, badges and authEmail safely', () => {
+    const list = [
+      { id: 'd1', name: '陳小明', class: '3a', classNo: '01', points: 120, badge: '銅章', squashClass: '校隊A班', phone: '91112222' },
+      { id: 'd2', name: '陳小明', class: '3A', classNo: '1', points: 180, badge: '銀章', squashClass: '星期六加操班', authEmail: '3a01@bcklas.squash' },
+      { id: 'd3', name: '李大文', class: '4B', classNo: '5', points: 100, badge: '無', squashClass: '預備組' },
+    ];
+
+    const groups = findDuplicateStudentGroups(list);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].primary.id).toBe('d2');
+    expect(groups[0].duplicates.map((d) => d.id)).toEqual(['d1']);
+    expect(groups[0].mergedPatch.points).toBe(180);
+    expect(groups[0].mergedPatch.badge).toBe('銀章');
+    expect(groups[0].mergedPatch.phone).toBe('91112222');
+    expect(groups[0].mergedPatch.squashClass).toBe('星期六加操班, 校隊A班');
+    expect(findMatchingStudent(list, { name: '陳小明', class: '3A', classNo: '01' })?.id).toBe('d1');
+  });
+
+  it('generates recurring weekly schedule dates and skips holidays', () => {
+    const dates = generateRecurringScheduleDates({
+      dayOfWeek: '星期二',
+      startDate: '2026-09-01',
+      endDate: '2026-09-29',
+      excludedDates: ['2026-09-15'],
+    });
+    expect(dates).toEqual(['2026-09-01', '2026-09-08', '2026-09-22', '2026-09-29']);
   });
 });

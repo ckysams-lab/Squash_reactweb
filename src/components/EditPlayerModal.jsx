@@ -1,12 +1,13 @@
-// src/components/EditPlayerModal.jsx (Version 1.2 - 整合密碼設定)
+// src/components/EditPlayerModal.jsx (Version 1.3 - Multi-class chips & accurate authEmail display)
 
 import React, { useState, useEffect } from 'react';
-import { X, UserCog, Upload, Loader2, Trophy as TrophyIcon, Key, ShieldCheck } from 'lucide-react';
+import { X, UserCog, Upload, Loader2, Trophy as TrophyIcon, Key, ShieldCheck, Layers } from 'lucide-react';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
 // 引入共用 UI 元件 (讓外觀保持一致)
 import { PrimaryButton, SecondaryButton } from './ui'; 
 import { useFeedback } from '../context/FeedbackContext';
+import { parseSquashClasses, formatSquashClasses } from '../features/classes/model';
 
 export default function EditPlayerModal({ 
     student, 
@@ -14,7 +15,8 @@ export default function EditPlayerModal({
     db, 
     appId, 
     compressImage,
-    handleSetupStudentAuth // 👈 接收來自 App.jsx 的函式
+    handleSetupStudentAuth,
+    availableClasses = []
 }) {
     const { toast } = useFeedback();
     const [playerData, setPlayerData] = useState(student);
@@ -44,6 +46,14 @@ export default function EditPlayerModal({
         }
     };
 
+    const selectedClasses = parseSquashClasses(playerData.squashClass);
+    const toggleClassChip = (className) => {
+        const next = selectedClasses.includes(className)
+            ? selectedClasses.filter((c) => c !== className)
+            : [...selectedClasses, className];
+        setPlayerData((prev) => ({ ...prev, squashClass: formatSquashClasses(next) }));
+    };
+
     const handleUpdatePlayer = async () => {
         if (!playerData.name || !playerData.class) {
             toast.warning('姓名和班別為必填項！');
@@ -54,6 +64,7 @@ export default function EditPlayerModal({
             const studentRef = doc(db, 'artifacts', appId, 'public', 'data', 'students', student.id);
             await updateDoc(studentRef, {
                 ...playerData,
+                squashClass: formatSquashClasses(parseSquashClasses(playerData.squashClass)),
                 lastUpdated: serverTimestamp()
             });
             toast.success('成功更新隊員資料！');
@@ -158,18 +169,55 @@ export default function EditPlayerModal({
                                 </select>
                             </div>
                         </div>
+
+                        <div>
+                            <label className="text-xs font-bold text-slate-400 mb-1 block uppercase tracking-widest flex items-center gap-1">
+                                <Layers size={12} /> 報名訓練班別（支援多班，逗號分隔）
+                            </label>
+                            <input
+                                value={playerData.squashClass || ''}
+                                onChange={(e) => setPlayerData({ ...playerData, squashClass: e.target.value })}
+                                placeholder="例如：校隊A班, 星期六加操班"
+                                className="w-full p-4 bg-slate-50 rounded-2xl border border-slate-200 outline-none font-bold focus:border-blue-500 transition-all"
+                            />
+                            {availableClasses.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                    {availableClasses.map((cls) => {
+                                        const active = selectedClasses.includes(cls);
+                                        return (
+                                            <button
+                                                key={cls}
+                                                type="button"
+                                                onClick={() => toggleClassChip(cls)}
+                                                className={`px-3 py-1 rounded-full text-xs font-black border transition-all ${
+                                                    active
+                                                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                                        : 'bg-white text-slate-600 border-slate-200 hover:border-blue-400'
+                                                }`}
+                                            >
+                                                {active ? '✓ ' : '+ '}{cls}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
                     </div>
 
                     <div className="h-px bg-slate-100 w-full"></div>
 
-                    {/* 👇 區塊 3: 帳號與安全 (全新加入) 👇 */}
+                    {/* 👇 區塊 3: 帳號與安全 👇 */}
                     <div className="bg-blue-50/50 border border-blue-100 p-6 rounded-3xl space-y-4">
                         <div className="flex items-center gap-2 text-blue-800 mb-2">
                             <ShieldCheck size={20} />
                             <h4 className="font-black text-lg">帳號與安全</h4>
                         </div>
                         <p className="text-xs font-bold text-slate-500">
-                            登入帳號將自動設為：<span className="text-blue-600">{student.class.toLowerCase()}{student.classNo}@bcklas.squash</span>
+                            {student.authEmail ? (
+                                <>已綁定登入帳號：<span className="text-blue-600">{student.authEmail}</span>（升班後仍沿用原帳號登入）</>
+                            ) : (
+                                <>建立後登入帳號將設為：<span className="text-blue-600">{(student.class || '').toLowerCase()}{student.classNo}@bcklas.squash</span></>
+                            )}
                         </p>
                         <div className="flex gap-2">
                             <div className="relative flex-1">

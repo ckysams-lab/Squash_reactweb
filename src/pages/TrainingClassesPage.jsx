@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import {
   Layers, Users, Plus, Upload, Search, CheckCircle2, Trash2, Pencil,
-  Download, UserPlus, Clock, MapPin, User, X, Save, Loader2, School, CheckSquare
+  Download, UserPlus, Clock, MapPin, User, X, Save, Loader2, School, CheckSquare, CalendarPlus
 } from 'lucide-react';
 import { collection, doc, addDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card } from '../components/ui';
@@ -17,6 +17,7 @@ import {
   formatSquashClasses,
   computeClassRosterSync,
   buildClassRosterCsv,
+  generateRecurringScheduleDates,
 } from '../features/classes/model';
 
 const LEVEL_STYLES = {
@@ -51,6 +52,7 @@ export default function TrainingClassesPage({
   students = [],
   schoolStudents = [],
   trainingClasses = [],
+  schedules = [],
   importEncoding = 'AUTO',
   db,
   appId,
@@ -78,6 +80,16 @@ export default function TrainingClassesPage({
   const [dirGrade, setDirGrade] = useState('ALL');
   const [dirSelectedKeys, setDirSelectedKeys] = useState(new Set());
   const [bulkTargetClassId, setBulkTargetClassId] = useState('');
+
+  // 一鍵批次產生整學期日程 Modal
+  const [scheduleGenClass, setScheduleGenClass] = useState(null);
+  const [genStartDate, setGenStartDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [genEndDate, setGenEndDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 90);
+    return d.toISOString().split('T')[0];
+  });
+  const [genExcludedText, setGenExcludedText] = useState('');
 
   // 建立統一的全校 + 校隊學生池（同一人以 identityKey 合併，保留 students 記錄優先）
   const unifiedPool = useMemo(() => {
@@ -491,6 +503,62 @@ export default function TrainingClassesPage({
     }
   };
 
+  const schedulePreview = useMemo(() => {
+    if (!scheduleGenClass) return { newDates: [], skippedExisting: [] };
+    const allDates = generateRecurringScheduleDates({
+      dayOfWeek: scheduleGenClass.dayOfWeek,
+      startDate: genStartDate,
+      endDate: genEndDate,
+      excludedDates: genExcludedText,
+    });
+    const existingSet = new Set(
+      schedules
+        .filter((s) => s.trainingClass === scheduleGenClass.name)
+        .map((s) => s.date)
+    );
+    const newDates = [];
+    const skippedExisting = [];
+    allDates.forEach((d) => {
+      if (existingSet.has(d)) skippedExisting.push(d);
+      else newDates.push(d);
+    });
+    return { newDates, skippedExisting };
+  }, [scheduleGenClass, genStartDate, genEndDate, genExcludedText, schedules]);
+
+  const handleGenerateSchedules = async () => {
+    if (!scheduleGenClass || schedulePreview.newDates.length === 0) {
+      toast.warning('所選日期範圍內沒有可新增的訓練日期。');
+      return;
+    }
+    setIsWorking(true);
+    try {
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'schedules');
+      const startTimeOnly = String(scheduleGenClass.time || '16:00').split('-')[0].trim() || '16:00';
+      const ops = schedulePreview.newDates.map((date) => (batch) => {
+        batch.set(doc(colRef), {
+          trainingClass: scheduleGenClass.name,
+          date,
+          time: startTimeOnly,
+          location: scheduleGenClass.location || '學校壁球場',
+          coach: scheduleGenClass.coach || '待定',
+          notes: scheduleGenClass.notes || '',
+          createdAt: serverTimestamp(),
+        });
+      });
+      await commitInChunks(db, ops);
+      toast.success(
+        `已為「${scheduleGenClass.name}」自動建立 ${schedulePreview.newDates.length} 筆訓練日程！` +
+          (schedulePreview.skippedExisting.length > 0 ? `（略過 ${schedulePreview.skippedExisting.length} 筆已存在日期）` : '')
+      );
+      setScheduleGenClass(null);
+    } catch (err) {
+      console.error('Batch schedule generation failed:', err);
+      toast.error('批次建立日程失敗，請檢查網絡連線。');
+    } finally {
+      setIsWorking(false);
+    }
+  };
+
   const handleExportClassCsv = (tc) => {
     const members = membersByClassName[tc.name] || [];
     if (members.length === 0) {
@@ -710,6 +778,13 @@ export default function TrainingClassesPage({
                         className="flex-1 py-3 px-4 bg-blue-600 text-white rounded-2xl text-xs font-black hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-sm"
                       >
                         <UserPlus size={16} /> 從總名冊勾選學員
+                      </button>
+                      <button
+                        onClick={() => setScheduleGenClass(tc)}
+                        className="py-3 px-4 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                        title="依星期幾自動批次產生整學期訓練日程"
+                      >
+                        <CalendarPlus size={15} /> 產生日程
                       </button>
                       <button
                         onClick={() => handleExportClassCsv(tc)}
@@ -1135,6 +1210,116 @@ export default function TrainingClassesPage({
                   儲存編班 ({selectedKeys.size}人)
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 一鍵批次產生整學期訓練日程 Modal ===== */}
+      {scheduleGenClass && (
+        <div
+          className="fixed inset-0 z-[400] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => !isWorking && setScheduleGenClass(null)}
+        >
+          <div
+            className="bg-white rounded-[2rem] max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-indigo-50/70">
+              <div>
+                <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+                  <CalendarPlus className="text-indigo-600" size={22} /> 批次產生訓練日程
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {scheduleGenClass.name} • 每逢 {scheduleGenClass.dayOfWeek} ({scheduleGenClass.time || '16:00'})
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={() => setScheduleGenClass(null)}
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-white"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">開始日期</label>
+                  <input
+                    type="date"
+                    value={genStartDate}
+                    onChange={(e) => setGenStartDate(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">結束日期</label>
+                  <input
+                    type="date"
+                    value={genEndDate}
+                    onChange={(e) => setGenEndDate(e.target.value)}
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs text-slate-500 block mb-1">跳過公眾假期或停課日期（選填，以逗號或換行分隔 YYYY-MM-DD）</label>
+                <textarea
+                  rows={2}
+                  value={genExcludedText}
+                  onChange={(e) => setGenExcludedText(e.target.value)}
+                  placeholder="例如：2026-10-01, 2026-12-25"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-black text-slate-700">
+                    預計新增：{schedulePreview.newDates.length} 堂
+                  </span>
+                  {schedulePreview.skippedExisting.length > 0 && (
+                    <span className="text-[11px] text-amber-600 font-bold">
+                      已存在自動略過：{schedulePreview.skippedExisting.length} 堂
+                    </span>
+                  )}
+                </div>
+                {schedulePreview.newDates.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                    {schedulePreview.newDates.map((d) => (
+                      <span key={d} className="px-2.5 py-1 bg-white border border-indigo-100 text-indigo-700 rounded-lg text-[11px] font-black">
+                        {d}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">所選範圍內沒有新的「{scheduleGenClass.dayOfWeek}」場次。</p>
+                )}
+              </div>
+            </div>
+
+            <div className="p-5 border-t bg-slate-50 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={() => setScheduleGenClass(null)}
+                className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-black hover:bg-slate-100"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={isWorking || schedulePreview.newDates.length === 0}
+                onClick={handleGenerateSchedules}
+                className="px-6 py-3 rounded-xl bg-indigo-600 text-white text-sm font-black hover:bg-indigo-700 flex items-center gap-2 shadow-md disabled:opacity-50"
+              >
+                {isWorking ? <Loader2 size={16} className="animate-spin" /> : <CalendarPlus size={16} />}
+                建立 {schedulePreview.newDates.length} 堂日程
+              </button>
             </div>
           </div>
         </div>
