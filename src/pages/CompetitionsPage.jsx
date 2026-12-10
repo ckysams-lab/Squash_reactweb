@@ -7,6 +7,7 @@ import {
 import { collection, addDoc, doc, updateDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 import { auth } from '../firebase';
 import { sanitizeHttpUrl } from '../utils/helpers';
+import { parseAsfStrapiJson, deduplicateFeedItems } from '../features/competitions/feedParser';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function CompetitionsPage({
@@ -39,28 +40,64 @@ export default function CompetitionsPage({
     const loadOfficialFeed = useCallback(async (forceRefresh = false) => {
         setFeedLoading(true);
         setFeedError('');
+        let serverItems = [];
+        let serverSources = null;
+        let serverUpdatedAt = null;
+        let serverFailed = false;
+
         try {
             const endpoint = forceRefresh ? `/api/squash-feed?t=${Date.now()}` : '/api/squash-feed';
             const res = await fetch(endpoint);
             const contentType = res.headers.get('content-type') || '';
             if (!res.ok || !contentType.includes('application/json')) {
-                throw new Error('官方賽事 API 僅於 Vercel 正式環境啟用，或目前連線逾時。');
-            }
-            const data = await res.json();
-            setOfficialFeed({
-                items: Array.isArray(data.items) ? data.items : [],
-                sources: data.sources || null,
-                updatedAt: data.updatedAt || null,
-            });
-            if (forceRefresh) {
-                toast.success(`已同步最新官方賽事（共 ${data.items?.length || 0} 則）`);
+                serverFailed = true;
+            } else {
+                const data = await res.json();
+                serverItems = Array.isArray(data.items) ? data.items : [];
+                serverSources = data.sources || null;
+                serverUpdatedAt = data.updatedAt || null;
             }
         } catch (err) {
-            console.warn('[CompetitionsPage] Official feed unavailable:', err);
-            setFeedError(err?.message || '暫時無法自動抓取官網公告，您仍可點擊下方連結直達官網查看。');
-        } finally {
-            setFeedLoading(false);
+            console.warn('[CompetitionsPage] /api/squash-feed unavailable:', err);
+            serverFailed = true;
         }
+
+        // 若伺服器端未能取得 ASF AJSS 賽事（例如海外機房被限流或本地開發模式），直接由瀏覽器直連 ASF 官方公開 Strapi JSON API
+        const hasAsfFromServer = serverItems.some((i) => i.source === 'asf');
+        let clientAsfItems = [];
+        if (!hasAsfFromServer) {
+            try {
+                const asfApiUrl =
+                    'https://api.asiansquash.org/api/events?filters[category][$eq]=ajss&filters[type][$eq]=coming&populate[link][populate]=*&sort=id:desc&pagination[pageSize]=20';
+                const asfRes = await fetch(asfApiUrl);
+                if (asfRes.ok) {
+                    const asfJson = await asfRes.json();
+                    clientAsfItems = parseAsfStrapiJson(asfJson, {
+                        source: 'asf',
+                        sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
+                        portalUrl: 'https://www.asiansquash.org/eventpage/ajss-event',
+                        forceJunior: true,
+                    });
+                }
+            } catch (asfErr) {
+                console.warn('[CompetitionsPage] Direct ASF API fallback failed:', asfErr);
+            }
+        }
+
+        const mergedItems = deduplicateFeedItems([...serverItems, ...clientAsfItems]);
+        setOfficialFeed({
+            items: mergedItems,
+            sources: serverSources,
+            updatedAt: serverUpdatedAt || new Date().toISOString(),
+        });
+
+        if (mergedItems.length === 0 && serverFailed) {
+            setFeedError('暫時無法自動抓取官網公告，您仍可點擊上方連結直達官網查看。');
+        } else if (forceRefresh) {
+            toast.success(`已同步最新官方賽事（共 ${mergedItems.length} 則）`);
+        }
+
+        setFeedLoading(false);
     }, [toast]);
 
     useEffect(() => {
