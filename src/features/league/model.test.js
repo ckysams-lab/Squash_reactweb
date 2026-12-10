@@ -3,6 +3,7 @@ import {
   addMins, getEarliestCourt, getMaxTime, groupMatchesBy,
   computeTournamentStandings, computeTeamLineupResult, buildSeedOrder, bracketSizeFor,
   computeTournamentProgress, parseGameScoresSummary, buildHeadToHeadMatrix, buildOrderOfPlay, buildTournamentExportCsv,
+  computeAllLeagueTables,
 } from './model';
 
 describe('addMins', () => {
@@ -63,13 +64,14 @@ describe('computeTeamLineupResult', () => {
 });
 
 describe('buildSeedOrder / bracketSizeFor', () => {
-  it('8 強種子序：長度與種子集合正確，1 號種子排首位', () => {
-    const order = buildSeedOrder(8);
-    expect(order).toHaveLength(8);
-    expect(order[0]).toBe(1);
-    expect([...order].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    // 注意：現行演算法輸出 [1,8,4,5,2,7,3,6]，並非標準 bracket seeding
-    // （標準為 [1,8,5,4,3,6,7,2]）。此為既存行為，已原樣保留並記錄為待修項目。
+  it('符合國際標準 WSF / PSA 種子序（1、2 號分居上下半區）', () => {
+    expect(buildSeedOrder(4)).toEqual([1, 4, 3, 2]);
+    expect(buildSeedOrder(8)).toEqual([1, 8, 5, 4, 3, 6, 7, 2]);
+    const order16 = buildSeedOrder(16);
+    expect(order16).toHaveLength(16);
+    expect(order16[0]).toBe(1);
+    expect(order16[15]).toBe(2);
+    expect([...order16].sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
   });
   it('bracket 大小對應', () => {
     expect(bracketSizeFor(3)).toBe(4);
@@ -121,5 +123,20 @@ describe('Pro tournament helpers', () => {
     const oop = buildOrderOfPlay(matches);
     expect(oop.map((c) => c.court)).toEqual(['Court 1', 'Court 2']);
     expect(buildTournamentExportCsv('校慶盃', matches)).toContain('校慶盃');
+  });
+
+  it('builds comparable league tables for every created league including 0-match leagues', () => {
+    const allMatches = [
+      { id: '1', tournamentName: 'A班聯賽', groupName: 'Group A', matchType: 'internal', status: 'completed', player1Id: 'p1', player1Name: '小明', player2Id: 'p2', player2Name: '大文', score1: 3, score2: 1 },
+      { id: '2', tournamentName: 'B班聯賽', groupName: 'Group 1', matchType: 'internal', status: 'scheduled', player1Id: 'p3', player1Name: '美玲', player2Id: 'p4', player2Name: '小芳', score1: 0, score2: 0 },
+    ];
+    const tables = computeAllLeagueTables(allMatches);
+    expect(tables).toHaveLength(2);
+    const leagueA = tables.find((t) => t.tournamentName === 'A班聯賽');
+    const leagueB = tables.find((t) => t.tournamentName === 'B班聯賽');
+    expect(leagueA.groups[0].rows[0].name).toBe('小明');
+    expect(leagueA.groups[0].rows[0].winRate).toBe(100);
+    expect(leagueB.groups[0].rows).toHaveLength(2);
+    expect(leagueB.progressPercent).toBe(0);
   });
 });

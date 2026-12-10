@@ -126,16 +126,28 @@ export const computeTeamLineupResult = (rubbers, teamSize, match) => {
 };
 
 /**
- * 產生淘汰賽種子序（標準 bracket seeding，例如 8 強 → [1,8,5,4,3,6,7,2]）。
+ * 產生標準 WSF / PSA 淘汰賽種子序：
+ * 確保 1 號與 2 號種子分居上下半區（總決賽才碰頭），3/4 號分居四強不同區。
+ * 例如：
+ *   4 強 → [1, 4, 3, 2]
+ *   8 強 → [1, 8, 5, 4, 3, 6, 7, 2]
+ *  16 強 → [1, 16, 9, 8, 5, 12, 13, 4, 3, 14, 11, 6, 7, 10, 15, 2]
  * @returns {number[]} 種子編號序列
  */
 export const buildSeedOrder = (size) => {
-  let pl = [1];
-  const rounds = Math.log2(size);
-  for (let i = 0; i < rounds; i++) {
+  if (size <= 1) return [1];
+  let pl = [1, 2];
+  while (pl.length < size) {
+    const nextSize = pl.length * 2;
+    const sum = nextSize + 1;
     const next = [];
-    const sum = Math.pow(2, i + 1) + 1;
-    pl.forEach((p) => { next.push(p); next.push(sum - p); });
+    pl.forEach((seed, idx) => {
+      if (idx % 2 === 0) {
+        next.push(seed, sum - seed);
+      } else {
+        next.push(sum - seed, seed);
+      }
+    });
     pl = next;
   }
   return pl;
@@ -296,6 +308,142 @@ export const buildOrderOfPlay = (matches = []) => {
     .map((court) => ({
       court,
       matches: byCourt[court].sort(sortMatches),
+    }));
+};
+
+/**
+ * 為每一個已建立的聯賽／大賽分組建構完整積分榜（包含尚未完賽的選手），
+ * 方便同時並排比較各聯賽排名、勝率、局差與近況。
+ */
+export const computeAllLeagueTables = (allMatches = []) => {
+  const byTournament = new Map();
+
+  (allMatches || []).forEach((m) => {
+    if (!m || !m.tournamentName) return;
+    if (m.matchType?.includes('bracket')) return; // 淘汰賽不列入循環積分表
+    if (m.player1Id === 'BYE' || m.player2Id === 'BYE') return;
+
+    const tName = m.tournamentName;
+    if (!byTournament.has(tName)) {
+      byTournament.set(tName, {
+        tournamentName: tName,
+        isTournamentGroupStage: Boolean(m.matchType?.includes('tournament_round_robin')),
+        groups: new Map(),
+        totalMatches: 0,
+        completedMatches: 0,
+      });
+    }
+    const tEntry = byTournament.get(tName);
+    tEntry.totalMatches += 1;
+    if (m.status === 'completed') tEntry.completedMatches += 1;
+
+    const gName = m.groupName || '所有比賽';
+    if (!tEntry.groups.has(gName)) {
+      tEntry.groups.set(gName, {
+        groupName: gName,
+        players: new Map(),
+        totalMatches: 0,
+        completedMatches: 0,
+      });
+    }
+    const gEntry = tEntry.groups.get(gName);
+    gEntry.totalMatches += 1;
+    if (m.status === 'completed') gEntry.completedMatches += 1;
+
+    const ensurePlayer = (id, name) => {
+      if (!id) return null;
+      if (!gEntry.players.has(id)) {
+        gEntry.players.set(id, {
+          id,
+          name: name || '未知',
+          played: 0,
+          wins: 0,
+          losses: 0,
+          pointsFor: 0,
+          pointsAgainst: 0,
+          pointsDiff: 0,
+          leaguePoints: 0,
+          winRate: 0,
+          form: [],
+        });
+      }
+      return gEntry.players.get(id);
+    };
+
+    const p1 = ensurePlayer(m.player1Id, m.player1Name);
+    const p2 = ensurePlayer(m.player2Id, m.player2Name);
+
+    if (m.status === 'completed' && p1) {
+      const s1 = parseInt(m.score1, 10) || 0;
+      const s2 = parseInt(m.score2, 10) || 0;
+      p1.played += 1;
+      p1.pointsFor += s1;
+      p1.pointsAgainst += s2;
+
+      if (p2 && m.player1Id !== m.player2Id) {
+        p2.played += 1;
+        p2.pointsFor += s2;
+        p2.pointsAgainst += s1;
+
+        if (s1 > s2) {
+          p1.wins += 1;
+          p1.leaguePoints += 3;
+          p1.form.push('W');
+          p2.losses += 1;
+          p2.form.push('L');
+        } else if (s2 > s1) {
+          p2.wins += 1;
+          p2.leaguePoints += 3;
+          p2.form.push('W');
+          p1.losses += 1;
+          p1.form.push('L');
+        } else {
+          p1.leaguePoints += 1;
+          p2.leaguePoints += 1;
+          p1.form.push('D');
+          p2.form.push('D');
+        }
+      } else {
+        p1.wins += 1;
+        p1.leaguePoints += 3;
+        p1.form.push('W');
+      }
+    }
+  });
+
+  return Array.from(byTournament.values())
+    .sort((a, b) => b.tournamentName.localeCompare(a.tournamentName))
+    .map((t) => ({
+      tournamentName: t.tournamentName,
+      isTournamentGroupStage: t.isTournamentGroupStage,
+      totalMatches: t.totalMatches,
+      completedMatches: t.completedMatches,
+      progressPercent: t.totalMatches > 0 ? Math.round((t.completedMatches / t.totalMatches) * 100) : 0,
+      groups: Array.from(t.groups.values())
+        .sort((a, b) => a.groupName.localeCompare(b.groupName))
+        .map((g) => {
+          const rows = Array.from(g.players.values())
+            .map((p) => ({
+              ...p,
+              pointsDiff: p.pointsFor - p.pointsAgainst,
+              winRate: p.played > 0 ? Math.round((p.wins / p.played) * 100) : 0,
+              form: p.form.slice(-5),
+            }))
+            .sort(
+              (a, b) =>
+                b.leaguePoints - a.leaguePoints ||
+                b.pointsDiff - a.pointsDiff ||
+                b.pointsFor - a.pointsFor ||
+                b.wins - a.wins ||
+                a.name.localeCompare(b.name)
+            );
+          return {
+            groupName: g.groupName,
+            totalMatches: g.totalMatches,
+            completedMatches: g.completedMatches,
+            rows,
+          };
+        }),
     }));
 };
 

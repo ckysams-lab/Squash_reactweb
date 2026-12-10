@@ -2,7 +2,7 @@
 // Version 9.0: 拆分為 features/league/ 結構（子元件與純函式各自獨立、可測試）
 
 import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
-import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays } from 'lucide-react';
+import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Table2 } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
@@ -20,6 +20,7 @@ import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreM
 import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
+import { AllLeagueTablesView } from '../features/league/components/AllLeagueTablesView';
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
@@ -928,9 +929,12 @@ export default function LeaguePage({
           </div>
           <div className="flex items-center gap-3 flex-wrap">
             
-            <div className="flex bg-slate-100 p-1.5 rounded-2xl border-2 border-slate-100 shrink-0">
+            <div className="flex bg-slate-100 p-1.5 rounded-2xl border-2 border-slate-100 shrink-0 flex-wrap">
                 <button onClick={() => setViewMode('league')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all ${viewMode === 'league' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                     📊 日常聯賽榜
+                </button>
+                <button onClick={() => setViewMode('tables')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'tables' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                    <Table2 size={16}/> 各聯賽積分表
                 </button>
                 <button onClick={() => setViewMode('bracket')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'bracket' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                     <Trophy size={16}/> 大賽管理
@@ -1002,7 +1006,7 @@ export default function LeaguePage({
       </div>
 
       {/* 專業賽事進度儀表板與篩選列 */}
-      {activeScopeMatches.length > 0 && (
+      {viewMode !== 'tables' && activeScopeMatches.length > 0 && (
         <TournamentCommandBar
           matches={activeScopeMatches}
           liveMatches={liveBracketMatches}
@@ -1014,7 +1018,20 @@ export default function LeaguePage({
         />
       )}
 
-      {viewMode === 'orderOfPlay' ? (
+      {viewMode === 'tables' ? (
+        <AllLeagueTablesView
+          leagueMatches={leagueMatches}
+          onOpenLeague={(league) => {
+            if (league.isTournamentGroupStage) {
+              setSelectedBracket(league.tournamentName);
+              setViewMode('bracket');
+            } else {
+              setSelectedTournament(league.tournamentName);
+              setViewMode('league');
+            }
+          }}
+        />
+      ) : viewMode === 'orderOfPlay' ? (
         <OrderOfPlayBoard
           matches={filteredOrderOfPlayMatches}
           liveMatches={liveBracketMatches}

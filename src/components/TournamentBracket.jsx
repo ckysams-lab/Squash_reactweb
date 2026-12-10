@@ -4,7 +4,7 @@
 import React, { useMemo, useEffect } from 'react';
 import { ReactFlow, MiniMap, Controls, Background, MarkerType, useNodesState, useEdgesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { PlayCircle, Clock, MapPin, Trophy } from 'lucide-react';
+import { PlayCircle, Clock, MapPin, Trophy, Edit3 } from 'lucide-react';
 
 const NODE_WIDTH = 220;
 const NODE_HEIGHT = 110;
@@ -80,13 +80,22 @@ const MatchNode = ({ data }) => {
             )}
 
             {role === 'admin' && !isDone && !isBye && match.player1Id && match.player2Id && !match.isTeamMatch && (
-                <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center z-40 rounded-xl">
-                    <button 
-                        onClick={(e) => { e.stopPropagation(); if(onStartLiveBroadcast) onStartLiveBroadcast(match); }} 
-                        className="flex flex-col items-center gap-1 text-white hover:text-red-400 transition-colors hover:scale-110"
+                <div className="absolute inset-0 bg-slate-900/85 backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 z-40 rounded-xl px-2">
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); if (onMatchClick) onMatchClick(match); }}
+                        className="flex-1 py-2 px-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white flex flex-col items-center gap-1 transition-all active:scale-95 shadow-md"
                     >
-                        <PlayCircle size={28} className="fill-red-500/20 stroke-red-500" />
-                        <span className="text-[10px] font-black tracking-widest uppercase">開啟轉播台</span>
+                        <Edit3 size={16} />
+                        <span className="text-[10px] font-black">登錄比數</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); if (onStartLiveBroadcast) onStartLiveBroadcast(match); }}
+                        className="flex-1 py-2 px-2 rounded-lg bg-red-600 hover:bg-red-500 text-white flex flex-col items-center gap-1 transition-all active:scale-95 shadow-md"
+                    >
+                        <PlayCircle size={16} />
+                        <span className="text-[10px] font-black">開啟轉播</span>
                     </button>
                 </div>
             )}
