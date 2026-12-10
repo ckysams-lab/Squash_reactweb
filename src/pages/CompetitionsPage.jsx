@@ -1,8 +1,8 @@
-// src/pages/CompetitionsPage.jsx (Version 2.0 - Student Tournament RSVP & Mobile Responsive)
-import React, { useState } from 'react';
+// src/pages/CompetitionsPage.jsx (Version 3.0 - Live HK Squash & ASF Feed + One-Click Import + Student RSVP)
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     Megaphone, ListChecks, Plus, Trophy as TrophyIcon, Calendar as CalendarIcon,
-    ExternalLink, Trash2, X, UserCheck, Users, Copy
+    ExternalLink, Trash2, X, UserCheck, Users, Copy, Globe, RefreshCw, Sparkles, CheckCircle2, Loader2
 } from 'lucide-react';
 import { collection, addDoc, doc, updateDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 import { auth } from '../firebase';
@@ -28,6 +28,85 @@ export default function CompetitionsPage({
         allowRsvp: true,
     });
     const [isSaving, setIsSaving] = useState(false);
+
+    // --- 官方賽事自動情報站（HK Squash & ASF）---
+    const [officialFeed, setOfficialFeed] = useState({ items: [], sources: null, updatedAt: null });
+    const [feedLoading, setFeedLoading] = useState(false);
+    const [feedError, setFeedError] = useState('');
+    const [feedFilter, setFeedFilter] = useState('ALL'); // 'ALL' | 'hksquash' | 'asf' | 'junior'
+    const [importingFeedId, setImportingFeedId] = useState(null);
+
+    const loadOfficialFeed = useCallback(async (forceRefresh = false) => {
+        setFeedLoading(true);
+        setFeedError('');
+        try {
+            const endpoint = forceRefresh ? `/api/squash-feed?t=${Date.now()}` : '/api/squash-feed';
+            const res = await fetch(endpoint);
+            const contentType = res.headers.get('content-type') || '';
+            if (!res.ok || !contentType.includes('application/json')) {
+                throw new Error('官方賽事 API 僅於 Vercel 正式環境啟用，或目前連線逾時。');
+            }
+            const data = await res.json();
+            setOfficialFeed({
+                items: Array.isArray(data.items) ? data.items : [],
+                sources: data.sources || null,
+                updatedAt: data.updatedAt || null,
+            });
+            if (forceRefresh) {
+                toast.success(`已同步最新官方賽事（共 ${data.items?.length || 0} 則）`);
+            }
+        } catch (err) {
+            console.warn('[CompetitionsPage] Official feed unavailable:', err);
+            setFeedError(err?.message || '暫時無法自動抓取官網公告，您仍可點擊下方連結直達官網查看。');
+        } finally {
+            setFeedLoading(false);
+        }
+    }, [toast]);
+
+    useEffect(() => {
+        loadOfficialFeed(false);
+    }, [loadOfficialFeed]);
+
+    const importedUrlSet = useMemo(
+        () => new Set((competitions || []).map((c) => String(c.url || '').replace(/\/$/, '').toLowerCase()).filter(Boolean)),
+        [competitions]
+    );
+    const importedTitleSet = useMemo(
+        () => new Set((competitions || []).map((c) => String(c.title || '').trim().toLowerCase()).filter(Boolean)),
+        [competitions]
+    );
+
+    const filteredFeedItems = useMemo(() => {
+        return (officialFeed.items || []).filter((item) => {
+            if (feedFilter === 'hksquash') return item.source === 'hksquash';
+            if (feedFilter === 'asf') return item.source === 'asf';
+            if (feedFilter === 'junior') return Boolean(item.isJunior);
+            return true;
+        });
+    }, [officialFeed.items, feedFilter]);
+
+    const handleImportOfficialItem = async (item) => {
+        if (role !== 'admin' || !db || !appId) return;
+        const safeUrl = sanitizeHttpUrl(item.url) || '';
+        setImportingFeedId(item.id);
+        try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'competitions'), {
+                title: `[${item.source === 'hksquash' ? 'HK Squash' : 'ASF'}] ${item.title}`,
+                date: item.date || new Date().toISOString().split('T')[0],
+                url: safeUrl,
+                source: item.source,
+                allowRsvp: true,
+                rsvps: {},
+                createdAt: serverTimestamp(),
+            });
+            toast.success(`已將「${item.title}」發佈至校隊比賽與公告，並開放學員報名！`);
+        } catch (err) {
+            console.error('Import official competition failed:', err);
+            toast.error('匯入失敗，請檢查網絡連線。');
+        } finally {
+            setImportingFeedId(null);
+        }
+    };
 
     const handleAddCompetition = async (e) => {
         e.preventDefault();
@@ -326,6 +405,176 @@ export default function CompetitionsPage({
                         );
                     })}
                 </div>
+            </div>
+
+            {/* 🌐 HK Squash & ASF 官方賽事自動情報站 */}
+            <div className="bg-white p-6 sm:p-10 rounded-3xl sm:rounded-[3.5rem] border border-slate-100 shadow-sm space-y-6">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-6">
+                    <div className="flex items-start gap-4">
+                        <div className="p-3.5 bg-indigo-50 text-indigo-600 rounded-2xl shrink-0">
+                            <Globe size={26} />
+                        </div>
+                        <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-xl sm:text-2xl font-black text-slate-800">官方賽事自動情報站</h3>
+                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                                    HK Squash + ASF 自動同步
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1">
+                                自動抓取中國香港壁球總會與亞洲壁球總會最新賽事公告；教練可一鍵匯入成為校隊報名公告
+                                {officialFeed.updatedAt && (
+                                    <span className="ml-2 text-slate-300">
+                                        • 更新於 {new Date(officialFeed.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                )}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <a
+                            href="https://www.hksquash.org.hk/public/index.php/en/tournaments/local-tournaments"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3.5 py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                        >
+                            HK Squash 官網 <ExternalLink size={12} />
+                        </a>
+                        <a
+                            href="https://www.asiansquash.org/calendar/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3.5 py-2.5 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                        >
+                            ASF 亞壁聯官網 <ExternalLink size={12} />
+                        </a>
+                        <button
+                            type="button"
+                            disabled={feedLoading}
+                            onClick={() => loadOfficialFeed(true)}
+                            className="px-4 py-2.5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all disabled:opacity-50"
+                        >
+                            <RefreshCw size={13} className={feedLoading ? 'animate-spin' : ''} />
+                            {feedLoading ? '同步中...' : '立即同步'}
+                        </button>
+                    </div>
+                </div>
+
+                {/* 來源與青少年篩選標籤 */}
+                <div className="flex flex-wrap items-center gap-2">
+                    {[
+                        { id: 'ALL', label: `全部官方公告 (${officialFeed.items.length})` },
+                        { id: 'hksquash', label: `🇭🇰 HK Squash (${officialFeed.items.filter((i) => i.source === 'hksquash').length})` },
+                        { id: 'asf', label: `🌏 ASF 亞洲壁聯 (${officialFeed.items.filter((i) => i.source === 'asf').length})` },
+                        { id: 'junior', label: `🌟 青少年 / 學界推薦 (${officialFeed.items.filter((i) => i.isJunior).length})` },
+                    ].map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setFeedFilter(tab.id)}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
+                                feedFilter === tab.id
+                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-100'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+
+                {/* 情報列表 */}
+                {feedLoading && officialFeed.items.length === 0 ? (
+                    <div className="py-14 text-center text-slate-400 flex flex-col items-center gap-3">
+                        <Loader2 size={28} className="animate-spin text-indigo-500" />
+                        <p className="text-xs font-bold">正在連接 HK Squash 與 ASF 官網抓取最新賽事...</p>
+                    </div>
+                ) : feedError ? (
+                    <div className="py-10 px-6 bg-amber-50/70 border border-amber-200 rounded-3xl text-center space-y-2">
+                        <p className="text-sm font-black text-amber-800">{feedError}</p>
+                        <p className="text-xs text-amber-700">您可點擊上方「HK Squash 官網」或「ASF 亞壁聯官網」直接瀏覽最新賽事。</p>
+                    </div>
+                ) : filteredFeedItems.length === 0 ? (
+                    <div className="py-12 text-center bg-slate-50 rounded-3xl border border-dashed border-slate-200 text-slate-400 text-xs">
+                        此分類暫無抓取到官方公告，可點「立即同步」重試或直接前往官網查看。
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filteredFeedItems.map((item) => {
+                            const normUrl = String(item.url || '').replace(/\/$/, '').toLowerCase();
+                            const normTitle = String(item.title || '').trim().toLowerCase();
+                            const alreadyImported =
+                                importedUrlSet.has(normUrl) ||
+                                importedTitleSet.has(normTitle) ||
+                                importedTitleSet.has(`[${item.source === 'hksquash' ? 'hk squash' : 'asf'}] ${normTitle}`);
+                            const isImporting = importingFeedId === item.id;
+
+                            return (
+                                <div
+                                    key={item.id}
+                                    className="p-5 bg-slate-50/80 hover:bg-white rounded-3xl border border-slate-100 hover:border-indigo-200 hover:shadow-md transition-all flex flex-col justify-between gap-3"
+                                >
+                                    <div className="space-y-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
+                                                item.source === 'hksquash'
+                                                    ? 'bg-blue-100 text-blue-700'
+                                                    : 'bg-purple-100 text-purple-700'
+                                            }`}>
+                                                {item.sourceLabel}
+                                            </span>
+                                            {item.isJunior && (
+                                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 flex items-center gap-1">
+                                                    <Sparkles size={10} /> 青少年推薦
+                                                </span>
+                                            )}
+                                            {item.date && (
+                                                <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1 ml-auto">
+                                                    <CalendarIcon size={11} /> {item.date}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <h4 className="text-sm sm:text-base font-black text-slate-800 leading-snug">
+                                            {item.title}
+                                        </h4>
+                                        {item.summary && (
+                                            <p className="text-xs text-slate-500 line-clamp-2">{item.summary}</p>
+                                        )}
+                                    </div>
+
+                                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleOpenLink(item.url)}
+                                            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                                        >
+                                            <ExternalLink size={12} /> 前往官網
+                                        </button>
+
+                                        {role === 'admin' && (
+                                            alreadyImported ? (
+                                                <span className="px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-black flex items-center gap-1">
+                                                    <CheckCircle2 size={13} /> 已發佈至校隊
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={isImporting}
+                                                    onClick={() => handleImportOfficialItem(item)}
+                                                    className="px-3.5 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                                                >
+                                                    {isImporting ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
+                                                    一鍵發佈至校隊公告
+                                                </button>
+                                            )
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
         </div>
     );

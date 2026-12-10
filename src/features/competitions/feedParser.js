@@ -1,0 +1,231 @@
+// src/features/competitions/feedParser.js — HK Squash 與 ASF 官方賽事公告純函式解析器（零外部依賴）
+
+const JUNIOR_KEYWORDS = [
+  'junior', 'ajss', 'youth', 'u11', 'u13', 'u15', 'u17', 'u19',
+  'school', 'inter-school', 'hkssf', 'kids', '青少年', '學界', '小學', '兒童', '校際',
+];
+
+const TOURNAMENT_KEYWORDS = [
+  'squash', 'open', 'championship', 'tournament', 'cup', 'series', 'ajss', 'junior',
+  'classic', 'trophy', 'masters', 'circuit', 'league', 'entry', 'entries', 'draw',
+  '壁球', '公開賽', '錦標賽', '計分賽', '青少年', '校際', '學界', '比賽', '賽事', '報名', '聯賽', '盃',
+];
+
+const IGNORE_TITLE_KEYWORDS = [
+  'home', 'about us', 'contact', 'privacy', 'terms', 'login', 'register', 'search',
+  'cookie', 'menu', 'skip to content', 'facebook', 'instagram', 'youtube', 'twitter',
+  '主頁', '關於我們', '聯絡我們', '私隱政策', '登入', '搜尋',
+];
+
+/** 解碼常見 HTML 實體並去除標籤與多餘空白 */
+export const cleanHtmlText = (raw = '') =>
+  String(raw || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;|&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** 判斷標題是否為青少年／適合小學生關注之賽事 */
+export const isJuniorRelated = (text = '') => {
+  const lower = String(text || '').toLowerCase();
+  return JUNIOR_KEYWORDS.some((k) => lower.includes(k));
+};
+
+/** 判斷文字是否像賽事／公告標題（排除導覽列雜訊） */
+export const looksLikeTournamentItem = (title = '', url = '') => {
+  const t = cleanHtmlText(title);
+  if (t.length < 6 || t.length > 180) return false;
+  const lower = t.toLowerCase();
+  if (IGNORE_TITLE_KEYWORDS.some((bad) => lower === bad)) return false;
+  const combined = `${lower} ${String(url || '').toLowerCase()}`;
+  return TOURNAMENT_KEYWORDS.some((k) => combined.includes(k));
+};
+
+const MONTH_MAP = {
+  jan: '01', january: '01',
+  feb: '02', february: '02',
+  mar: '03', march: '03',
+  apr: '04', april: '04',
+  may: '05',
+  jun: '06', june: '06',
+  jul: '07', july: '07',
+  aug: '08', august: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12',
+};
+
+/** 從任意文字或日期字串抽取 YYYY-MM-DD（抓不到回傳空字串） */
+export const extractIsoDate = (text = '') => {
+  const s = String(text || '');
+  // 1. YYYY-MM-DD 或 YYYY/MM/DD
+  const isoMatch = s.match(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  // 2. YYYY年M月D日
+  const zhMatch = s.match(/(20\d{2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/);
+  if (zhMatch) {
+    const [, y, m, d] = zhMatch;
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  // 3. DD Mon YYYY (e.g. 15 Oct 2026 or 15 October 2026)
+  const dmyMatch = s.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})\b/);
+  if (dmyMatch) {
+    const [, d, mon, y] = dmyMatch;
+    const mm = MONTH_MAP[mon.toLowerCase()];
+    if (mm) return `${y}-${mm}-${String(d).padStart(2, '0')}`;
+  }
+  // 4. Mon DD, YYYY (e.g. Oct 15, 2026)
+  const mdyMatch = s.match(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})\b/);
+  if (mdyMatch) {
+    const [, mon, d, y] = mdyMatch;
+    const mm = MONTH_MAP[mon.toLowerCase()];
+    if (mm) return `${y}-${mm}-${String(d).padStart(2, '0')}`;
+  }
+  // 5. Fallback Date.parse for RFC-2822 / ISO timestamps
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s.trim()) || /(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/.test(s)) {
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().split('T')[0];
+    }
+  }
+  return '';
+};
+
+/** 將相對路徑正規化為安全的 https:// 網址 */
+export const resolveSafeUrl = (href, baseUrl) => {
+  if (!href) return '';
+  const trimmed = String(href).trim();
+  if (/^(javascript|data|mailto|tel):/i.test(trimmed)) return '';
+  try {
+    const resolved = new URL(trimmed, baseUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return '';
+    return resolved.toString();
+  } catch {
+    return '';
+  }
+};
+
+/** 解析 WordPress REST API (/wp-json/wp/v2/posts) JSON 陣列 */
+export const parseWpPostsJson = (posts, { source, sourceLabel, baseUrl }) => {
+  if (!Array.isArray(posts)) return [];
+  const items = [];
+  posts.forEach((post) => {
+    const title = cleanHtmlText(post?.title?.rendered || post?.title || '');
+    const url = resolveSafeUrl(post?.link || '', baseUrl);
+    const excerpt = cleanHtmlText(post?.excerpt?.rendered || '');
+    const date = extractIsoDate(title) || extractIsoDate(excerpt) || extractIsoDate(post?.date || '');
+    if (!title || !url) return;
+    items.push({
+      id: `${source}_${url}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: excerpt.slice(0, 140),
+      isJunior: isJuniorRelated(`${title} ${excerpt}`),
+    });
+  });
+  return items;
+};
+
+/** 解析 RSS 2.0 / Atom XML Feed */
+export const parseRssXml = (xml, { source, sourceLabel, baseUrl }) => {
+  if (!xml || typeof xml !== 'string') return [];
+  const items = [];
+  const itemMatches = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
+  itemMatches.forEach((block) => {
+    const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const linkMatch = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
+    const pubDateMatch = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
+    const descMatch = block.match(/<description[^>]*>([\s\S]*?)<\/description>/i);
+
+    const title = cleanHtmlText(titleMatch?.[1] || '');
+    const url = resolveSafeUrl(cleanHtmlText(linkMatch?.[1] || ''), baseUrl);
+    const summary = cleanHtmlText(descMatch?.[1] || '').slice(0, 140);
+    const date = extractIsoDate(title) || extractIsoDate(summary) || extractIsoDate(pubDateMatch?.[1] || '');
+
+    if (!title || !url) return;
+    items.push({
+      id: `${source}_${url}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary,
+      isJunior: isJuniorRelated(`${title} ${summary}`),
+    });
+  });
+  return items;
+};
+
+/** 從一般官網 HTML 頁面抽取賽事公告連結與鄰近日期 */
+export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, limit = 15 }) => {
+  if (!html || typeof html !== 'string') return [];
+  const items = [];
+  const anchorRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+
+  while ((match = anchorRegex.exec(html)) !== null) {
+    const href = match[1];
+    const title = cleanHtmlText(match[2]);
+    const url = resolveSafeUrl(href, baseUrl);
+    if (!url || !looksLikeTournamentItem(title, url)) continue;
+
+    // 往前後 180 字元尋找鄰近日期文字
+    const start = Math.max(0, match.index - 180);
+    const end = Math.min(html.length, match.index + match[0].length + 180);
+    const surrounding = cleanHtmlText(html.slice(start, end));
+    const date = extractIsoDate(title) || extractIsoDate(surrounding);
+
+    items.push({
+      id: `${source}_${url}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: '',
+      isJunior: isJuniorRelated(`${title} ${surrounding}`),
+    });
+  }
+
+  return deduplicateFeedItems(items).slice(0, limit);
+};
+
+/** 依網址與標題去重並按日期由新到舊排序 */
+export const deduplicateFeedItems = (items = []) => {
+  const seenUrls = new Set();
+  const seenTitles = new Set();
+  const unique = [];
+
+  (items || []).forEach((item) => {
+    if (!item || !item.title || !item.url) return;
+    const normUrl = item.url.replace(/\/$/, '').toLowerCase();
+    const normTitle = item.title.toLowerCase();
+    if (seenUrls.has(normUrl) || seenTitles.has(normTitle)) return;
+    seenUrls.add(normUrl);
+    seenTitles.add(normTitle);
+    unique.push(item);
+  });
+
+  return unique.sort((a, b) => {
+    if (a.date && !b.date) return -1;
+    if (!a.date && b.date) return 1;
+    return String(b.date || '').localeCompare(String(a.date || ''));
+  });
+};
