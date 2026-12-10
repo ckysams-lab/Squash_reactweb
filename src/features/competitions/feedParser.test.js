@@ -5,6 +5,7 @@ import {
   parseWpPostsJson,
   parseRssXml,
   parseHtmlAnnouncements,
+  parseHkSquashTournaments,
   parseAsfEventBoxes,
   parseAsfStrapiJson,
   deduplicateFeedItems,
@@ -134,5 +135,23 @@ describe('competitions official feed parser', () => {
     expect(items[0].date).toBe('2027-04-21');
     expect(items[1].url).toBe('https://api.asiansquash.org/uploads/HKFC_2026.pdf');
     expect(items[1].isJunior).toBe(true);
+  });
+
+  it('parses real HK Squash tournament cards and ignores commented test links', () => {
+    const hkHtml = `
+      <!-- <a href="/public/index.php/enrollment/tournament/competition/320.html">Enrollment of Tournament Test</a> -->
+      <div class="competition-banner-info">
+        <div class="competition-banner-title">Fujifilm Easy Mini Squash Scheme 2026/2027 - Inter-School Mini Squash Competition</div>
+        <div class="competition-banner-date">2027-02-14 ~ 2027-02-27</div>
+        <div class="competition-banner-venue">Cornwall Street Squash and Table Tennis Centre (CSPSC)</div>
+        <a href="/public/index.php/tournaments/overview/id/397.html" class="competition-banner-btn">Details</a>
+      </div>
+    `;
+    const items = parseHkSquashTournaments(hkHtml);
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toContain('Inter-School Mini Squash Competition');
+    expect(items[0].date).toBe('2027-02-14');
+    expect(items[0].url).toBe('https://www.hksquash.org.hk/public/index.php/tournaments/overview/id/397.html');
+    expect(items[0].isJunior).toBe(true);
   });
 });

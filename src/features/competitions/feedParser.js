@@ -333,6 +333,94 @@ export const parseAsfStrapiJson = (
   return deduplicateFeedItems(items);
 };
 
+/**
+ * 專為中國香港壁球總會 (hksquash.org.hk/public/index.php/tournaments/list/*) 設計的專用解析器：
+ * 只擷取真正的 .competition-banner-info 與 .competition-box 比賽卡片，徹底排除導覽列、訓練班與註解內測試連結。
+ */
+export const parseHkSquashTournaments = (
+  html,
+  {
+    source = 'hksquash',
+    sourceLabel = 'HK Squash 港壁總',
+    baseUrl = 'https://www.hksquash.org.hk/public/index.php/tournaments/list/pages_id/4.html',
+  } = {}
+) => {
+  if (!html || typeof html !== 'string') return [];
+  // 先移除 HTML 註解（避免誤抓官網註解裡的 Enrollment of Tournament Test 等測試連結）
+  const cleanHtml = html.replace(/<!--[\s\S]*?-->/g, '');
+  const items = [];
+
+  // 1. 解析 .competition-banner-info 焦點賽事
+  const bannerParts = cleanHtml.split(/<div\b[^>]*class="[^"]*competition-banner-info[^"]*"[^>]*>/i).slice(1);
+  bannerParts.forEach((block) => {
+    const snippet = block.slice(0, 1400);
+    const titleMatch = snippet.match(/<div\b[^>]*class="[^"]*competition-banner-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const dateMatch = snippet.match(/<div\b[^>]*class="[^"]*competition-banner-date[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const venueMatch = snippet.match(/<div\b[^>]*class="[^"]*competition-banner-venue[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const linkMatch = snippet.match(/<a\b[^>]*href=["']([^"']*\/tournaments\/overview\/id\/\d+\.html[^"']*)["']/i);
+
+    const title = cleanHtmlText(titleMatch?.[1] || '');
+    const url = resolveSafeUrl(linkMatch?.[1] || '', baseUrl);
+    if (!title || !url) return;
+
+    const rawDate = cleanHtmlText(dateMatch?.[1] || '');
+    const venue = cleanHtmlText(venueMatch?.[1] || '');
+    const date = extractIsoDate(rawDate) || extractIsoDate(title);
+    const summaryParts = [];
+    if (rawDate) summaryParts.push(`日期：${rawDate}`);
+    if (venue) summaryParts.push(`地點：${venue}`);
+
+    items.push({
+      id: `${source}_${url}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: summaryParts.join(' ｜ '),
+      isJunior: isJuniorRelated(`${title} ${venue}`),
+    });
+  });
+
+  // 2. 解析 .competition-box 列表賽事
+  const boxParts = cleanHtml.split(/<div\b[^>]*class="[^"]*competition-box[^"]*"[^>]*>/i).slice(1);
+  boxParts.forEach((block) => {
+    const snippet = block.slice(0, 2200);
+    const titleMatch = snippet.match(/<div\b[^>]*class="[^"]*competition-title[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const descMatch = snippet.match(/<div\b[^>]*class="[^"]*competition-desc[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const linkMatch = snippet.match(/<a\b[^>]*href=["']([^"']*\/tournaments\/overview\/id\/\d+\.html[^"']*)["']/i);
+
+    const title = cleanHtmlText(titleMatch?.[1] || '');
+    const url = resolveSafeUrl(linkMatch?.[1] || '', baseUrl);
+    if (!title || !url) return;
+
+    const desc = cleanHtmlText(descMatch?.[1] || '');
+    const venueMatch = snippet.match(/Venue<\/div>\s*<div[^>]*>([\s\S]*?)<\/div>/i);
+    const dateFieldMatch = snippet.match(/Date<\/div>\s*<div[^>]*>([\s\S]*?)<\/div>/i);
+    const rawDate = cleanHtmlText(dateFieldMatch?.[1] || '');
+    const venue = cleanHtmlText(venueMatch?.[1] || '');
+    const date = extractIsoDate(rawDate) || extractIsoDate(desc) || extractIsoDate(title);
+
+    const summaryParts = [];
+    if (rawDate) summaryParts.push(`日期：${rawDate}`);
+    if (venue) summaryParts.push(`地點：${venue}`);
+    if (summaryParts.length === 0 && desc) summaryParts.push(desc.slice(0, 120));
+
+    items.push({
+      id: `${source}_${url}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: summaryParts.join(' ｜ '),
+      isJunior: isJuniorRelated(`${title} ${desc}`),
+    });
+  });
+
+  return deduplicateFeedItems(items);
+};
+
 /** 依標題與獨立網址去重並按日期由新到舊排序 */
 export const deduplicateFeedItems = (items = []) => {
   const seenUrls = new Set();

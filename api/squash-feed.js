@@ -1,6 +1,6 @@
 // api/squash-feed.js — Vercel Serverless Function：自動抓取 HK Squash 與 Asian Squash Federation 最新賽事公告
 import {
-  parseHtmlAnnouncements,
+  parseHkSquashTournaments,
   parseAsfEventBoxes,
   parseAsfStrapiJson,
   deduplicateFeedItems,
@@ -31,35 +31,32 @@ async function fetchWithTimeout(url, timeoutMs = 8500) {
 }
 
 async function fetchHkSquashFeed() {
-  const portalUrl = 'https://www.hksquash.org.hk/public/index.php/en/tournaments/local-tournaments';
+  const portalUrl = 'https://www.hksquash.org.hk/public/index.php/tournaments/list/pages_id/4.html';
   const candidates = [
-    { url: 'https://www.hksquash.org.hk/public/index.php/zh-tw/tournaments/local-tournaments', type: 'html' },
-    { url: 'https://www.hksquash.org.hk/public/index.php/en/tournaments/local-tournaments', type: 'html' },
-    { url: 'https://www.hksquash.org.hk/public/index.php/zh-tw/news', type: 'html' },
-    { url: 'https://www.hksquash.org.hk/', type: 'html' },
+    // 即將開賽（本地賽）與進行中（本地賽）
+    'https://www.hksquash.org.hk/public/index.php/tournaments/list/type/1/status/1.html',
+    'https://www.hksquash.org.hk/public/index.php/tournaments/list/type/1/status/2.html',
   ];
 
   const collected = [];
   let anySucceeded = false;
 
-  for (const target of candidates) {
+  for (const url of candidates) {
     try {
-      const raw = await fetchWithTimeout(target.url);
+      const raw = await fetchWithTimeout(url, 8500);
       anySucceeded = true;
-      const items = parseHtmlAnnouncements(raw, {
+      const items = parseHkSquashTournaments(raw, {
         source: 'hksquash',
         sourceLabel: 'HK Squash 港壁總',
-        baseUrl: target.url,
-        limit: 12,
+        baseUrl: url,
       });
       collected.push(...items);
-      if (deduplicateFeedItems(collected).length >= 8) break;
     } catch {
-      // 單一網址逾時或改版時自動嘗試下一個後備網址
+      // 單一狀態頁逾時時繼續抓另一個狀態頁
     }
   }
 
-  const finalItems = deduplicateFeedItems(collected).slice(0, 12);
+  const finalItems = deduplicateFeedItems(collected).slice(0, 15);
   return {
     ok: anySucceeded && finalItems.length > 0,
     reachable: anySucceeded,
@@ -158,7 +155,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       updatedAt: new Date().toISOString(),
       sources: {
-        hksquash: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.hksquash.org.hk/' },
+        hksquash: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.hksquash.org.hk/public/index.php/tournaments/list/pages_id/4.html' },
         asf: { ok: false, reachable: false, count: 0, portalUrl: 'https://www.asiansquash.org/eventpage/ajss-event' },
       },
       items: [],
