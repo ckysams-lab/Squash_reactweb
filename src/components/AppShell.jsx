@@ -2,8 +2,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Activity, Archive, Award, BookMarked, Calendar as CalendarIcon,
-  ClipboardCheck, Clock, Crown, DollarSign, Download, Image as ImageIcon,
+  Activity, Archive, Award, Calendar as CalendarIcon,
+  ClipboardCheck, Clock, Crown, DollarSign, Download,
   Layers, LayoutDashboard, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
   Settings2, ShieldCheck, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
@@ -71,10 +71,8 @@ const ROUTE_TITLES = {
   '/admin/training-classes': '🏫 訓練班與全校名冊',
   '/admin/parent-center': '✉️ 家長通告與報告',
   '/admin/attendance': '✅ 球場快速點名',
-  '/admin/external-matches': '🌐 校外賽批量紀錄',
   '/competitions': '🏸 比賽資訊公告',
   '/schedules': '📅 訓練班日程表',
-  '/gallery': '📸 精彩花絮',
   '/awards': '🏆 獎項成就',
   '/league': '🗓️ 聯賽專區',
   '/season-archives': '🏛️ 歷年賽季',
@@ -185,7 +183,6 @@ export default function AppShell({
                 <NavButton to="/rankings" icon={<Trophy size={19} />} setSidebarOpen={setSidebarOpen}>積分排行</NavButton>
                 <NavButton to="/league" icon={<Swords size={19} />} setSidebarOpen={setSidebarOpen}>聯賽專區</NavButton>
                 <NavButton to="/schedules" icon={<CalendarIcon size={19} />} setSidebarOpen={setSidebarOpen}>訓練日程</NavButton>
-                <NavButton to="/gallery" icon={<ImageIcon size={19} />} setSidebarOpen={setSidebarOpen}>精彩花絮</NavButton>
                 <NavButton to="/awards" icon={<Award size={19} />} setSidebarOpen={setSidebarOpen}>獎項成就</NavButton>
                 <NavButton to="/wall-of-fame" icon={<Crown size={19} />} setSidebarOpen={setSidebarOpen}>榮譽殿堂</NavButton>
                 <NavButton to="/season-archives" icon={<Archive size={19} />} setSidebarOpen={setSidebarOpen}>歷年賽季</NavButton>
@@ -206,7 +203,6 @@ export default function AppShell({
                 <NavButton to="/admin/students" icon={<Users size={19} />} setSidebarOpen={setSidebarOpen}>隊員管理</NavButton>
                 <NavButton to="/admin/parent-center" icon={<Mail size={19} />} setSidebarOpen={setSidebarOpen}>家長通告與報告</NavButton>
                 <NavButton to="/assessments" icon={<Activity size={19} />} setSidebarOpen={setSidebarOpen}>綜合能力評估</NavButton>
-                <NavButton to="/admin/external-matches" icon={<BookMarked size={19} />} setSidebarOpen={setSidebarOpen}>校外賽批量紀錄</NavButton>
                 <NavButton to="/admin/monthly-stars" icon={<Crown size={19} />} setSidebarOpen={setSidebarOpen}>每月之星管理</NavButton>
                 <NavButton to="/admin/financial" icon={<DollarSign size={19} />} setSidebarOpen={setSidebarOpen}>財務收支</NavButton>
                 <NavButton to="/admin/settings" icon={<Settings2 size={19} />} setSidebarOpen={setSidebarOpen}>系統設定</NavButton>

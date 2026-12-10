@@ -1,20 +1,19 @@
 // src/pages/SettingsPage.jsx (Version 3.2 - Cleaned disabled legacy CSV sections)
 
 import React, { useState } from 'react';
-import { ImageIcon, Trash2, Plus, History, Save, Settings2, GraduationCap, Download, Database, Loader2 } from 'lucide-react';
-import { collection, addDoc, doc, setDoc, getDocs, serverTimestamp } from 'firebase/firestore';
+import { ImageIcon, Trash2, History, Save, Settings2, GraduationCap, Download, Database, Loader2 } from 'lucide-react';
+import { collection, doc, setDoc, getDocs } from 'firebase/firestore';
 import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
 
 // 👇 引入我們的 UI 元件庫
-import { PageHeader, Card, PrimaryButton, SecondaryButton, DangerButton } from '../components/ui';
+import { PageHeader, Card, PrimaryButton, DangerButton } from '../components/ui';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function SettingsPage({
     systemConfig, setSystemConfig, importEncoding, setImportEncoding,
-    externalTournaments, deleteItem,
     handleSeasonReset, setIsUpdating, db, appId, students = []
 }) {
-    const { toast, promptDialog } = useFeedback();
+    const { toast } = useFeedback();
     const [showPromotionModal, setShowPromotionModal] = useState(false);
     const [isBackingUp, setIsBackingUp] = useState(false);
 
@@ -63,22 +62,6 @@ export default function SettingsPage({
         }
     };
 
-    const handleAddSingleTournament = async () => { 
-        const name = await promptDialog({
-            title: '新增校外賽事',
-            message: '請輸入單一賽事名稱：',
-            placeholder: '例如：全港學界壁球賽',
-            required: true,
-        });
-        if (name && name.trim()) {
-            try {
-                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'external_tournaments'), { name: name.trim(), timestamp: serverTimestamp() });
-                toast.success(`已新增賽事「${name.trim()}」`);
-            } 
-            catch (e) { console.error(e); toast.error("新增失敗"); }
-        }
-    };
-    
     const handleSaveSystemConfig = async () => { 
         setIsUpdating(true); 
         try { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system'), systemConfig); toast.success('系統設定已更新！'); } 
@@ -133,31 +116,7 @@ export default function SettingsPage({
                 </div>
             </Card>
 
-            {/* 區塊 2: 賽事名稱管理 */}
-            <Card>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 border-b pb-4">
-                    <div>
-                        <h3 className="text-2xl font-black text-slate-800">校外賽事名單</h3>
-                        <p className="text-slate-400 text-sm mt-1">管理校外賽事名稱，供錄入成績時選擇。</p>
-                    </div>
-                    <SecondaryButton icon={Plus} onClick={handleAddSingleTournament}>
-                        新增賽事
-                    </SecondaryButton>
-                </div>
-                
-                <div className="max-h-48 overflow-y-auto bg-slate-50 rounded-xl p-2 border border-slate-100">
-                    {externalTournaments.length > 0 ? externalTournaments.map(t => (
-                        <div key={t.id} className="flex justify-between items-center p-3 hover:bg-white rounded-lg transition-colors group">
-                            <span className="text-sm font-bold text-slate-600">{t.name}</span>
-                            <button onClick={() => deleteItem('external_tournaments', t.id)} className="text-slate-300 opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all p-1">
-                                <Trash2 size={16}/>
-                            </button>
-                        </div>
-                    )) : <p className="text-sm text-center text-slate-400 p-4">暫無賽事</p>}
-                </div>
-            </Card>
-
-            {/* 區塊 4: 小學年度升班與畢業轉校友 */}
+            {/* 區塊 2: 小學年度升班與畢業轉校友 */}
             <Card className="border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div>

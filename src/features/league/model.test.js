@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   addMins, getEarliestCourt, getMaxTime, groupMatchesBy,
   computeTournamentStandings, computeTeamLineupResult, buildSeedOrder, bracketSizeFor,
+  computeTournamentProgress, parseGameScoresSummary, buildHeadToHeadMatrix, buildOrderOfPlay, buildTournamentExportCsv,
 } from './model';
 
 describe('addMins', () => {
@@ -75,5 +76,50 @@ describe('buildSeedOrder / bracketSizeFor', () => {
     expect(bracketSizeFor(5)).toBe(8);
     expect(bracketSizeFor(9)).toBe(16);
     expect(bracketSizeFor(17)).toBe(32);
+  });
+});
+
+describe('Pro tournament helpers', () => {
+  it('computes tournament progress accurately', () => {
+    const matches = [
+      { id: 'm1', status: 'completed', player1Id: 'a', player2Id: 'b' },
+      { id: 'm2', status: 'scheduled', player1Id: 'a', player2Id: 'c' },
+      { id: 'm3', status: 'scheduled', player1Id: 'b', player2Id: 'c' },
+      { id: 'm4', status: 'completed', player1Id: 'a', player2Id: 'BYE' },
+    ];
+    const progress = computeTournamentProgress(matches, [{ leagueMatchId: 'm2' }]);
+    expect(progress).toEqual({ total: 3, completed: 1, live: 1, remaining: 2, percent: 33 });
+  });
+
+  it('summarizes game-by-game squash scores', () => {
+    const res = parseGameScoresSummary([
+      { p1: '11', p2: '7' },
+      { p1: '9', p2: '11' },
+      { p1: '11', p2: '5' },
+      { p1: '11', p2: '8' },
+      { p1: '', p2: '' },
+    ]);
+    expect(res.score1).toBe(3);
+    expect(res.score2).toBe(1);
+    expect(res.totalPoints1).toBe(42);
+    expect(res.totalPoints2).toBe(31);
+    expect(res.gameScoresStr).toBe('11-7, 9-11, 11-5, 11-8');
+    expect(res.winnerSlot).toBe('player1');
+  });
+
+  it('builds head-to-head matrix and court order of play', () => {
+    const matches = [
+      { id: 'm1', venue: 'Court 2', date: '2026-05-01', time: '10:00', status: 'completed', player1Id: 'a', player1Name: '小明', player2Id: 'b', player2Name: '大文', score1: 3, score2: 1 },
+      { id: 'm2', venue: 'Court 1', date: '2026-05-01', time: '09:30', status: 'scheduled', player1Id: 'a', player1Name: '小明', player2Id: 'c', player2Name: '美玲' },
+    ];
+    const matrix = buildHeadToHeadMatrix(matches);
+    expect(matrix.players).toHaveLength(3);
+    expect(matrix.cells.a.b.result).toBe('W');
+    expect(matrix.cells.b.a.result).toBe('L');
+    expect(matrix.cells.a.c.result).toBe('PENDING');
+
+    const oop = buildOrderOfPlay(matches);
+    expect(oop.map((c) => c.court)).toEqual(['Court 1', 'Court 2']);
+    expect(buildTournamentExportCsv('校慶盃', matches)).toContain('校慶盃');
   });
 });

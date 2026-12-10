@@ -1,9 +1,10 @@
 // src/features/league/components/GroupSection.jsx
 import React, { useMemo, useState } from 'react';
-import { Trash2, Zap, Activity, MoreHorizontal } from 'lucide-react';
+import { Trash2, Zap, Activity, MoreHorizontal, Table2, Grid } from 'lucide-react';
 import { StandingsTable } from './StandingsTable';
 import { MatchupCard } from './MatchupCard';
 import { CompletedMatchRow } from './CompletedMatchRow';
+import { HeadToHeadMatrix } from './HeadToHeadMatrix';
 
 export const GroupSection = ({ groupName, matches, enrichedStandings, tournamentStandings, role, currentUserInfo, handleCheerMatch, setActiveLeagueMatch, setShowUmpirePanel, handleUpdateLeagueMatchScore, handleEditLeagueMatch, deleteItem, students, openScoreOverrideModal, onDeleteGroup, onOpenTeamLineup }) => {
   const players = enrichedStandings?.[groupName] || [];
@@ -20,6 +21,7 @@ export const GroupSection = ({ groupName, matches, enrichedStandings, tournament
 
   const [scheduledLimit, setScheduledLimit] = useState(6);
   const [completedLimit, setCompletedLimit] = useState(10);
+  const [tableTab, setTableTab] = useState('standings'); // 'standings' | 'matrix'
 
   const completedCount = completedMatches.length;
   const totalCount = matches.length;
@@ -39,9 +41,39 @@ export const GroupSection = ({ groupName, matches, enrichedStandings, tournament
       </div>
 
       <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden p-6 md:p-8">
-        {players.length > 0 && (
+        {(players.length > 0 || matches.length > 0) && (
           <>
-            <StandingsTable players={players} />
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div className="flex bg-slate-100 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setTableTab('standings')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                    tableTab === 'standings' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <Table2 size={14} /> 積分榜
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTableTab('matrix')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                    tableTab === 'matrix' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <Grid size={14} /> 對戰交叉矩陣
+                </button>
+              </div>
+              {tableTab === 'matrix' && role === 'admin' && (
+                <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">點擊任一格即可快速登錄或修改比數</span>
+              )}
+            </div>
+
+            {tableTab === 'standings' ? (
+              players.length > 0 ? <StandingsTable players={players} /> : <p className="text-xs text-slate-400 text-center py-4 font-bold">尚無完賽積分紀錄</p>
+            ) : (
+              <HeadToHeadMatrix matches={matches} role={role} onSelectMatch={handleUpdateLeagueMatchScore} />
+            )}
             <div className="border-t-2 border-dashed border-slate-100 mt-6 pt-6 mb-6"></div>
           </>
         )}

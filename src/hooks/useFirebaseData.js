@@ -16,13 +16,11 @@ export const useFirebaseData = () => {
 
     const [attendanceLogs, setAttendanceLogs] = useState([]);
     const [schedules, setSchedules] = useState([]);
-    const [galleryItems, setGalleryItems] = useState([]);
     const [awards, setAwards] = useState([]);
     const [trophies, setTrophies] = useState([]);
     const [alumni, setAlumni] = useState([]);
     const [playerJournals, setPlayerJournals] = useState([]);
     const [achievements, setAchievements] = useState([]);
-    const [externalTournaments, setExternalTournaments] = useState([]);
     const [assessments, setAssessments] = useState([]);
     const [tacticalShots, setTacticalShots] = useState([]);
     const [trainingClasses, setTrainingClasses] = useState([]);
@@ -78,13 +76,11 @@ export const useFirebaseData = () => {
                 bindListener(getCollectionPath('league_matches'), setLeagueMatches, 'leagueMatches');
                 bindListener(getCollectionPath('attendance_logs'), setAttendanceLogs, 'attendanceLogs');
                 bindListener(getCollectionPath('schedules'), setSchedules, 'schedules');
-                bindListener(getCollectionPath('gallery'), setGalleryItems, 'galleryItems');
                 bindListener(query(getCollectionPath('trophies'), orderBy('year', 'desc')), setTrophies, 'trophies');
                 bindListener(query(getCollectionPath('alumni'), orderBy('graduationYear', 'desc')), setAlumni, 'alumni');
                 bindListener(query(getCollectionPath('player_journals'), orderBy('createdAt', 'asc')), setPlayerJournals, 'playerJournals');
                 bindListener(query(getCollectionPath('awards'), orderBy('date', 'desc')), setAwards, 'awards');
                 bindListener(query(getCollectionPath('achievements'), orderBy('timestamp', 'desc')), setAchievements, 'achievements');
-                bindListener(query(getCollectionPath('external_tournaments'), orderBy('name', 'asc')), setExternalTournaments, 'externalTournaments');
                 bindListener(query(getCollectionPath('assessments'), orderBy('date', 'desc')), setAssessments, 'assessments');
                 bindListener(getCollectionPath('tactical_shots'), setTacticalShots, 'tacticalShots');
                 bindListener(query(getCollectionPath('feed_posts'), orderBy('timestamp', 'desc')), setFeedPosts, 'feedPosts');
@@ -97,8 +93,8 @@ export const useFirebaseData = () => {
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
                 setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
-                setAttendanceLogs([]); setSchedules([]); setGalleryItems([]);
-                setAwards([]); setAchievements([]); setExternalTournaments([]); setAssessments([]); setTacticalShots([]);
+                setAttendanceLogs([]); setSchedules([]);
+                setAwards([]); setAchievements([]); setAssessments([]); setTacticalShots([]);
                 setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
                 setTrainingClasses([]); setSchoolStudents([]);
             }
@@ -113,8 +109,8 @@ export const useFirebaseData = () => {
 
     return {
         students, competitions, monthlyStars, leagueMatches,
-        attendanceLogs, schedules, galleryItems,
-        awards, achievements, externalTournaments, assessments, tacticalShots,
+        attendanceLogs, schedules,
+        awards, achievements, assessments, tacticalShots,
         feedPosts, trophies, alumni, playerJournals, trainingClasses, schoolStudents
     };
 };

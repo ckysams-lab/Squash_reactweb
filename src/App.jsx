@@ -1,7 +1,7 @@
 // File: src/App.jsx
 // Version 2.0: 路由與重型元件全面導入 React.lazy 動態載入、抽離 AppShell / useAuthSession / Elo 引擎
 
-import React, { useState, useEffect, useMemo, useRef, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
 import { Loader2, Trophy as TrophyIcon, X } from 'lucide-react';
 import {
@@ -21,8 +21,7 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { calculateMatchEloSettlement } from './features/league/elo';
 import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses } from './features/classes/model';
 import {
-  getAcademicYear, readCSVFile, compressImage, getYouTubeEmbedUrl,
-  sanitizeHttpUrl, parseCsvRow
+  getAcademicYear, readCSVFile, compressImage, parseCsvRow
 } from './utils/helpers';
 
 import AppShell from './components/AppShell';
@@ -39,7 +38,6 @@ const MonthlyStarsPage = lazy(() => import('./pages/MonthlyStarsPage'));
 const MonthlyStarsAdminPage = lazy(() => import('./pages/MonthlyStarsAdminPage'));
 const RankingPage = lazy(() => import('./pages/RankingPage'));
 const LeaguePage = lazy(() => import('./pages/LeaguePage'));
-const GalleryPage = lazy(() => import('./pages/GalleryPage'));
 const AwardsPage = lazy(() => import('./pages/AwardsPage'));
 const SeasonArchivesPage = lazy(() => import('./pages/SeasonArchivesPage'));
 const CalendarPage = lazy(() => import('./pages/CalendarPage'));
@@ -48,7 +46,6 @@ const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage'));
 const RosterPage = lazy(() => import('./pages/RosterPage'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage'));
 const FinancialPage = lazy(() => import('./pages/FinancialPage'));
-const ExternalMatchesPage = lazy(() => import('./pages/ExternalMatchesPage'));
 const TrainingClassesPage = lazy(() => import('./pages/TrainingClassesPage'));
 const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -74,7 +71,7 @@ function MainApp() {
 
   const {
     students, competitions, monthlyStars, leagueMatches, attendanceLogs,
-    schedules, galleryItems, awards, achievements, externalTournaments,
+    schedules, awards, achievements,
     assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
     trainingClasses, schoolStudents
   } = useFirebaseData();
@@ -110,17 +107,12 @@ function MainApp() {
 
   const [selectedTournament, setSelectedTournament] = useState('');
   const [awardsViewMode, setAwardsViewMode] = useState('grid');
-  const [viewingImage, setViewingImage] = useState(null);
-  const [currentAlbum, setCurrentAlbum] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isSyncingDrive, setIsSyncingDrive] = useState(false);
 
   const [importEncoding, setImportEncoding] = useState('AUTO');
   const [selectedClassFilter, setSelectedClassFilter] = useState('ALL');
   const [attendanceClassFilter, setAttendanceClassFilter] = useState('ALL');
   const [selectedYearFilter, setSelectedYearFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const galleryInputRef = useRef(null);
 
   const [newAssessment, setNewAssessment] = useState({
     studentId: '', date: new Date().toISOString().split('T')[0], situps: '', shuttleRun: '', enduranceRun: '',
@@ -201,55 +193,6 @@ function MainApp() {
       console.error('Firestore Init Error:', e);
     }
   }, [user, appId, role]);
-
-  const syncGoogleDriveGallery = useCallback(async () => {
-    setIsSyncingDrive(true);
-    try {
-      const gasUrl = 'https://script.google.com/macros/s/AKfycby_ynudWf8U11QIpm5SdVJgFvFoOM4yVZzw_b-VrT5f6t2BnVavzYjdDBUMP3JIg91zfw/exec';
-      const response = await fetch(gasUrl);
-      const result = await response.json();
-
-      if (result.status === 'success' && Array.isArray(result.data)) {
-        const batch = writeBatch(db);
-        const galleryColRef = collection(db, 'artifacts', appId, 'public', 'data', 'gallery');
-        let itemsToSyncCount = 0;
-        const existingDriveImageUrls = new Set(galleryItems.filter((item) => item.isDrive).map((item) => item.url));
-
-        result.data.forEach((album) => {
-          if (album.photos && Array.isArray(album.photos)) {
-            album.photos.forEach((photo) => {
-              const safeUrl = sanitizeHttpUrl(photo?.url);
-              if (safeUrl && !existingDriveImageUrls.has(safeUrl)) {
-                const newDocRef = doc(galleryColRef);
-                batch.set(newDocRef, {
-                  type: 'image',
-                  url: safeUrl,
-                  title: album.album || 'Drive 相冊',
-                  description: photo.name || `來自 ${album.album}`,
-                  isDrive: true,
-                  timestamp: serverTimestamp(),
-                });
-                itemsToSyncCount++;
-              }
-            });
-          }
-        });
-
-        if (itemsToSyncCount > 0) {
-          await batch.commit();
-          toast.success(`成功從 Google Drive 同步並儲存了 ${itemsToSyncCount} 個新項目！`);
-        } else {
-          toast.info('Google Drive 中沒有找到新的照片可以同步，所有項目皆為最新。');
-        }
-      } else {
-        toast.error('同步失敗：' + (result.message || '無法解析來自 Google Drive 的資料。'));
-      }
-    } catch (error) {
-      console.error('Drive sync error:', error);
-      toast.error('網路錯誤，無法連接 Google Drive。');
-    }
-    setIsSyncingDrive(false);
-  }, [galleryItems, appId, toast]);
 
   const handleSaveFeaturedBadges = useCallback(async () => {
     if (!currentUserInfo) return;
@@ -344,32 +287,6 @@ function MainApp() {
 
     return { thisMonthTrainings, daysToNextMatch, awardsThisYear };
   }, [schedules, competitions, awards]);
-
-  const galleryAlbums = useMemo(() => {
-    const albums = {};
-    const safeGallery = Array.isArray(galleryItems) ? galleryItems : [];
-    safeGallery.forEach((item) => {
-      const title = item.title || '未分類相冊';
-      if (!albums[title]) {
-        albums[title] = {
-          title,
-          cover: item.url,
-          count: 0,
-          items: [],
-          type: item.type,
-          lastUpdated: item.timestamp?.seconds || 0,
-          isDrive: item.isDrive || false,
-        };
-      }
-      albums[title].count += 1;
-      albums[title].items.push(item);
-      if (item.timestamp?.seconds && item.timestamp.seconds > albums[title].lastUpdated) {
-        albums[title].cover = item.url;
-        albums[title].lastUpdated = item.timestamp.seconds;
-      }
-    });
-    return Object.values(albums).sort((a, b) => b.lastUpdated - a.lastUpdated);
-  }, [galleryItems]);
 
   const handleSaveAssessment = useCallback(async () => {
     const {
@@ -713,84 +630,6 @@ function MainApp() {
         toast.error('剪貼簿權限受阻，請重試。');
       });
   }, [rankedStudents, toast]);
-
-  const handleAddMedia = useCallback(async () => {
-    const uploadPhotos = await confirmDialog({
-      title: '新增精彩花絮媒體',
-      message: '請選擇要新增的媒體類型：',
-      confirmText: '上傳照片相冊',
-      cancelText: '新增 YouTube 影片',
-    });
-    if (uploadPhotos) {
-      if (galleryInputRef.current) {
-        galleryInputRef.current.value = '';
-        galleryInputRef.current.click();
-      }
-    } else {
-      const url = await promptDialog({
-        title: '新增 YouTube 影片',
-        message: '請輸入 YouTube 影片網址：',
-        placeholder: 'https://www.youtube.com/watch?v=...',
-        required: true,
-        validate: (v) => (getYouTubeEmbedUrl(v) ? null : '請輸入有效的 YouTube 影片連結'),
-      });
-      if (!url) return;
-      const title = await promptDialog({
-        title: '影片相冊標題',
-        message: '請輸入影片標題（將作為相冊名稱）：',
-        defaultValue: '訓練與賽事影片',
-        required: true,
-      });
-      if (!title) return;
-      const desc = (await promptDialog({ title: '影片描述（可選）', message: '輸入影片描述（可留空）：' })) || '';
-      try {
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'gallery'), {
-          type: 'video',
-          url: url.trim(),
-          title: title.trim() || '未命名影片',
-          description: desc.trim(),
-          timestamp: serverTimestamp(),
-        });
-        toast.success('影片新增成功！');
-      } catch (e) {
-        console.error(e);
-        toast.error('新增失敗');
-      }
-    }
-  }, [appId, confirmDialog, promptDialog, toast]);
-
-  const handleGalleryImageUpload = useCallback(async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-    const title = await promptDialog({
-      title: `建立照片相冊 (${files.length} 張)`,
-      message: '請輸入這些照片的「相冊名稱」：',
-      placeholder: '例如：校際比賽花絮',
-      required: true,
-    });
-    if (!title) return;
-    const desc = (await promptDialog({ title: '統一描述（可選）', message: '請輸入相冊照片描述（可留空）：' })) || '';
-    setIsUploading(true);
-    let successCount = 0;
-    for (let i = 0; i < files.length; i++) {
-      try {
-        const compressedBase64 = await compressImage(files[i]);
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'gallery'), {
-          type: 'image',
-          url: compressedBase64,
-          title: title.trim(),
-          description: desc.trim(),
-          timestamp: serverTimestamp(),
-        });
-        successCount++;
-      } catch (err) {
-        console.error('Upload failed for one image', err);
-      }
-    }
-    setIsUploading(false);
-    toast.success(`成功上傳 ${successCount} 張照片至「${title.trim()}」相冊！`);
-    setCurrentAlbum(null);
-  }, [appId, promptDialog, toast]);
 
   const handleCSVImportSchedules = useCallback(async (e) => {
     const file = e.target.files[0];
@@ -1229,22 +1068,7 @@ function MainApp() {
 
   return (
     <>
-      <input type="file" ref={galleryInputRef} className="hidden" accept="image/*" multiple onChange={handleGalleryImageUpload} />
-
       {showLoginModal && <LoginScreen onLogin={handleLogin} systemConfig={systemConfig} />}
-
-      {viewingImage && (
-        <div className="fixed inset-0 z-[200] bg-black/95 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={() => setViewingImage(null)}>
-          <button onClick={() => setViewingImage(null)} className="absolute top-6 right-6 p-2 bg-white/10 rounded-full text-white/70 hover:bg-white/20 hover:text-white transition-all z-50"><X size={32} /></button>
-          <div className="relative max-w-full max-h-full flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-            <img src={viewingImage.url} alt={viewingImage.title} className="max-w-[90vw] max-h-[80vh] object-contain rounded-lg shadow-2xl" />
-            <div className="mt-6 text-center text-white">
-              <h3 className="text-2xl font-bold">{viewingImage.title}</h3>
-              {viewingImage.description && <p className="text-sm text-white/70 mt-2 max-w-2xl mx-auto">{viewingImage.description}</p>}
-            </div>
-          </div>
-        </div>
-      )}
 
       {showAwardModal && studentToAward && (
         <div className="fixed inset-0 z-[400] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={() => setShowAwardModal(false)}>
@@ -1409,7 +1233,6 @@ function MainApp() {
               <Route path="/monthly-stars" element={<MonthlyStarsPage monthlyStarsData={monthlyStars} />} />
               <Route path="/rankings" element={<RankingPage role={role} rankedStudents={rankedStudents} filteredStudents={filteredStudents} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowPlayerCard={setShowPlayerCard} adjustPoints={adjustPoints} deleteItem={deleteItem} leagueMatches={leagueMatches} />} />
               <Route path="/league" element={<LeaguePage role={role} currentUserInfo={currentUserInfo} setShowTacticalBoard={setShowTacticalBoard} setShowUmpirePanel={setShowUmpirePanel} setActiveLeagueMatch={setActiveLeagueMatch} setShowTournamentModal={setShowTournamentModal} selectedTournament={selectedTournament} setSelectedTournament={setSelectedTournament} tournamentList={tournamentList} leagueMatches={leagueMatches} myTournamentStats={myTournamentStats} myUpcomingMatches={myUpcomingMatches} groupedMatches={groupedMatches} tournamentStandings={tournamentStandings} handleCheerMatch={handleCheerMatch} handleUpdateLeagueMatchScore={handleUpdateLeagueMatchScore} handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} schoolLogo={systemConfig.schoolLogo} students={students} db={db} appId={appId} />} />
-              <Route path="/gallery" element={<GalleryPage role={role} currentAlbum={currentAlbum} setCurrentAlbum={setCurrentAlbum} isUploading={isUploading} isSyncingDrive={isSyncingDrive} syncGoogleDriveGallery={syncGoogleDriveGallery} handleAddMedia={handleAddMedia} galleryAlbums={galleryAlbums} setViewingImage={setViewingImage} getYouTubeEmbedUrl={getYouTubeEmbedUrl} deleteItem={deleteItem} />} />
               <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={setShowAddAwardModal} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
               <Route path="/season-archives" element={<SeasonArchivesPage archives={seasonArchives} handleArchiveSeason={handleArchiveSeason} role={role} deleteItem={deleteItem} />} />
               <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
@@ -1417,14 +1240,13 @@ function MainApp() {
 
               <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} /> : <Navigate to="/" />} />
               <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} /> : <Navigate to="/" />} />
-              <Route path="/admin/external-matches" element={role === 'admin' ? <ExternalMatchesPage externalTournaments={externalTournaments} students={students} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/training-classes" element={role === 'admin' ? <TrainingClassesPage students={students} schoolStudents={schoolStudents} trainingClasses={trainingClasses} schedules={schedules} importEncoding={importEncoding} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/parent-center" element={role === 'admin' ? <ParentCenterPage students={students} schedules={schedules} competitions={competitions} attendanceLogs={attendanceLogs} leagueMatches={leagueMatches} achievements={achievements} playerJournals={playerJournals} assessments={assessments} /> : <Navigate to="/" />} />
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/financial" element={role === 'admin' ? <FinancialPage appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/settings" element={role === 'admin' ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} externalTournaments={externalTournaments} deleteItem={deleteItem} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/" />} />
+              <Route path="/admin/settings" element={role === 'admin' ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/" />} />
             </Routes>
           )}
         </Suspense>

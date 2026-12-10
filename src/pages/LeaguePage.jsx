@@ -2,7 +2,7 @@
 // Version 9.0: 拆分為 features/league/ 結構（子元件與純函式各自獨立、可測試）
 
 import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
-import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList } from 'lucide-react';
+import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
@@ -16,9 +16,15 @@ import { MatchupCard } from '../features/league/components/MatchupCard';
 import { CompletedMatchRow } from '../features/league/components/CompletedMatchRow';
 import { GroupSection } from '../features/league/components/GroupSection';
 import { TeamLineupModal } from '../features/league/components/TeamLineupModal';
+import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreModal';
+import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
+import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
+import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
+import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
   groupMatchesBy, computeTournamentStandings, buildSeedOrder, bracketSizeFor,
+  buildTournamentExportCsv,
 } from '../features/league/model';
 
 export default function LeaguePage({
@@ -58,7 +64,11 @@ export default function LeaguePage({
       return () => unsub();
   }, [db, appId]);
 
-  const [viewMode, setViewMode] = useState('league'); 
+  const [viewMode, setViewMode] = useState('league'); // 'league' | 'bracket' | 'orderOfPlay'
+  const [proScoreMatch, setProScoreMatch] = useState(null);
+  const [matchSearchQuery, setMatchSearchQuery] = useState('');
+  const [matchStatusFilter, setMatchStatusFilter] = useState('ALL');
+  const [rrDisplayMode, setRrDisplayMode] = useState('standings'); // 'standings' | 'matrix'
   const [showBracketGenerator, setShowBracketGenerator] = useState(false);
 
   const [isTeamEvent, setIsTeamEvent] = useState(false);
@@ -290,17 +300,51 @@ export default function LeaguePage({
     return viewMode === 'league' ? currentLeagueMatches : currentTournamentMatches;
   }, [viewMode, currentLeagueMatches, currentTournamentMatches]);
 
+  const activeScopeMatches = useMemo(() => {
+    if (viewMode === 'league') return currentLeagueMatches;
+    if (viewMode === 'bracket') return currentTournamentMatches;
+    return currentTournamentMatches.length > 0 ? currentTournamentMatches : currentLeagueMatches;
+  }, [viewMode, currentLeagueMatches, currentTournamentMatches]);
+
+  const liveMatchIdSet = useMemo(
+    () => new Set(liveBracketMatches.map((lm) => lm.leagueMatchId).filter(Boolean)),
+    [liveBracketMatches]
+  );
+
+  const applyMatchFilters = useCallback(
+    (list) => {
+      const q = matchSearchQuery.trim().toLowerCase();
+      return (list || []).filter((m) => {
+        if (matchStatusFilter === 'COMPLETED' && m.status !== 'completed') return false;
+        if (matchStatusFilter === 'SCHEDULED' && m.status === 'completed') return false;
+        if (matchStatusFilter === 'LIVE' && !liveMatchIdSet.has(m.id)) return false;
+        if (!q) return true;
+        return (
+          (m.player1Name || '').toLowerCase().includes(q) ||
+          (m.player2Name || '').toLowerCase().includes(q) ||
+          (m.groupName || '').toLowerCase().includes(q) ||
+          (m.venue || '').toLowerCase().includes(q)
+        );
+      });
+    },
+    [matchSearchQuery, matchStatusFilter, liveMatchIdSet]
+  );
+
+  const filteredLeagueMatchesList = useMemo(() => applyMatchFilters(currentLeagueMatches), [applyMatchFilters, currentLeagueMatches]);
+  const filteredTournamentMatchesList = useMemo(() => applyMatchFilters(currentTournamentMatches), [applyMatchFilters, currentTournamentMatches]);
+  const filteredOrderOfPlayMatches = useMemo(() => applyMatchFilters(activeScopeMatches), [applyMatchFilters, activeScopeMatches]);
+
   const tournamentStandings = useMemo(
     () => computeTournamentStandings(activeMatchesForStandings),
     [activeMatchesForStandings]
   );
 
-  const currentRRMatches = currentTournamentMatches.filter(m => m.matchType.includes('round_robin'));
-  const currentKOMatches = currentTournamentMatches.filter(m => m.matchType.includes('bracket'));
+  const currentRRMatches = filteredTournamentMatchesList.filter(m => m.matchType.includes('round_robin'));
+  const currentKOMatches = filteredTournamentMatchesList.filter(m => m.matchType.includes('bracket'));
 
   const groupedRRMatches = useMemo(() => groupMatchesBy(currentRRMatches, 'Pool A'), [currentRRMatches]);
   const groupedKOMatches = useMemo(() => groupMatchesBy(currentKOMatches, '淘汰賽'), [currentKOMatches]);
-  const localGroupedLeagueMatches = useMemo(() => groupMatchesBy(currentLeagueMatches, '所有比賽'), [currentLeagueMatches]);
+  const localGroupedLeagueMatches = useMemo(() => groupMatchesBy(filteredLeagueMatchesList, '所有比賽'), [filteredLeagueMatchesList]);
 
   const handleDeleteCollection = async (level, name, matchType) => {
       let confirmMsg = "";
@@ -664,88 +708,142 @@ export default function LeaguePage({
       setIsUpdatingMatch(false);
   };
 
-  const handleScoreUpdateIntercept = async (match) => {
-      if (match.matchType?.includes('tournament_bracket') || match.matchType?.includes('tournament_round_robin')) {
-          const p1Raw = await promptDialog({
-              title: '登錄比賽大局數',
-              message: `請輸入 ${match.player1Name} 總局數得分（例如：3）：`,
-              inputType: 'number',
-              required: true,
-              validate: (v) => (Number.isNaN(parseInt(v, 10)) || parseInt(v, 10) < 0 ? '請輸入有效非負整數' : null),
-          });
-          if (p1Raw === null) return;
-          const p2Raw = await promptDialog({
-              title: '登錄比賽大局數',
-              message: `請輸入 ${match.player2Name} 總局數得分（例如：1）：`,
-              inputType: 'number',
-              required: true,
-              validate: (v) => (Number.isNaN(parseInt(v, 10)) || parseInt(v, 10) < 0 ? '請輸入有效非負整數' : null),
-          });
-          if (p2Raw === null) return;
-          
-          const score1 = parseInt(p1Raw, 10); const score2 = parseInt(p2Raw, 10);
-          if (isNaN(score1) || isNaN(score2) || score1 === score2) return toast.warning("比分無效或平手，必須分出勝負。");
+  const handleScoreUpdateIntercept = useCallback((match) => {
+    if (!match) return;
+    if (match.isTeamMatch) {
+      setActiveTeamMatchForLineup(match);
+      return;
+    }
+    setProScoreMatch(match);
+  }, []);
 
-          const gameScoresRaw = await promptDialog({
-              title: '詳細各局比分（可選）',
-              message: '請輸入詳細各局比分（例如：11-5, 9-11, 11-8），若不記錄可直接按確定留空：',
-              placeholder: '11-5, 9-11, 11-8',
-          });
-          if (gameScoresRaw === null) return;
+  const handleProScoreSubmit = async ({
+    match,
+    score1,
+    score2,
+    totalPoints1,
+    totalPoints2,
+    gameScoresStr,
+    winnerId,
+    winnerName,
+    winnerSeed,
+    loserId,
+    loserName,
+    loserSeed,
+    walkover,
+  }) => {
+    setIsUpdatingMatch(true);
+    try {
+      const batch = writeBatch(db);
+      const matchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.id);
+      const wasAlreadyCompleted = match.status === 'completed';
 
-          const isP1Winner = score1 > score2;
-          const winnerId = isP1Winner ? match.player1Id : match.player2Id;
-          const winnerName = isP1Winner ? match.player1Name : match.player2Name;
-          const winnerSeed = isP1Winner ? match.player1Seed : match.player2Seed; 
-          
-          const loserId = isP1Winner ? match.player2Id : match.player1Id;
-          const loserName = isP1Winner ? match.player2Name : match.player1Name;
-          const loserSeed = isP1Winner ? match.player2Seed : match.player1Seed; 
+      batch.update(matchRef, {
+        score1,
+        score2,
+        totalPoints1,
+        totalPoints2,
+        gameScoresStr,
+        winnerId,
+        walkover: Boolean(walkover),
+        status: 'completed',
+        updatedAt: serverTimestamp(),
+      });
 
-          if (!(await confirmDialog({
-              title: '確認賽果',
-              message: `${match.player1Name} ${score1} : ${score2} ${match.player2Name}\n晉級者：${winnerName}`,
-              confirmText: '儲存賽果',
-          }))) return;
-
-          try {
-              const batch = writeBatch(db);
-              const matchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.id);
-              batch.update(matchRef, { score1, score2, winnerId, status: 'completed', gameScoresStr: gameScoresRaw.trim(), updatedAt: serverTimestamp() });
-              
-              if (match.matchType?.includes('bracket')) {
-                  if (match.nextMatchId) {
-                       const nextMatchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.nextMatchId);
-                       const updateObj = {};
-                       if (match.nextMatchSlot === 'player1') { updateObj.player1Id = winnerId; updateObj.player1Name = winnerName; updateObj.player1Seed = winnerSeed; } 
-                       else { updateObj.player2Id = winnerId; updateObj.player2Name = winnerName; updateObj.player2Seed = winnerSeed; }
-                       batch.update(nextMatchRef, updateObj);
-                  }
-                  if (match.nextLoserMatchId) {
-                       const nextLoserMatchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.nextLoserMatchId);
-                       const updateLoserObj = {};
-                       if (match.nextLoserMatchSlot === 'player1') { updateLoserObj.player1Id = loserId; updateLoserObj.player1Name = loserName; updateLoserObj.player1Seed = loserSeed; } 
-                       else { updateLoserObj.player2Id = loserId; updateLoserObj.player2Name = loserName; updateLoserObj.player2Seed = loserSeed; }
-                       batch.update(nextLoserMatchRef, updateLoserObj);
-                  }
-              }
-
-              if (match.matchType?.includes('round_robin')) {
-                  const winnerStudent = students.find(s => s.id === winnerId);
-                  const loserStudent = students.find(s => s.id === loserId);
-                  if (winnerStudent && loserStudent) {
-                      batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', winnerStudent.id), { points: increment(10), lastUpdated: serverTimestamp() });
-                      batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', loserStudent.id), { points: increment(-10), lastUpdated: serverTimestamp() });
-                  }
-              }
-
-              await batch.commit();
-              toast.success("賽果已儲存！");
-          } catch (e) { console.error(e); toast.error("儲存失敗。"); }
-      } else {
-          handleUpdateLeagueMatchScore(match);
+      // 1. 淘汰賽自動晉級下一輪 + 敗方進季軍戰
+      if (match.matchType?.includes('bracket')) {
+        if (match.nextMatchId) {
+          const nextMatchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.nextMatchId);
+          const updateObj =
+            match.nextMatchSlot === 'player1'
+              ? { player1Id: winnerId, player1Name: winnerName, player1Seed: winnerSeed ?? null }
+              : { player2Id: winnerId, player2Name: winnerName, player2Seed: winnerSeed ?? null };
+          batch.update(nextMatchRef, updateObj);
+        }
+        if (match.nextLoserMatchId) {
+          const nextLoserMatchRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.nextLoserMatchId);
+          const updateLoserObj =
+            match.nextLoserMatchSlot === 'player1'
+              ? { player1Id: loserId, player1Name: loserName, player1Seed: loserSeed ?? null }
+              : { player2Id: loserId, player2Name: loserName, player2Seed: loserSeed ?? null };
+          batch.update(nextLoserMatchRef, updateLoserObj);
+        }
       }
+
+      // 2. 首次完賽時進行積分結算（重複修改已完賽場次不重複扣加分）
+      let eloNote = '';
+      if (!wasAlreadyCompleted) {
+        if (match.matchType?.includes('round_robin')) {
+          const winnerStudent = students.find((s) => s.id === winnerId);
+          const loserStudent = students.find((s) => s.id === loserId);
+          if (winnerStudent && loserStudent) {
+            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', winnerStudent.id), {
+              points: increment(10),
+              lastUpdated: serverTimestamp(),
+            });
+            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', loserStudent.id), {
+              points: increment(-10),
+              lastUpdated: serverTimestamp(),
+            });
+            eloNote = `（${winnerStudent.name} +10 / ${loserStudent.name} -10）`;
+          }
+        } else if (!match.matchType?.includes('tournament')) {
+          const settlement = calculateMatchEloSettlement({
+            match,
+            totalP1: totalPoints1 || score1 * 11,
+            totalP2: totalPoints2 || score2 * 11,
+            score1,
+            score2,
+            students,
+            achievements: [],
+          });
+          if (!settlement.bothExternal) {
+            if (settlement.winner) {
+              batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.winner.id), {
+                points: increment(settlement.winnerDelta),
+                lastUpdated: serverTimestamp(),
+              });
+            }
+            if (settlement.loser) {
+              batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.loser.id), {
+                points: increment(settlement.loserDelta),
+                lastUpdated: serverTimestamp(),
+              });
+            }
+            eloNote = `（Elo 結算：${winnerName} ${settlement.winnerDelta >= 0 ? '+' : ''}${settlement.winnerDelta}）`;
+          }
+        }
+      }
+
+      await batch.commit();
+      toast.success(`賽果已儲存：${match.player1Name} ${score1}-${score2} ${match.player2Name}${eloNote}`);
+      setProScoreMatch(null);
+    } catch (e) {
+      console.error('Pro score submit failed:', e);
+      toast.error('儲存賽果失敗，請檢查網絡連線。');
+    } finally {
+      setIsUpdatingMatch(false);
+    }
   };
+
+  const handleExportTournamentCsv = useCallback(() => {
+    const tName = viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament);
+    if (!activeScopeMatches || activeScopeMatches.length === 0) {
+      toast.info('目前沒有可匯出的賽程資料。');
+      return;
+    }
+    const csv = buildTournamentExportCsv(tName || '壁球聯賽', activeScopeMatches);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${tName || '壁球賽事'}_賽果總表_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success('完整賽果總表 CSV 已下載！');
+  }, [viewMode, selectedTournament, selectedBracket, activeScopeMatches, toast]);
 
   const openScoreOverrideModal = (match) => {
       if (!match) return;
@@ -824,8 +922,8 @@ export default function LeaguePage({
           <div className="flex items-center gap-4">
              <div className="p-4 bg-blue-50 text-blue-600 rounded-2xl"><Medal size={28}/></div>
              <div>
-               <h3 className="text-3xl font-black text-slate-800 tracking-tight">聯賽專區</h3>
-               <p className="text-slate-500 text-sm mt-1 font-bold">查看賽事排位與大賽賽程 <span className="ml-2 bg-slate-100 px-2 py-0.5 rounded text-xs text-blue-600">v8.4 防報錯原生拖拽版</span></p>
+               <h3 className="text-3xl font-black text-slate-800 tracking-tight">專業賽事與聯賽中心</h3>
+               <p className="text-slate-500 text-sm mt-1 font-bold">積分榜、對戰交叉矩陣、淘汰賽籤表與球場排程 <span className="ml-2 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded text-xs text-amber-700">PRO Tournament Suite</span></p>
              </div>
           </div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -835,7 +933,10 @@ export default function LeaguePage({
                     📊 日常聯賽榜
                 </button>
                 <button onClick={() => setViewMode('bracket')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'bracket' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                    <Trophy size={16}/> 大賽管理 (Tournaments)
+                    <Trophy size={16}/> 大賽管理
+                </button>
+                <button onClick={() => setViewMode('orderOfPlay')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'orderOfPlay' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+                    <CalendarDays size={16}/> 球場時間表
                 </button>
             </div>
 
@@ -900,7 +1001,32 @@ export default function LeaguePage({
         </div>
       </div>
 
-      {viewMode === 'bracket' ? (
+      {/* 專業賽事進度儀表板與篩選列 */}
+      {activeScopeMatches.length > 0 && (
+        <TournamentCommandBar
+          matches={activeScopeMatches}
+          liveMatches={liveBracketMatches}
+          searchQuery={matchSearchQuery}
+          setSearchQuery={setMatchSearchQuery}
+          statusFilter={matchStatusFilter}
+          setStatusFilter={setMatchStatusFilter}
+          onExportCsv={handleExportTournamentCsv}
+        />
+      )}
+
+      {viewMode === 'orderOfPlay' ? (
+        <OrderOfPlayBoard
+          matches={filteredOrderOfPlayMatches}
+          liveMatches={liveBracketMatches}
+          role={role}
+          onScoreMatch={handleScoreUpdateIntercept}
+          onStartLive={(match) => {
+            setActiveLeagueMatch(match);
+            setShowUmpirePanel(true);
+          }}
+          onEditSchedule={handleEditLeagueMatch}
+        />
+      ) : viewMode === 'bracket' ? (
           currentTournamentMatches.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-24 text-slate-300 bg-white rounded-[2.5rem] border border-slate-100 shadow-sm mt-8">
                 <div className="p-6 bg-slate-50 rounded-full mb-4"><Trophy size={48} strokeWidth={1.5} className="text-slate-300" /></div>
@@ -910,8 +1036,14 @@ export default function LeaguePage({
               <div className="space-y-12 mt-8">
                   {Object.keys(groupedRRMatches).length > 0 && (
                       <div className="mb-12">
-                          <div className="flex items-center justify-between mb-6">
-                              <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Grid className="text-blue-500"/> 小組積分榜 (Group Stage)</h3>
+                          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                              <div className="flex items-center gap-3">
+                                <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Grid className="text-blue-500"/> 小組賽 (Group Stage)</h3>
+                                <div className="flex bg-slate-100 p-1 rounded-xl">
+                                  <button type="button" onClick={() => setRrDisplayMode('standings')} className={`px-3 py-1 rounded-lg text-xs font-black ${rrDisplayMode === 'standings' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>積分榜</button>
+                                  <button type="button" onClick={() => setRrDisplayMode('matrix')} className={`px-3 py-1 rounded-lg text-xs font-black ${rrDisplayMode === 'matrix' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>對戰矩陣</button>
+                                </div>
+                              </div>
                               {role === 'admin' && (
                                   <button onClick={handleAdvanceToKnockout} disabled={isUpdatingMatch} className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-amber-400 to-amber-500 text-white rounded-xl text-sm font-black shadow-lg hover:shadow-xl hover:scale-105 transition-all">
                                       {isUpdatingMatch ? <Loader2 className="animate-spin" size={18}/> : <FastForward size={18}/>} 結算小組賽並生成晉級淘汰賽
@@ -928,7 +1060,11 @@ export default function LeaguePage({
                                               <button onClick={() => handleDeleteCollection('group', groupName, 'bracket')} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full"><Trash2 size={16}/></button>
                                           )}
                                       </div>
-                                      <StandingsTable players={tournamentStandings?.[groupName] || []} />
+                                      {rrDisplayMode === 'standings' ? (
+                                        <StandingsTable players={tournamentStandings?.[groupName] || []} />
+                                      ) : (
+                                        <HeadToHeadMatrix matches={groupedRRMatches[groupName]} role={role} onSelectMatch={handleScoreUpdateIntercept} />
+                                      )}
                                       <div className="mt-4 space-y-2 max-h-60 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-4">
                                           {groupedRRMatches[groupName].map(match => (
                                               <div key={match.id} className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
@@ -946,7 +1082,13 @@ export default function LeaguePage({
                                                           <button onClick={(e) => { e.stopPropagation(); setActiveTeamMatchForLineup(match); }} className="text-blue-500 hover:scale-110 transition-transform"><ClipboardList size={20}/></button>
                                                       )}
                                                       {role === 'admin' && match.status !== 'completed' && !match.isTeamMatch && (
-                                                          <button onClick={(e) => { e.stopPropagation(); setActiveLeagueMatch(match); setShowUmpirePanel(true); }} className="text-red-500 hover:scale-110 transition-transform"><PlayCircle size={20}/></button>
+                                                          <>
+                                                            <button onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black hover:bg-blue-700 transition-colors" title="快速登錄逐局比數">登錄</button>
+                                                            <button onClick={(e) => { e.stopPropagation(); setActiveLeagueMatch(match); setShowUmpirePanel(true); }} className="text-red-500 hover:scale-110 transition-transform" title="啟動裁判直播計分板"><PlayCircle size={20}/></button>
+                                                          </>
+                                                      )}
+                                                      {role === 'admin' && match.status === 'completed' && !match.isTeamMatch && (
+                                                          <button onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600 text-[10px] font-black hover:bg-slate-300 transition-colors" title="修改比數">修改</button>
                                                       )}
                                                   </div>
                                               </div>
@@ -999,6 +1141,16 @@ export default function LeaguePage({
                 />
               ))
           )
+      )}
+
+      {/* 專業逐局比數登錄 Modal */}
+      {proScoreMatch && (
+        <ProMatchScoreModal
+          match={proScoreMatch}
+          isSaving={isUpdatingMatch}
+          onClose={() => setProScoreMatch(null)}
+          onSubmit={handleProScoreSubmit}
+        />
       )}
 
       {/* 單場友誼賽 Modal */}
