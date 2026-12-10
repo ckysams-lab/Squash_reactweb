@@ -2,6 +2,7 @@
 import {
   parseHtmlAnnouncements,
   parseAsfEventBoxes,
+  parseAsfStrapiJson,
   deduplicateFeedItems,
 } from '../src/features/competitions/feedParser.js';
 
@@ -69,30 +70,51 @@ async function fetchHkSquashFeed() {
 
 async function fetchAsfFeed() {
   const portalUrl = 'https://www.asiansquash.org/eventpage/ajss-event';
+  const strapiUrls = [
+    'https://api.asiansquash.org/api/events?filters[category][$eq]=ajss&filters[type][$eq]=coming&populate[link][populate]=*&sort=id:desc&pagination[pageSize]=20',
+    'https://api.asiansquash.org/api/events?filters[category][$eq]=ajss&populate=*&sort=id:desc&pagination[pageSize]=20',
+  ];
+
   let reachable = false;
   let items = [];
   let errorMsg = null;
 
-  try {
-    const raw = await fetchWithTimeout(portalUrl, 12000);
-    reachable = true;
-    items = parseAsfEventBoxes(raw, {
-      source: 'asf',
-      sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
-      baseUrl: portalUrl,
-      forceJunior: true,
-    });
-    if (items.length === 0) {
-      items = parseHtmlAnnouncements(raw, {
+  // 1. 優先直連 ASF 官方 Strapi JSON API（毫秒級回傳，不受 HTML 改版影響）
+  for (const apiUrl of strapiUrls) {
+    try {
+      const rawJson = await fetchWithTimeout(apiUrl, 8500);
+      reachable = true;
+      const parsed = parseAsfStrapiJson(JSON.parse(rawJson), {
+        source: 'asf',
+        sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
+        portalUrl,
+        forceJunior: true,
+      });
+      if (parsed.length > 0) {
+        items = parsed;
+        errorMsg = null;
+        break;
+      }
+    } catch (err) {
+      errorMsg = err?.message || 'strapi fetch failed';
+    }
+  }
+
+  // 2. 後備：若 API 暫時無法連線，改抓 AJSS 官網 HTML 頁面
+  if (items.length === 0) {
+    try {
+      const rawHtml = await fetchWithTimeout(portalUrl, 9000);
+      reachable = true;
+      items = parseAsfEventBoxes(rawHtml, {
         source: 'asf',
         sourceLabel: 'ASF 亞青巡迴賽 (AJSS)',
         baseUrl: portalUrl,
-        limit: 15,
         forceJunior: true,
       });
+      if (items.length > 0) errorMsg = null;
+    } catch (err) {
+      errorMsg = err?.message || errorMsg || 'html fetch failed';
     }
-  } catch (err) {
-    errorMsg = err?.message || 'fetch failed';
   }
 
   const finalItems = deduplicateFeedItems(items).slice(0, 15);
@@ -100,7 +122,7 @@ async function fetchAsfFeed() {
     ok: reachable && finalItems.length > 0,
     reachable,
     portalUrl,
-    error: errorMsg,
+    error: finalItems.length > 0 ? null : errorMsg,
     items: finalItems,
   };
 }

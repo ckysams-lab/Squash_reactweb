@@ -81,9 +81,16 @@ export const extractIsoDate = (text = '') => {
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
   // 2b. DD – DD Mon YYYY (e.g. 8 – 13 Dec 2026 -> 2026-12-08)
-  const rangeDmyMatch = s.match(/\b(\d{1,2})\s*[–—-]\s*\d{1,2}\s+([A-Za-z]{3,9})\s+(20\d{2})\b/);
+  const rangeDmyMatch = s.match(/\b(\d{1,2})\s*(?:[–—-]|to)\s*\d{1,2}\s+([A-Za-z]{3,9})\s+(20\d{2})\b/i);
   if (rangeDmyMatch) {
     const [, startDay, mon, y] = rangeDmyMatch;
+    const mm = MONTH_MAP[mon.toLowerCase()];
+    if (mm) return `${y}-${mm}-${String(startDay).padStart(2, '0')}`;
+  }
+  // 2c. DD Mon – DD Mon YYYY (e.g. 28 Mar – 8 Apr 2027 -> 2027-03-28)
+  const crossMonthMatch = s.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s*(?:[–—-]|to)\s*\d{1,2}\s+[A-Za-z]{3,9}\s+(20\d{2})\b/i);
+  if (crossMonthMatch) {
+    const [, startDay, mon, y] = crossMonthMatch;
     const mm = MONTH_MAP[mon.toLowerCase()];
     if (mm) return `${y}-${mm}-${String(startDay).padStart(2, '0')}`;
   }
@@ -261,7 +268,72 @@ export const parseAsfEventBoxes = (html, { source = 'asf', sourceLabel = 'ASF �
   return deduplicateFeedItems(items);
 };
 
-/** 依網址與標題去重並按日期由新到舊排序 */
+/**
+ * 專為 Asian Squash Federation 官方 Strapi JSON API (api.asiansquash.org/api/events) 設計的解析器：
+ * 直接讀取結構化 JSON，零 HTML 解析風險，極速且穩定。
+ */
+export const parseAsfStrapiJson = (
+  payload,
+  {
+    source = 'asf',
+    sourceLabel = 'ASF 亞青巡迴賽 (AJSS)',
+    portalUrl = 'https://www.asiansquash.org/eventpage/ajss-event',
+    apiOrigin = 'https://api.asiansquash.org',
+    forceJunior = true,
+  } = {}
+) => {
+  const rows = Array.isArray(payload?.data) ? payload.data : [];
+  const items = [];
+
+  rows.forEach((row) => {
+    const attr = row?.attributes || row || {};
+    const title = cleanHtmlText(attr.title || '');
+    if (!title || title.length < 4) return;
+
+    const rawDate = cleanHtmlText(attr.date || '');
+    const place = cleanHtmlText(attr.place || '');
+    const deadline = cleanHtmlText(attr.entrydeadline || '');
+    const date = extractIsoDate(rawDate) || extractIsoDate(title);
+
+    // 依序尋找官方手冊 PDF / 外部網站 / AJSS 活動頁連結
+    let directUrl = '';
+    if (Array.isArray(attr.link)) {
+      for (const l of attr.link) {
+        const fileUrl = l?.file?.data?.attributes?.url || l?.file?.url || '';
+        const candidate = fileUrl || l?.url || '';
+        const resolved = resolveSafeUrl(candidate, apiOrigin);
+        if (resolved) {
+          directUrl = resolved;
+          break;
+        }
+      }
+    }
+    if (!directUrl && attr.website) {
+      directUrl = resolveSafeUrl(attr.website, 'https://www.asiansquash.org/');
+    }
+    const url = directUrl || `${portalUrl}#event-${row?.id || items.length + 1}`;
+
+    const summaryParts = [];
+    if (rawDate) summaryParts.push(`日期：${rawDate}`);
+    if (place) summaryParts.push(`地點：${place}`);
+    if (deadline) summaryParts.push(`截止：${deadline}`);
+
+    items.push({
+      id: `${source}_strapi_${row?.id || title.toLowerCase().replace(/\s+/g, '_')}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: summaryParts.join(' ｜ '),
+      isJunior: forceJunior || attr.category === 'ajss' || isJuniorRelated(title),
+    });
+  });
+
+  return deduplicateFeedItems(items);
+};
+
+/** 依標題與獨立網址去重並按日期由新到舊排序 */
 export const deduplicateFeedItems = (items = []) => {
   const seenUrls = new Set();
   const seenTitles = new Set();
@@ -271,7 +343,8 @@ export const deduplicateFeedItems = (items = []) => {
     if (!item || !item.title || !item.url) return;
     const normUrl = item.url.replace(/\/$/, '').toLowerCase();
     const normTitle = item.title.toLowerCase();
-    if (seenUrls.has(normUrl) || seenTitles.has(normTitle)) return;
+    if (seenTitles.has(normTitle)) return;
+    if (!normUrl.includes('#event-') && seenUrls.has(normUrl)) return;
     seenUrls.add(normUrl);
     seenTitles.add(normTitle);
     unique.push(item);

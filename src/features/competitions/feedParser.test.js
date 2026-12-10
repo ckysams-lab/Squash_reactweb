@@ -6,6 +6,7 @@ import {
   parseRssXml,
   parseHtmlAnnouncements,
   parseAsfEventBoxes,
+  parseAsfStrapiJson,
   deduplicateFeedItems,
 } from './feedParser';
 
@@ -98,5 +99,40 @@ describe('competitions official feed parser', () => {
     expect(items[0].url).toBe('https://api.asiansquash.org/uploads/HKFC_2026.pdf');
     expect(items[0].summary).toContain('Hong Kong, China');
     expect(items[0].isJunior).toBe(true);
+  });
+
+  it('parses official ASF Strapi JSON API payload directly', () => {
+    const strapiPayload = {
+      data: [
+        {
+          id: 985,
+          attributes: {
+            title: 'HKFC International Junior Squash Open 2026 (AJSS Platinum Event)',
+            date: '24 – 29 Dec 2026',
+            place: 'Hong Kong, China',
+            entrydeadline: '11 Nov 2026, 12pm (HK Time)',
+            category: 'ajss',
+            link: [{ linktitle: 'Event Info', file: { data: { attributes: { url: '/uploads/HKFC_2026.pdf' } } } }],
+          },
+        },
+        {
+          id: 992,
+          attributes: {
+            title: '2027 Australian Junior Open (AJSS Silver Event)',
+            date: '21 – 24 Apr 2027',
+            place: 'Melbourne, Australia',
+            entrydeadline: '1 Apr 2027',
+            category: 'ajss',
+            link: [],
+          },
+        },
+      ],
+    };
+    const items = parseAsfStrapiJson(strapiPayload);
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toContain('Australian Junior Open');
+    expect(items[0].date).toBe('2027-04-21');
+    expect(items[1].url).toBe('https://api.asiansquash.org/uploads/HKFC_2026.pdf');
+    expect(items[1].isJunior).toBe(true);
   });
 });
