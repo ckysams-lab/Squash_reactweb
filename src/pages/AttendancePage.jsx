@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { collection, doc, writeBatch, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { sanitizeCsvCell } from '../utils/helpers';
+import { isStudentInTrainingClass } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
 
 const STATUS_META = {
@@ -85,7 +86,7 @@ export default function AttendancePage({
       (a, b) => (a.class || '').localeCompare(b.class || '') || (a.classNo || '').localeCompare(b.classNo || '')
     );
     return sorted.filter((s) => {
-      const matchClass = attendanceClassFilter === 'ALL' || (s.squashClass && s.squashClass.includes(attendanceClassFilter));
+      const matchClass = attendanceClassFilter === 'ALL' || isStudentInTrainingClass(s, attendanceClassFilter);
       const q = searchQuery.trim().toLowerCase();
       const matchSearch = !q
         || (s.name || '').toLowerCase().includes(q)
@@ -189,7 +190,7 @@ export default function AttendancePage({
       toast.warning('請先從下方篩選器選擇一個特定班別再匯出報表。');
       return;
     }
-    const classStudents = students.filter((s) => s.squashClass && s.squashClass.includes(targetClass));
+    const classStudents = students.filter((s) => isStudentInTrainingClass(s, targetClass));
     if (classStudents.length === 0) {
       toast.info(`「${targetClass}」沒有找到任何學員。`);
       return;

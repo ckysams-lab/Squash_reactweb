@@ -1,9 +1,8 @@
-// src/pages/SettingsPage.jsx (Version 3.1 - Disable Unused Import Functions to fix crash)
+// src/pages/SettingsPage.jsx (Version 3.2 - Cleaned disabled legacy CSV sections)
 
 import React, { useState } from 'react';
-import { ImageIcon, Trash2, Upload, Plus, History, Save, Settings2, GraduationCap } from 'lucide-react';
+import { ImageIcon, Trash2, Plus, History, Save, Settings2, GraduationCap } from 'lucide-react';
 import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import TemplateDownloader from '../components/TemplateDownloader';
 import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
 
 // 👇 引入我們的 UI 元件庫
@@ -39,11 +38,6 @@ export default function SettingsPage({
         try { await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system'), systemConfig); toast.success('系統設定已更新！'); } 
         catch (e) { console.error(e); toast.error("儲存失敗。"); }
         setIsUpdating(false); 
-    };
-
-    // 3.1 新增：用來攔截點擊的提示函數
-    const handleDisabledFeature = () => {
-        toast.info("此批量匯入功能目前暫停使用。");
     };
 
     return (
@@ -93,42 +87,15 @@ export default function SettingsPage({
                 </div>
             </Card>
 
-            {/* 區塊 2: 榮譽殿堂資料管理 */}
+            {/* 區塊 2: 賽事名稱管理 */}
             <Card>
-                <h3 className="text-2xl font-black mb-2 text-slate-800">榮譽殿堂資料</h3>
-                <p className="text-slate-400 text-sm mb-8 border-b pb-4">上傳 `trophies.csv` 和 `alumni.csv` 來更新殿堂內容。</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="bg-slate-50 p-6 rounded-2xl space-y-4">
-                        <h4 className="font-bold text-slate-700">團隊獎項</h4>
-                        {/* 3.1 更新：禁用按鈕 */}
-                        <div onClick={handleDisabledFeature} className="w-full flex items-center justify-center gap-2 bg-amber-500/50 text-white p-4 rounded-xl cursor-not-allowed transition-all font-bold shadow-sm">
-                            <Upload size={18}/> 匯入 (.csv) (暫停使用)
-                        </div>
-                        <TemplateDownloader type="trophies" />
-                    </div>
-                    <div className="bg-slate-50 p-6 rounded-2xl space-y-4">
-                         <h4 className="font-bold text-slate-700">傳奇校友</h4>
-                         {/* 3.1 更新：禁用按鈕 */}
-                        <div onClick={handleDisabledFeature} className="w-full flex items-center justify-center gap-2 bg-indigo-500/50 text-white p-4 rounded-xl cursor-not-allowed transition-all font-bold shadow-sm">
-                            <Upload size={18}/> 匯入 (.csv) (暫停使用)
-                        </div>
-                        <TemplateDownloader type="alumni" />
-                    </div>
-                </div>
-            </Card>
-
-            {/* 區塊 3: 賽事名稱管理 */}
-            <Card>
-                <h3 className="text-2xl font-black mb-2 text-slate-800">校外賽事名單</h3>
-                <p className="text-slate-400 text-sm mb-8 border-b pb-4">批量或單一新增賽事名稱，供錄入成績時選擇。</p>
-                
-                <div className="flex flex-col sm:flex-row gap-4 mb-6">
-                    {/* 3.1 更新：禁用批量匯入按鈕，只保留單一新增功能 */}
-                    <div onClick={handleDisabledFeature} className="flex-1 w-full bg-slate-800/50 text-white px-6 py-4 rounded-2xl cursor-not-allowed shadow-sm flex items-center justify-center gap-2 transition-all font-bold">
-                        <Upload size={18}/> 批量匯入 (CSV) (暫停使用)
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 border-b pb-4">
+                    <div>
+                        <h3 className="text-2xl font-black text-slate-800">校外賽事名單</h3>
+                        <p className="text-slate-400 text-sm mt-1">管理校外賽事名稱，供錄入成績時選擇。</p>
                     </div>
                     <SecondaryButton icon={Plus} onClick={handleAddSingleTournament}>
-                        新增單一
+                        新增賽事
                     </SecondaryButton>
                 </div>
                 

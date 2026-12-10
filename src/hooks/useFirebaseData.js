@@ -16,7 +16,6 @@ export const useFirebaseData = () => {
 
     const [attendanceLogs, setAttendanceLogs] = useState([]);
     const [schedules, setSchedules] = useState([]);
-    const [downloadFiles, setDownloadFiles] = useState([]);
     const [galleryItems, setGalleryItems] = useState([]);
     const [awards, setAwards] = useState([]);
     const [trophies, setTrophies] = useState([]);
@@ -79,7 +78,6 @@ export const useFirebaseData = () => {
                 bindListener(getCollectionPath('league_matches'), setLeagueMatches, 'leagueMatches');
                 bindListener(getCollectionPath('attendance_logs'), setAttendanceLogs, 'attendanceLogs');
                 bindListener(getCollectionPath('schedules'), setSchedules, 'schedules');
-                bindListener(getCollectionPath('downloadFiles'), setDownloadFiles, 'downloadFiles');
                 bindListener(getCollectionPath('gallery'), setGalleryItems, 'galleryItems');
                 bindListener(query(getCollectionPath('trophies'), orderBy('year', 'desc')), setTrophies, 'trophies');
                 bindListener(query(getCollectionPath('alumni'), orderBy('graduationYear', 'desc')), setAlumni, 'alumni');
@@ -99,7 +97,7 @@ export const useFirebaseData = () => {
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
                 setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
-                setAttendanceLogs([]); setSchedules([]); setDownloadFiles([]); setGalleryItems([]);
+                setAttendanceLogs([]); setSchedules([]); setGalleryItems([]);
                 setAwards([]); setAchievements([]); setExternalTournaments([]); setAssessments([]); setTacticalShots([]);
                 setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
                 setTrainingClasses([]); setSchoolStudents([]);
@@ -115,7 +113,7 @@ export const useFirebaseData = () => {
 
     return {
         students, competitions, monthlyStars, leagueMatches,
-        attendanceLogs, schedules, downloadFiles, galleryItems,
+        attendanceLogs, schedules, galleryItems,
         awards, achievements, externalTournaments, assessments, tacticalShots,
         feedPosts, trophies, alumni, playerJournals, trainingClasses, schoolStudents
     };

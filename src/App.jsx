@@ -19,6 +19,7 @@ import { FeedbackProvider, useFeedback } from './context/FeedbackContext';
 import { useFirebaseData } from './hooks/useFirebaseData';
 import { useAuthSession } from './hooks/useAuthSession';
 import { calculateMatchEloSettlement } from './features/league/elo';
+import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses } from './features/classes/model';
 import {
   getAcademicYear, readCSVFile, compressImage, getYouTubeEmbedUrl,
   sanitizeHttpUrl, parseCsvRow
@@ -646,18 +647,19 @@ function MainApp() {
   const handleUpdateSquashClass = useCallback(async (student) => {
     const newClass = await promptDialog({
       title: `設定壁球班別 — ${student.name}`,
-      message: '請輸入壁球班別（例如：A班、B班、進階班；若要清除請留空並按確定）：',
+      message: '請輸入壁球班別（多班別請用逗號分隔，例如：校隊A班, 加操班；若要清除請留空並按確定）：',
       defaultValue: student.squashClass || '',
-      placeholder: '例如：進階A班',
+      placeholder: '例如：校隊A班, 加操班',
     });
     if (newClass !== null) {
+      const normalized = formatSquashClasses(parseSquashClasses(newClass));
       setIsUpdating(true);
       try {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'students', student.id), {
-          squashClass: newClass.trim(),
+          squashClass: normalized,
           lastUpdated: serverTimestamp(),
         });
-        toast.success(`已將 ${student.name} 的班別更新為「${newClass.trim() || '無'}」！`);
+        toast.success(`已將 ${student.name} 的班別更新為「${normalized || '無'}」！`);
       } catch (e) {
         console.error('Update Squash Class failed', e);
         toast.error('更新失敗，請檢查網絡連線。');
@@ -835,47 +837,12 @@ function MainApp() {
     e.target.value = null;
   }, [importEncoding, appId, toast]);
 
-  const handleCSVImportStudents = useCallback(async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setIsUpdating(true);
-    try {
-      const text = await readCSVFile(file, importEncoding);
-      const rows = text.split(/\r?\n/).filter((r) => r.trim() !== '').slice(1);
-      const batch = writeBatch(db);
-      const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'students');
-      let imported = 0;
-      rows.forEach((row) => {
-        const [name, cls, no, badge, initPoints, squashClass, phone] = parseCsvRow(row);
-        if (name && name !== '姓名') {
-          batch.set(doc(colRef), {
-            name,
-            class: (cls || '1A').toUpperCase(),
-            classNo: no || '0',
-            badge: badge || '無',
-            points: Number(initPoints) || 100,
-            squashClass: squashClass || '',
-            phone: phone || '',
-            createdAt: serverTimestamp(),
-          });
-          imported++;
-        }
-      });
-      await batch.commit();
-      toast.success(`隊員名單匯入成功（共 ${imported} 名）！`);
-    } catch (err) {
-      console.error(err);
-      toast.error('匯入失敗，請確認 CSV 格式');
-    }
-    setIsUpdating(false);
-    e.target.value = null;
-  }, [importEncoding, appId, toast]);
-
   const uniqueTrainingClasses = useMemo(() => {
     const fromConfigured = trainingClasses.map((tc) => tc.name).filter(Boolean);
     const fromSchedules = schedules.map((s) => s.trainingClass).filter(Boolean);
-    return ['ALL', ...new Set([...fromConfigured, ...fromSchedules])];
-  }, [trainingClasses, schedules]);
+    const fromStudents = students.flatMap((st) => parseSquashClasses(st.squashClass));
+    return ['ALL', ...new Set([...fromConfigured, ...fromSchedules, ...fromStudents])];
+  }, [trainingClasses, schedules, students]);
 
   const calendarEvents = useMemo(() => {
     const filtered = selectedClassFilter === 'ALL' ? schedules : schedules.filter((s) => s.trainingClass === selectedClassFilter);
@@ -1196,7 +1163,7 @@ function MainApp() {
     const totalPlayed = completedMatches.length;
     const winRate = totalPlayed > 0 ? Math.round((wins / totalPlayed) * 100) : 0;
 
-    const totalScheduledSessions = schedules.filter((s) => studentData.squashClass && s.trainingClass === studentData.squashClass).length;
+    const totalScheduledSessions = schedules.filter((s) => isStudentInTrainingClass(studentData, s.trainingClass)).length;
     const attendedSessions = new Set(studentAttendance.map((l) => l.date)).size;
     const attendanceRate = totalScheduledSessions > 0 ? Math.round((attendedSessions / totalScheduledSessions) * 100) : 0;
 
@@ -1451,7 +1418,7 @@ function MainApp() {
               <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} /> : <Navigate to="/" />} />
               <Route path="/admin/external-matches" element={role === 'admin' ? <ExternalMatchesPage externalTournaments={externalTournaments} students={students} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} handleCSVImportStudents={handleCSVImportStudents} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/training-classes" element={role === 'admin' ? <TrainingClassesPage students={students} schoolStudents={schoolStudents} trainingClasses={trainingClasses} importEncoding={importEncoding} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/parent-center" element={role === 'admin' ? <ParentCenterPage students={students} schedules={schedules} competitions={competitions} attendanceLogs={attendanceLogs} leagueMatches={leagueMatches} achievements={achievements} playerJournals={playerJournals} assessments={assessments} /> : <Navigate to="/" />} />
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />

@@ -1,12 +1,13 @@
-// src/pages/RosterPage.jsx (Version 3.1 - UI Standardized)
+// src/pages/RosterPage.jsx (Version 3.2 - Multi-class badges & link to TrainingClassesPage)
 
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
-  Users, Filter, ChevronDown, Upload, 
+  Users, Filter, ChevronDown, ArrowRight,
   Cake, Award, Layers, UserCog, Trash2, Plus 
 } from 'lucide-react';
 import { BADGE_DATA, ACHIEVEMENT_DATA } from '../constants/data';
-import TemplateDownloader from '../components/TemplateDownloader';
+import { parseSquashClasses } from '../features/classes/model';
 
 // 👇 引入我們的共用 UI 元件
 import { PageHeader, Card } from '../components/ui.jsx';
@@ -17,15 +18,14 @@ export default function RosterPage({
     birthYearStats,
     selectedYearFilter,
     setSelectedYearFilter,
-    handleCSVImportStudents,
     setViewingStudent,
     handleManualAward,
     handleUpdateSquashClass,
-    handleSetupStudentAuth,
     setEditingStudent,
     deleteItem,
     setShowAddPlayerModal
 }) {
+    const navigate = useNavigate();
     return (
         <div className="space-y-8 animate-in slide-in-from-right-10 duration-700 font-bold">
             
@@ -71,15 +71,13 @@ export default function RosterPage({
                 </div>
 
                 <div className="flex w-full lg:w-auto flex-col sm:flex-row gap-4">
-                    {/* 下載範本 */}
-                    <TemplateDownloader type="students" />
-
-                    {/* 匯入名單 */}
-                    {/* 這裡保留原生寫法，因為它需要 <input type="file"> */}
-                    <label className="bg-slate-800 text-white px-8 py-4 rounded-2xl cursor-pointer hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold active:scale-95">
-                        <Upload size={18}/> 批量匯入名單
-                        <input type="file" className="hidden" accept=".csv" onChange={handleCSVImportStudents}/>
-                    </label>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/admin/training-classes')}
+                        className="bg-slate-800 text-white px-7 py-4 rounded-2xl hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold active:scale-95"
+                    >
+                        <Layers size={18}/> 訓練班編班與全校名冊 <ArrowRight size={16}/>
+                    </button>
                 </div>
             </Card>
 
@@ -121,11 +119,11 @@ export default function RosterPage({
                             ) : (
                                 <div className="text-[10px] bg-slate-50 text-slate-300 px-3 py-1.5 rounded-full font-bold border border-slate-100">未設定生日</div>
                             )}
-                            {s.squashClass && (
-                                <div className="text-[10px] bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full font-bold flex items-center border border-blue-100">
-                                    <Layers size={12} className="mr-1" /> {s.squashClass}
+                            {parseSquashClasses(s.squashClass).map((cls) => (
+                                <div key={cls} className="text-[10px] bg-blue-50 text-blue-600 px-3 py-1.5 rounded-full font-bold flex items-center border border-blue-100">
+                                    <Layers size={12} className="mr-1" /> {cls}
                                 </div>
-                            )}
+                            ))}
                         </div>
                         
                         {/* 操作按鈕 */}

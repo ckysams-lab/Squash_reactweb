@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 
 import { PageHeader, Card, SecondaryButton } from '../components/ui.jsx';
+import { parseSquashClasses } from '../features/classes/model';
 
 export default function DashboardPage({
     competitions,
@@ -31,8 +32,11 @@ export default function DashboardPage({
         if (safeStudents.length === 0) return [];
         const classCounts = {};
         safeStudents.forEach(s => {
-            const className = s.squashClass || '未分班';
-            classCounts[className] = (classCounts[className] || 0) + 1;
+            const classes = parseSquashClasses(s.squashClass);
+            const buckets = classes.length > 0 ? classes : ['未分班'];
+            buckets.forEach((className) => {
+                classCounts[className] = (classCounts[className] || 0) + 1;
+            });
         });
         return Object.entries(classCounts)
             .map(([name, count]) => ({ name, count }))

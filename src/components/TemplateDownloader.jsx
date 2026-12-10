@@ -10,24 +10,7 @@ export default function TemplateDownloader({ type }) {
         let csvContent = "\uFEFF"; 
         let fileName = '';
 
-        if (type === 'trophies') {
-            csvContent += 'year,tournamentName,award,roster\n';
-            csvContent += '2023,全港學界精英壁球比賽,男子甲組團體 冠軍,"陳大文,李小明,張三"\n';
-            fileName = 'trophies_template.csv';
-            
-        } else if (type === 'alumni') {
-            csvContent += 'name,graduationYear,achievement\n';
-            csvContent += '高偉諾,2020,"創隊隊長, 奠定球隊奮鬥精神"\n';
-            fileName = 'alumni_template.csv';
-            
-        // 👇 --- 新增：處理學員名單範本 (來自 RosterPage) --- 👇
-        } else if (type === 'students') {
-            csvContent += '姓名,班別,班號,章別,初始積分,壁球班,電話\n';
-            csvContent += '陳小明,6A,1,銅章,120,精英A班,98765432\n';
-            fileName = 'student_template.csv';
-            
-        // 👇 --- 新增：處理訓練日程範本 (來自 CalendarPage) --- 👇
-        } else if (type === 'schedule') {
+        if (type === 'schedule') {
             csvContent += '訓練班名稱,日期,時間,地點,教練,備註\n';
             csvContent += '精英A班,2024-09-05,16:00,學校壁球場,徐教練,請準時出席\n';
             fileName = 'schedule_template.csv';
