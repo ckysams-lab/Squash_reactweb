@@ -93,6 +93,7 @@ function MainApp() {
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
   const [showCreatePostModal, setShowCreatePostModal] = useState(false);
   const [showAddAwardModal, setShowAddAwardModal] = useState(false);
+  const [editingAward, setEditingAward] = useState(null);
   const [showTournamentModal, setShowTournamentModal] = useState(false);
   const [showAwardModal, setShowAwardModal] = useState(false);
   const [showcaseEditorOpen, setShowcaseEditorOpen] = useState(false);
@@ -1142,7 +1143,19 @@ function MainApp() {
 
         <Suspense fallback={<PageLoader />}>
           {showTacticalBoard && <TacticalBoardModal onClose={() => setShowTacticalBoard(false)} db={db} appId={appId} />}
-          {showAddAwardModal && <AddAwardModal onClose={() => setShowAddAwardModal(false)} db={db} appId={appId} compressImage={compressImage} />}
+          {(showAddAwardModal || editingAward) && (
+            <AddAwardModal
+              onClose={() => {
+                setShowAddAwardModal(false);
+                setEditingAward(null);
+              }}
+              db={db}
+              appId={appId}
+              compressImage={compressImage}
+              students={students}
+              editingAward={editingAward}
+            />
+          )}
           {showTournamentModal && <AddTournamentModal onClose={() => setShowTournamentModal(false)} db={db} appId={appId} students={students} setSelectedTournament={setSelectedTournament} />}
           {showCreatePostModal && <CreatePostModal onClose={() => setShowCreatePostModal(false)} currentUserInfo={currentUserInfo} role={role} appId={appId} />}
           {showUmpirePanel && (
@@ -1229,11 +1242,11 @@ function MainApp() {
                 }
               />
               <Route path="/feed" element={<SocialFeedPage role={role} currentUserInfo={currentUserInfo} feedPosts={feedPosts} setShowCreatePostModal={setShowCreatePostModal} handleLikePost={handleLikePost} handleAddComment={handleAddComment} />} />
-              <Route path="/wall-of-fame" element={<WallOfFamePage trophies={trophies} alumni={alumni} />} />
+              <Route path="/wall-of-fame" element={<WallOfFamePage role={role} trophies={trophies} alumni={alumni} db={db} appId={appId} />} />
               <Route path="/monthly-stars" element={<MonthlyStarsPage monthlyStarsData={monthlyStars} />} />
               <Route path="/rankings" element={<RankingPage role={role} rankedStudents={rankedStudents} filteredStudents={filteredStudents} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowPlayerCard={setShowPlayerCard} adjustPoints={adjustPoints} deleteItem={deleteItem} leagueMatches={leagueMatches} />} />
               <Route path="/league" element={<LeaguePage role={role} currentUserInfo={currentUserInfo} setShowTacticalBoard={setShowTacticalBoard} setShowUmpirePanel={setShowUmpirePanel} setActiveLeagueMatch={setActiveLeagueMatch} setShowTournamentModal={setShowTournamentModal} selectedTournament={selectedTournament} setSelectedTournament={setSelectedTournament} tournamentList={tournamentList} leagueMatches={leagueMatches} myTournamentStats={myTournamentStats} myUpcomingMatches={myUpcomingMatches} groupedMatches={groupedMatches} tournamentStandings={tournamentStandings} handleCheerMatch={handleCheerMatch} handleUpdateLeagueMatchScore={handleUpdateLeagueMatchScore} handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} schoolLogo={systemConfig.schoolLogo} students={students} db={db} appId={appId} />} />
-              <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={setShowAddAwardModal} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
+              <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={() => { setEditingAward(null); setShowAddAwardModal(true); }} onEditAward={(award) => setEditingAward(award)} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
               <Route path="/season-archives" element={<SeasonArchivesPage archives={seasonArchives} handleArchiveSeason={handleArchiveSeason} role={role} deleteItem={deleteItem} />} />
               <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
               <Route path="/competitions" element={<CompetitionsPage role={role} currentUserInfo={currentUserInfo} competitions={competitions} generateCompetitionRoster={generateCompetitionRoster} deleteItem={deleteItem} db={db} appId={appId} />} />
