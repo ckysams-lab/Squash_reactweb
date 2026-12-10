@@ -2,7 +2,7 @@
 // Version 9.0: 拆分為 features/league/ 結構（子元件與純函式各自獨立、可測試）
 
 import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
-import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Table2 } from 'lucide-react';
+import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
@@ -20,7 +20,6 @@ import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreM
 import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
-import { AllLeagueTablesView } from '../features/league/components/AllLeagueTablesView';
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
@@ -941,9 +940,6 @@ export default function LeaguePage({
                 <button onClick={() => setViewMode('league')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all ${viewMode === 'league' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                     📊 日常聯賽榜
                 </button>
-                <button onClick={() => setViewMode('tables')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'tables' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                    <Table2 size={16}/> 各聯賽積分表
-                </button>
                 <button onClick={() => setViewMode('bracket')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'bracket' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                     <Trophy size={16}/> 大賽管理
                 </button>
@@ -952,24 +948,22 @@ export default function LeaguePage({
                 </button>
             </div>
 
-            {viewMode !== 'tables' && (
-              <div className="relative shadow-sm rounded-xl">
-                {viewMode === 'league' ? (
-                    <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-slate-700 outline-none cursor-pointer hover:bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all min-w-[220px]">
-                      {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                ) : (
-                    <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="appearance-none bg-amber-50 border border-amber-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-amber-700 outline-none cursor-pointer hover:bg-white hover:border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition-all min-w-[220px]">
-                      {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                )}
-                <ChevronDown size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none ${viewMode === 'league' ? 'text-slate-400' : 'text-amber-500'}`} />
-              </div>
-            )}
+            <div className="relative shadow-sm rounded-xl">
+              {viewMode === 'league' ? (
+                  <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-slate-700 outline-none cursor-pointer hover:bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all min-w-[220px]">
+                    {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+              ) : (
+                  <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="appearance-none bg-amber-50 border border-amber-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-amber-700 outline-none cursor-pointer hover:bg-white hover:border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition-all min-w-[220px]">
+                    {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
+                  </select>
+              )}
+              <ChevronDown size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none ${viewMode === 'league' ? 'text-slate-400' : 'text-amber-500'}`} />
+            </div>
 
             {role === 'admin' && (
               <>
-                {viewMode !== 'tables' && (viewMode === 'league' ? selectedTournament : selectedBracket) && (
+                {(viewMode === 'league' ? selectedTournament : selectedBracket) && (
                     <button onClick={() => handleDeleteCollection('tournament', viewMode === 'league' ? selectedTournament : selectedBracket, viewMode)} className="p-3 bg-white border border-red-200 text-red-500 rounded-xl hover:bg-red-50 hover:border-red-300 transition-all shadow-sm" title="刪除整個聯賽/大會">
                         <Trash2 size={18} />
                     </button>
@@ -1016,7 +1010,7 @@ export default function LeaguePage({
       </div>
 
       {/* 專業賽事進度儀表板與篩選列 */}
-      {viewMode !== 'tables' && activeScopeMatches.length > 0 && (
+      {activeScopeMatches.length > 0 && (
         <TournamentCommandBar
           matches={activeScopeMatches}
           liveMatches={liveBracketMatches}
@@ -1028,20 +1022,7 @@ export default function LeaguePage({
         />
       )}
 
-      {viewMode === 'tables' ? (
-        <AllLeagueTablesView
-          leagueMatches={leagueMatches}
-          onOpenLeague={(league) => {
-            if (league.isTournamentGroupStage) {
-              setSelectedBracket(league.tournamentName);
-              setViewMode('bracket');
-            } else {
-              setSelectedTournament(league.tournamentName);
-              setViewMode('league');
-            }
-          }}
-        />
-      ) : viewMode === 'orderOfPlay' ? (
+      {viewMode === 'orderOfPlay' ? (
         <OrderOfPlayBoard
           matches={filteredOrderOfPlayMatches}
           liveMatches={liveBracketMatches}

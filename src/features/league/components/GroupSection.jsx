@@ -7,7 +7,21 @@ import { CompletedMatchRow } from './CompletedMatchRow';
 import { HeadToHeadMatrix } from './HeadToHeadMatrix';
 
 export const GroupSection = ({ groupName, matches, enrichedStandings, tournamentStandings, role, currentUserInfo, handleCheerMatch, setActiveLeagueMatch, setShowUmpirePanel, handleUpdateLeagueMatchScore, handleEditLeagueMatch, deleteItem, students, openScoreOverrideModal, onDeleteGroup, onOpenTeamLineup }) => {
-  const players = enrichedStandings?.[groupName] || [];
+  const players = useMemo(() => {
+    const computed = enrichedStandings?.[groupName] || [];
+    if (computed.length > 0) return computed;
+    // 若此組別剛建立尚未完賽，仍立即列出所有參賽選手的初始 0 分積分表
+    const map = new Map();
+    (matches || []).forEach((m) => {
+      if (m.player1Id && m.player1Id !== 'BYE' && !map.has(m.player1Id)) {
+        map.set(m.player1Id, { id: m.player1Id, name: m.player1Name || '未知', played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0, pointsDiff: 0, leaguePoints: 0 });
+      }
+      if (m.player2Id && m.player2Id !== 'BYE' && !map.has(m.player2Id)) {
+        map.set(m.player2Id, { id: m.player2Id, name: m.player2Name || '未知', played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0, pointsDiff: 0, leaguePoints: 0 });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [enrichedStandings, groupName, matches]);
   const sortedMatches = useMemo(() => {
     return [...matches].sort((a, b) => {
       if (a.date === 'TBD' && b.date !== 'TBD') return 1;
