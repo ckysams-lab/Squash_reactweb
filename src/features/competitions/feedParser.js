@@ -80,6 +80,13 @@ export const extractIsoDate = (text = '') => {
     const [, y, m, d] = zhMatch;
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   }
+  // 2b. DD – DD Mon YYYY (e.g. 8 – 13 Dec 2026 -> 2026-12-08)
+  const rangeDmyMatch = s.match(/\b(\d{1,2})\s*[–—-]\s*\d{1,2}\s+([A-Za-z]{3,9})\s+(20\d{2})\b/);
+  if (rangeDmyMatch) {
+    const [, startDay, mon, y] = rangeDmyMatch;
+    const mm = MONTH_MAP[mon.toLowerCase()];
+    if (mm) return `${y}-${mm}-${String(startDay).padStart(2, '0')}`;
+  }
   // 3. DD Mon YYYY (e.g. 15 Oct 2026 or 15 October 2026)
   const dmyMatch = s.match(/\b(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})\b/);
   if (dmyMatch) {
@@ -205,6 +212,53 @@ export const parseHtmlAnnouncements = (html, { source, sourceLabel, baseUrl, lim
   }
 
   return deduplicateFeedItems(items).slice(0, limit);
+};
+
+/**
+ * 專為 Asian Squash Federation (asiansquash.org/eventpage/*) Next.js 頁面設計的解析器：
+ * 精準解析每張 <div class="il-eventBox"> 卡片的標題、日期、地點、截止日期與官方手冊/報名表連結。
+ */
+export const parseAsfEventBoxes = (html, { source = 'asf', sourceLabel = 'ASF 亞青巡迴賽 (AJSS)', baseUrl = 'https://www.asiansquash.org/eventpage/ajss-event', forceJunior = true } = {}) => {
+  if (!html || typeof html !== 'string' || !html.includes('il-eventBox')) return [];
+  const parts = html.split(/<div\b[^>]*class="[^"]*il-eventBox[^"]*"[^>]*>/i).slice(1);
+  const items = [];
+
+  parts.forEach((box, idx) => {
+    const titleMatch = box.match(/<div\b[^>]*class="[^"]*il-title[^"]*"[^>]*>[\s\S]*?<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+    const title = cleanHtmlText(titleMatch?.[1] || '');
+    if (!title) return;
+
+    const dateMatch = box.match(/Date:<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i);
+    const placeMatch = box.match(/Place:<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i);
+    const deadlineMatch = box.match(/Entry Deadline:<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/i);
+
+    const rawDate = cleanHtmlText(dateMatch?.[1] || '');
+    const place = cleanHtmlText(placeMatch?.[1] || '');
+    const deadline = cleanHtmlText(deadlineMatch?.[1] || '');
+    const date = extractIsoDate(rawDate) || extractIsoDate(title);
+
+    const linkHolderMatch = box.match(/<ul\b[^>]*class="[^"]*il-linkHolder[^"]*"[^>]*>([\s\S]*?)<\/ul>/i);
+    const firstLinkMatch = (linkHolderMatch?.[1] || box).match(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/i);
+    const url = resolveSafeUrl(firstLinkMatch?.[1] || '', baseUrl) || baseUrl;
+
+    const summaryParts = [];
+    if (rawDate) summaryParts.push(`日期：${rawDate}`);
+    if (place) summaryParts.push(`地點：${place}`);
+    if (deadline) summaryParts.push(`截止：${deadline}`);
+
+    items.push({
+      id: `${source}_${idx}_${title.toLowerCase().replace(/\s+/g, '_')}`,
+      source,
+      sourceLabel,
+      title,
+      date,
+      url,
+      summary: summaryParts.join(' ｜ '),
+      isJunior: forceJunior || isJuniorRelated(`${title} ${box}`),
+    });
+  });
+
+  return deduplicateFeedItems(items);
 };
 
 /** 依網址與標題去重並按日期由新到舊排序 */

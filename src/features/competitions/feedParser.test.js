@@ -5,6 +5,7 @@ import {
   parseWpPostsJson,
   parseRssXml,
   parseHtmlAnnouncements,
+  parseAsfEventBoxes,
   deduplicateFeedItems,
 } from './feedParser';
 
@@ -72,5 +73,30 @@ describe('competitions official feed parser', () => {
     expect(items[0].date).toBe('2026-12-18');
     expect(items[0].isJunior).toBe(true);
     expect(deduplicateFeedItems(items)).toHaveLength(1);
+  });
+
+  it('parses real Asian Squash Federation il-eventBox cards accurately', () => {
+    const asfHtml = `
+      <div class="il-eventBox m-2 p-3">
+        <div class="il-title"><h2>HKFC International Junior Squash Open 2026 (AJSS Platinum Event)</h2></div>
+        <div class="il-info">
+          <table><tbody>
+            <tr><td>Date:</td><td>24 – 29 Dec 2026</td></tr>
+            <tr><td>Place:</td><td>Hong Kong, China</td></tr>
+            <tr><td>Entry Deadline:</td><td>11 Nov 2026, 12pm (HK Time)</td></tr>
+          </tbody></table>
+        </div>
+        <ul class="il-linkHolder">
+          <li><a href="https://api.asiansquash.org/uploads/HKFC_2026.pdf">Event Info</a></li>
+        </ul>
+      </div>
+    `;
+    const items = parseAsfEventBoxes(asfHtml);
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toBe('HKFC International Junior Squash Open 2026 (AJSS Platinum Event)');
+    expect(items[0].date).toBe('2026-12-24');
+    expect(items[0].url).toBe('https://api.asiansquash.org/uploads/HKFC_2026.pdf');
+    expect(items[0].summary).toContain('Hong Kong, China');
+    expect(items[0].isJunior).toBe(true);
   });
 });

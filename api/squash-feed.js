@@ -1,8 +1,7 @@
 // api/squash-feed.js — Vercel Serverless Function：自動抓取 HK Squash 與 Asian Squash Federation 最新賽事公告
 import {
-  parseWpPostsJson,
-  parseRssXml,
   parseHtmlAnnouncements,
+  parseAsfEventBoxes,
   deduplicateFeedItems,
 } from '../src/features/competitions/feedParser.js';
 
@@ -71,10 +70,8 @@ async function fetchHkSquashFeed() {
 async function fetchAsfFeed() {
   const portalUrl = 'https://www.asiansquash.org/eventpage/ajss-event';
   const candidates = [
-    { url: 'https://www.asiansquash.org/eventpage/ajss-event', type: 'html', forceJunior: true },
-    { url: 'https://www.asiansquash.org/wp-json/wp/v2/posts?per_page=15', type: 'wp', forceJunior: false },
-    { url: 'https://www.asiansquash.org/feed/', type: 'rss', forceJunior: false },
-    { url: 'https://www.asiansquash.org/calendar/', type: 'html', forceJunior: false },
+    { url: 'https://www.asiansquash.org/eventpage/ajss-event', type: 'asf_box', sourceLabel: 'ASF 亞青巡迴賽 (AJSS)', forceJunior: true },
+    { url: 'https://www.asiansquash.org/eventpage/asian-championships-major-games', type: 'asf_box', sourceLabel: 'ASF 亞洲錦標賽', forceJunior: false },
   ];
 
   const collected = [];
@@ -82,35 +79,26 @@ async function fetchAsfFeed() {
 
   for (const target of candidates) {
     try {
-      const raw = await fetchWithTimeout(target.url);
+      const raw = await fetchWithTimeout(target.url, 9500);
       anySucceeded = true;
-      let items = [];
-      if (target.type === 'wp') {
-        const json = JSON.parse(raw);
-        items = parseWpPostsJson(json, {
-          source: 'asf',
-          sourceLabel: 'ASF 亞洲壁聯 (AJSS)',
-          baseUrl: 'https://www.asiansquash.org/',
-        });
-      } else if (target.type === 'rss') {
-        items = parseRssXml(raw, {
-          source: 'asf',
-          sourceLabel: 'ASF 亞洲壁聯 (AJSS)',
-          baseUrl: 'https://www.asiansquash.org/',
-        });
-      } else {
+      let items = parseAsfEventBoxes(raw, {
+        source: 'asf',
+        sourceLabel: target.sourceLabel,
+        baseUrl: target.url,
+        forceJunior: target.forceJunior,
+      });
+      if (items.length === 0) {
         items = parseHtmlAnnouncements(raw, {
           source: 'asf',
-          sourceLabel: target.forceJunior ? 'ASF 亞青巡迴賽 (AJSS)' : 'ASF 亞洲壁聯',
+          sourceLabel: target.sourceLabel,
           baseUrl: target.url,
-          limit: 15,
-          forceJunior: Boolean(target.forceJunior),
+          limit: 12,
+          forceJunior: target.forceJunior,
         });
       }
       collected.push(...items);
-      if (deduplicateFeedItems(collected).length >= 10) break;
     } catch {
-      // 自動嘗試下一個後備來源
+      // 自動嘗試下一個來源
     }
   }
 
