@@ -47,6 +47,8 @@ const RosterPage = lazy(() => import('./pages/RosterPage'));
 const AttendancePage = lazy(() => import('./pages/AttendancePage'));
 const FinancialPage = lazy(() => import('./pages/FinancialPage'));
 const ExternalMatchesPage = lazy(() => import('./pages/ExternalMatchesPage'));
+const TrainingClassesPage = lazy(() => import('./pages/TrainingClassesPage'));
+const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MyDashboardPage = lazy(() => import('./pages/MyDashboardPage'));
 
@@ -71,7 +73,8 @@ function MainApp() {
   const {
     students, competitions, monthlyStars, leagueMatches, attendanceLogs,
     schedules, galleryItems, awards, achievements, externalTournaments,
-    assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni
+    assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
+    trainingClasses, schoolStudents
   } = useFirebaseData();
 
   const {
@@ -869,9 +872,10 @@ function MainApp() {
   }, [importEncoding, appId, toast]);
 
   const uniqueTrainingClasses = useMemo(() => {
-    const classes = schedules.map((s) => s.trainingClass).filter(Boolean);
-    return ['ALL', ...new Set(classes)];
-  }, [schedules]);
+    const fromConfigured = trainingClasses.map((tc) => tc.name).filter(Boolean);
+    const fromSchedules = schedules.map((s) => s.trainingClass).filter(Boolean);
+    return ['ALL', ...new Set([...fromConfigured, ...fromSchedules])];
+  }, [trainingClasses, schedules]);
 
   const calendarEvents = useMemo(() => {
     const filtered = selectedClassFilter === 'ALL' ? schedules : schedules.filter((s) => s.trainingClass === selectedClassFilter);
@@ -1421,6 +1425,10 @@ function MainApp() {
                       playerJournals={playerJournals}
                       handleAddJournalEntry={handleAddJournalEntry}
                       handleReplyJournalEntry={handleReplyJournalEntry}
+                      attendanceLogs={attendanceLogs}
+                      leagueMatches={leagueMatches}
+                      achievements={achievements}
+                      assessments={assessments}
                       appId={appId}
                     />
                   ) : (
@@ -1444,9 +1452,11 @@ function MainApp() {
               <Route path="/admin/external-matches" element={role === 'admin' ? <ExternalMatchesPage externalTournaments={externalTournaments} students={students} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} handleCSVImportStudents={handleCSVImportStudents} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/training-classes" element={role === 'admin' ? <TrainingClassesPage students={students} schoolStudents={schoolStudents} trainingClasses={trainingClasses} importEncoding={importEncoding} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/parent-center" element={role === 'admin' ? <ParentCenterPage students={students} schedules={schedules} competitions={competitions} attendanceLogs={attendanceLogs} leagueMatches={leagueMatches} achievements={achievements} playerJournals={playerJournals} assessments={assessments} /> : <Navigate to="/" />} />
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/financial" element={role === 'admin' ? <FinancialPage appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/settings" element={role === 'admin' ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} externalTournaments={externalTournaments} deleteItem={deleteItem} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/settings" element={role === 'admin' ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} externalTournaments={externalTournaments} deleteItem={deleteItem} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/" />} />
             </Routes>
           )}
         </Suspense>

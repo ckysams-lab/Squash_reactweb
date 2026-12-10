@@ -31,7 +31,18 @@ export default function TemplateDownloader({ type }) {
             csvContent += '訓練班名稱,日期,時間,地點,教練,備註\n';
             csvContent += '精英A班,2024-09-05,16:00,學校壁球場,徐教練,請準時出席\n';
             fileName = 'schedule_template.csv';
-            
+
+        } else if (type === 'school_students') {
+            csvContent += '姓名,班別,班號,性別,出生日期,聯絡電話,家長姓名\n';
+            csvContent += '陳小明,3A,01,男,2017-05-12,98765432,陳太\n';
+            csvContent += '李美玲,4B,12,女,2016-09-20,91234567,李生\n';
+            fileName = 'school_students_template.csv';
+
+        } else if (type === 'promotion') {
+            csvContent += '姓名,舊班別,新班別,新班號\n';
+            csvContent += '陳小明,3A,4C,08\n';
+            fileName = 'class_promotion_template.csv';
+
         } else {
             console.error(`TemplateDownloader: 未知的範本類型 -> ${type}`);
             return;

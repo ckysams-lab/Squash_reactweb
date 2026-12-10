@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { X, Save, Loader2, Pencil, Flag, KeyRound, Lock } from 'lucide-react';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
+import KidQuestBoard from '../components/KidQuestBoard';
 import { ACHIEVEMENT_DATA } from '../constants/data';
 import { db, auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '../firebase';
 import { APP_ID } from '../config';
@@ -25,6 +26,10 @@ export default function MyDashboardPage({
     playerJournals,
     handleAddJournalEntry,
     handleReplyJournalEntry,
+    attendanceLogs = [],
+    leagueMatches = [],
+    achievements = [],
+    assessments = [],
     appId = APP_ID
 }) {
     const { toast } = useFeedback();
@@ -109,6 +114,16 @@ export default function MyDashboardPage({
 
     return (
         <div className="space-y-6">
+            {/* 小學壁球學員遊戲化等級與任務板 */}
+            <KidQuestBoard
+                student={activeStudent}
+                attendanceLogs={attendanceLogs}
+                leagueMatches={leagueMatches}
+                achievements={achievements}
+                playerJournals={playerJournals}
+                assessments={assessments}
+            />
+
             {/* 學員自主管理快捷列 */}
             <div className="bg-white p-4 sm:p-6 rounded-3xl border border-slate-100 shadow-sm flex flex-wrap items-center justify-between gap-3">
                 <div>

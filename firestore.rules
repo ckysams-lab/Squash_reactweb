@@ -57,8 +57,11 @@ service cloud.firestore {
         allow write: if isAdminOf(appId);
       }
 
-      // 2. 財務收支明細：僅管理員可讀寫
+      // 2. 財務收支明細與全校學生總名冊（含非隊員個人資料）：僅管理員可讀寫
       match /financial_items/{docId} {
+        allow read, write: if isAdminOf(appId);
+      }
+      match /school_students/{docId} {
         allow read, write: if isAdminOf(appId);
       }
 
@@ -140,7 +143,7 @@ service cloud.firestore {
 
       // 8. 其餘集合：讀限同租戶成員、寫限同租戶管理員
       match /{col}/{docId} {
-        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config';
+        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students';
         allow write: if isAdminOf(appId);
       }
     }

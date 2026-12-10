@@ -26,6 +26,8 @@ export const useFirebaseData = () => {
     const [externalTournaments, setExternalTournaments] = useState([]);
     const [assessments, setAssessments] = useState([]);
     const [tacticalShots, setTacticalShots] = useState([]);
+    const [trainingClasses, setTrainingClasses] = useState([]);
+    const [schoolStudents, setSchoolStudents] = useState([]);
 
     useEffect(() => {
         let unsubscribes = [];
@@ -41,10 +43,14 @@ export const useFirebaseData = () => {
 
             if (currentUser) {
                 let currentAppId = APP_ID;
+                let isAdmin = !currentUser.email?.toLowerCase().endsWith('@bcklas.squash');
                 try {
                     const tokenResult = await currentUser.getIdTokenResult();
                     if (tokenResult?.claims?.tenantId) {
                         currentAppId = tokenResult.claims.tenantId;
+                    }
+                    if (tokenResult?.claims?.role) {
+                        isAdmin = tokenResult.claims.role === 'admin';
                     }
                 } catch (err) {
                     console.error('Failed to read token claims:', err);
@@ -84,12 +90,19 @@ export const useFirebaseData = () => {
                 bindListener(query(getCollectionPath('assessments'), orderBy('date', 'desc')), setAssessments, 'assessments');
                 bindListener(getCollectionPath('tactical_shots'), setTacticalShots, 'tacticalShots');
                 bindListener(query(getCollectionPath('feed_posts'), orderBy('timestamp', 'desc')), setFeedPosts, 'feedPosts');
+                bindListener(getCollectionPath('training_classes'), setTrainingClasses, 'trainingClasses');
+                if (isAdmin) {
+                    bindListener(getCollectionPath('school_students'), setSchoolStudents, 'schoolStudents');
+                } else {
+                    setSchoolStudents([]);
+                }
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
                 setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
                 setAttendanceLogs([]); setSchedules([]); setDownloadFiles([]); setGalleryItems([]);
                 setAwards([]); setAchievements([]); setExternalTournaments([]); setAssessments([]); setTacticalShots([]);
                 setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
+                setTrainingClasses([]); setSchoolStudents([]);
             }
         });
 
@@ -104,6 +117,6 @@ export const useFirebaseData = () => {
         students, competitions, monthlyStars, leagueMatches,
         attendanceLogs, schedules, downloadFiles, galleryItems,
         awards, achievements, externalTournaments, assessments, tacticalShots,
-        feedPosts, trophies, alumni, playerJournals
+        feedPosts, trophies, alumni, playerJournals, trainingClasses, schoolStudents
     };
 };

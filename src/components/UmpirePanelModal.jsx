@@ -1,7 +1,7 @@
 // src/components/UmpirePanelModal.jsx (Version 4.7 - Full Bracket Progression & Detailed Game Scores)
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Activity, RotateCcw, Play, Flag, Crosshair, TrendingDown, ListChecks } from 'lucide-react';
+import { X, Activity, RotateCcw, Play, Flag, Crosshair, TrendingDown, ListChecks, Sun, Timer } from 'lucide-react';
 import { collection, doc, serverTimestamp, addDoc, updateDoc, writeBatch, increment } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -18,7 +18,32 @@ const UmpirePanelModal = ({
 
     const [timeLeft, setTimeLeft] = useState(0); 
     const [isTimerRunning, setIsTimerRunning] = useState(false);
+    const [wakeLockActive, setWakeLockActive] = useState(false);
     const timerRef = useRef(null);
+
+    // 球場平板常亮模式（Screen Wake Lock），避免比賽途中自動鎖屏
+    useEffect(() => {
+        let sentinel = null;
+        let cancelled = false;
+        const requestLock = async () => {
+            try {
+                if ('wakeLock' in navigator) {
+                    sentinel = await navigator.wakeLock.request('screen');
+                    if (!cancelled) setWakeLockActive(true);
+                    sentinel.addEventListener('release', () => {
+                        if (!cancelled) setWakeLockActive(false);
+                    });
+                }
+            } catch {
+                // 不支援或非前景分頁時靜默略過
+            }
+        };
+        requestLock();
+        return () => {
+            cancelled = true;
+            if (sentinel) sentinel.release().catch(() => {});
+        };
+    }, []);
 
     useEffect(() => {
         if (isTimerRunning && timeLeft > 0) {
@@ -236,11 +261,27 @@ const UmpirePanelModal = ({
         <div className="fixed inset-0 z-[500] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 animate-in fade-in" onClick={onClose}>
             <div className="bg-slate-50 rounded-[2rem] w-full max-w-6xl shadow-2xl relative flex flex-col max-h-[95vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
                 
-                <div className="bg-slate-900 p-6 flex justify-between items-center shrink-0">
-                    <h3 className="text-xl font-black text-white flex items-center gap-3">
-                        <Activity className="text-red-500 animate-pulse"/> Pro Umpire Console <span className="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">v4.7 Sync & Details</span>
+                <div className="bg-slate-900 p-4 sm:p-6 flex flex-wrap justify-between items-center gap-3 shrink-0">
+                    <h3 className="text-lg sm:text-xl font-black text-white flex items-center gap-2.5">
+                        <Activity className="text-red-500 animate-pulse"/> Pro Umpire Console
+                        <span className="text-[11px] bg-slate-700 px-2 py-1 rounded text-slate-300">Court-Side</span>
+                        {wakeLockActive && (
+                            <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                                <Sun size={12} /> 螢幕常亮
+                            </span>
+                        )}
                     </h3>
-                    <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors"><X size={24}/></button>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => { setTimeLeft(90); setIsTimerRunning(true); }}
+                            className="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-black hover:bg-amber-500/30 flex items-center gap-1.5"
+                            title="壁球標準 90 秒局間休息計時器"
+                        >
+                            <Timer size={14} /> {isTimerRunning && timeLeft > 0 ? formatTime(timeLeft) : '90秒局間'}
+                        </button>
+                        <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors p-1"><X size={24}/></button>
+                    </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-6">

@@ -1,11 +1,11 @@
 // src/components/AppShell.jsx — 響應式側邊導覽列、手機遮罩與頂部狀態列
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Activity, Archive, Award, BookMarked, Calendar as CalendarIcon,
-  ClipboardCheck, Clock, Crown, DollarSign, Image as ImageIcon,
-  LayoutDashboard, Loader2, LogOut, Megaphone, Menu, MessageSquare,
-  Settings2, ShieldCheck, Star, Swords, Trophy, User, UserCheck, Users, X
+  ClipboardCheck, Clock, Crown, DollarSign, Download, Image as ImageIcon,
+  Layers, LayoutDashboard, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
+  Settings2, ShieldCheck, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
 
 const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
@@ -68,6 +68,8 @@ const ROUTE_TITLES = {
   '/rankings': '🏆 積分排行榜',
   '/dashboard': '📊 管理總結',
   '/admin/students': '👥 隊員檔案庫',
+  '/admin/training-classes': '🏫 訓練班與全校名冊',
+  '/admin/parent-center': '✉️ 家長通告與報告',
   '/admin/attendance': '✅ 球場快速點名',
   '/admin/external-matches': '🌐 校外賽批量紀錄',
   '/competitions': '🏸 比賽資訊公告',
@@ -97,6 +99,36 @@ export default function AppShell({
 }) {
   const location = useLocation();
   const pageTitle = viewingStudent ? '👨‍🎓 球員儀表板' : (ROUTE_TITLES[location.pathname] || '正覺壁球管理系統');
+
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } finally {
+      setDeferredInstallPrompt(null);
+    }
+  };
 
   return (
     <div
@@ -170,7 +202,9 @@ export default function AppShell({
                 </div>
                 <NavButton to="/dashboard" icon={<LayoutDashboard size={19} />} setSidebarOpen={setSidebarOpen}>管理概況</NavButton>
                 <NavButton to="/admin/attendance" icon={<ClipboardCheck size={19} />} setSidebarOpen={setSidebarOpen}>快速點名</NavButton>
+                <NavButton to="/admin/training-classes" icon={<Layers size={19} />} setSidebarOpen={setSidebarOpen}>訓練班與全校名冊</NavButton>
                 <NavButton to="/admin/students" icon={<Users size={19} />} setSidebarOpen={setSidebarOpen}>隊員管理</NavButton>
+                <NavButton to="/admin/parent-center" icon={<Mail size={19} />} setSidebarOpen={setSidebarOpen}>家長通告與報告</NavButton>
                 <NavButton to="/assessments" icon={<Activity size={19} />} setSidebarOpen={setSidebarOpen}>綜合能力評估</NavButton>
                 <NavButton to="/admin/external-matches" icon={<BookMarked size={19} />} setSidebarOpen={setSidebarOpen}>校外賽批量紀錄</NavButton>
                 <NavButton to="/admin/monthly-stars" icon={<Crown size={19} />} setSidebarOpen={setSidebarOpen}>每月之星管理</NavButton>
@@ -228,7 +262,23 @@ export default function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {isOffline && (
+              <div className="flex items-center gap-1.5 text-amber-700 text-xs font-black bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-full">
+                <WifiOff size={13} />
+                <span className="hidden sm:inline">離線快取模式</span>
+              </div>
+            )}
+            {deferredInstallPrompt && (
+              <button
+                onClick={handleInstallPwa}
+                className="flex items-center gap-1.5 text-blue-700 text-xs font-black bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-full transition-colors"
+                title="安裝至平板或手機主畫面"
+              >
+                <Download size={13} />
+                <span className="hidden sm:inline">安裝 App</span>
+              </button>
+            )}
             {isUpdating && (
               <div className="flex items-center gap-1.5 text-blue-600 text-xs font-black bg-blue-50 px-3 py-1.5 rounded-full animate-pulse">
                 <Loader2 size={13} className="animate-spin" />

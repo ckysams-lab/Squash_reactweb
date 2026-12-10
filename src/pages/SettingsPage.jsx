@@ -1,9 +1,10 @@
 // src/pages/SettingsPage.jsx (Version 3.1 - Disable Unused Import Functions to fix crash)
 
-import React from 'react';
-import { ImageIcon, Trash2, Upload, Plus, History, Save, Settings2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ImageIcon, Trash2, Upload, Plus, History, Save, Settings2, GraduationCap } from 'lucide-react';
 import { collection, addDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import TemplateDownloader from '../components/TemplateDownloader';
+import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
 
 // 👇 引入我們的 UI 元件庫
 import { PageHeader, Card, PrimaryButton, SecondaryButton, DangerButton } from '../components/ui';
@@ -12,10 +13,10 @@ import { useFeedback } from '../context/FeedbackContext';
 export default function SettingsPage({
     systemConfig, setSystemConfig, importEncoding, setImportEncoding,
     externalTournaments, deleteItem,
-    handleSeasonReset, setIsUpdating, db, appId
-    // 3.1 更新：移除了未定義的 handleCSVImportExternalTournaments, handleCSVImportTrophies, handleCSVImportAlumni
+    handleSeasonReset, setIsUpdating, db, appId, students = []
 }) {
     const { toast, promptDialog } = useFeedback();
+    const [showPromotionModal, setShowPromotionModal] = useState(false);
 
     const handleAddSingleTournament = async () => { 
         const name = await promptDialog({
@@ -143,7 +144,27 @@ export default function SettingsPage({
                 </div>
             </Card>
 
-            {/* 區塊 4: 底部操作列 */}
+            {/* 區塊 4: 小學年度升班與畢業轉校友 */}
+            <Card className="border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+                            <GraduationCap className="text-indigo-600" size={24} /> 小學年度升班與畢業精靈
+                        </h3>
+                        <p className="text-slate-500 text-xs sm:text-sm mt-1">
+                            新學年一鍵將 P1–P5 自動升班、小六畢業生移入「傳奇校友錄」，支援預覽微調與重新分班 CSV 匯入。
+                        </p>
+                    </div>
+                    <button
+                        onClick={() => setShowPromotionModal(true)}
+                        className="w-full sm:w-auto px-6 py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-sm hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2 shrink-0"
+                    >
+                        <GraduationCap size={18} /> 開啟升班精靈
+                    </button>
+                </div>
+            </Card>
+
+            {/* 區塊 5: 底部操作列 */}
             <div className="flex flex-col md:flex-row gap-4 items-center justify-between mt-8">
                  <DangerButton icon={History} onClick={handleSeasonReset} className="w-full md:w-auto">
                     重置積分 (新賽季)
@@ -153,6 +174,16 @@ export default function SettingsPage({
                     保存所有設定
                 </PrimaryButton>
             </div>
+
+            {showPromotionModal && (
+                <SchoolYearPromotionModal
+                    students={students}
+                    importEncoding={importEncoding}
+                    db={db}
+                    appId={appId}
+                    onClose={() => setShowPromotionModal(false)}
+                />
+            )}
             
         </div>
     );
