@@ -12,6 +12,7 @@ import {
   parseSquashClasses,
   isStudentInTrainingClass,
   findDuplicateStudentGroups,
+  extractBirthYear,
 } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
 import { PageHeader, Card } from '../components/ui.jsx';
@@ -374,15 +375,15 @@ export default function RosterPage({
               })}
             </div>
 
-            {/* 生日與多班別 */}
+            {/* 出生年份與多班別 */}
             <div className="mt-4 flex flex-wrap justify-center gap-2 w-full">
-              {s.dob ? (
+              {extractBirthYear(s.dob) ? (
                 <div className="text-[10px] bg-slate-50 text-slate-500 px-3 py-1.5 rounded-full font-bold flex items-center gap-1 border border-slate-100">
-                  <Cake size={12} /> {s.dob}
+                  <Cake size={12} /> {extractBirthYear(s.dob)} 年
                 </div>
               ) : (
                 <div className="text-[10px] bg-slate-50 text-slate-300 px-3 py-1.5 rounded-full font-bold border border-slate-100">
-                  未設定生日
+                  未設定年份
                 </div>
               )}
               {parseSquashClasses(s.squashClass).map((cls) => (

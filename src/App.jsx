@@ -19,7 +19,7 @@ import { FeedbackProvider, useFeedback } from './context/FeedbackContext';
 import { useFirebaseData } from './hooks/useFirebaseData';
 import { useAuthSession } from './hooks/useAuthSession';
 import { calculateMatchEloSettlement } from './features/league/elo';
-import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses } from './features/classes/model';
+import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses, extractBirthYear } from './features/classes/model';
 import {
   getAcademicYear, readCSVFile, compressImage, parseCsvRow
 } from './utils/helpers';
@@ -527,7 +527,7 @@ function MainApp() {
   const birthYearStats = useMemo(() => {
     const stats = {};
     rankedStudents.forEach((s) => {
-      const year = s.dob ? s.dob.split('-')[0] : '';
+      const year = extractBirthYear(s.dob);
       const key = year || '未知';
       stats[key] = (stats[key] || 0) + 1;
     });
@@ -540,10 +540,10 @@ function MainApp() {
         searchTerm === '' ||
         (s.name || '').includes(searchTerm) ||
         (s.class || '').includes(searchTerm.toUpperCase());
+      const birthYear = extractBirthYear(s.dob);
       const matchYear =
         selectedYearFilter === 'ALL' ||
-        (s.dob && s.dob.startsWith(selectedYearFilter)) ||
-        (selectedYearFilter === '未知' && !s.dob);
+        (selectedYearFilter === '未知' ? !birthYear : birthYear === selectedYearFilter);
       return matchSearch && matchYear;
     });
   }, [rankedStudents, searchTerm, selectedYearFilter]);

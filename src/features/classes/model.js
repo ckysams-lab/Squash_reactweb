@@ -1,6 +1,14 @@
 // src/features/classes/model.js — 全校學生名冊匯入與訓練班編班純函式模型
 import { parseCsvRow, sanitizeCsvCell } from '../../utils/helpers';
 
+/** 從各種出生日期格式（YYYY-MM-DD、DD/MM/YYYY、YYYY/MM/DD 或 YYYY）精準抽取 4 位出生年份 */
+export const extractBirthYear = (dob) => {
+  const s = String(dob || '').trim();
+  if (!s) return '';
+  const match = s.match(/\b(19\d{2}|20\d{2})\b/);
+  return match ? match[1] : '';
+};
+
 /** 正規化班別（例如 " 6a " -> "6A"） */
 export const normalizeClass = (value) => String(value || '').trim().toUpperCase();
 
