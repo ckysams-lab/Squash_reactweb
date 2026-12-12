@@ -310,7 +310,7 @@ export default function CompetitionsPage({
                 </div>
             )}
 
-            <div className="bg-white p-6 sm:p-10 lg:p-12 rounded-3xl sm:rounded-[3.5rem] border border-slate-100 shadow-sm relative overflow-hidden">
+            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
                 <div className="absolute -right-10 -top-10 text-slate-50 rotate-12 pointer-events-none">
                     <Megaphone size={120}/>
                 </div>
@@ -445,7 +445,7 @@ export default function CompetitionsPage({
             </div>
 
             {/* 🌐 HK Squash & ASF 官方賽事自動情報站 */}
-            <div className="bg-white p-6 sm:p-10 rounded-3xl sm:rounded-[3.5rem] border border-slate-100 shadow-sm space-y-6">
+            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs space-y-6">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-6">
                     <div className="flex items-start gap-4">
                         <div className="p-3.5 bg-indigo-50 text-indigo-600 rounded-2xl shrink-0">

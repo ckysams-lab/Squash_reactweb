@@ -1,125 +1,146 @@
 @import "tailwindcss";
 
-/* ===== START: 版本 12.1 - 主題模式樣式 ===== */
+/* ===== 專業設計系統 Tokens（Linear / Stripe / Apple 風格克制美學）===== */
 
-/* 1. 定義 CSS 顏色變數 */
 :root {
-  --theme-bg: #F8FAFC;
-  --theme-bg-card: white;
-  --theme-text-primary: #1e293b; /* slate-800 */
-  --theme-text-secondary: #64748b; /* slate-500 */
-  --theme-text-faint: #94a3b8; /* slate-400 */
-  --theme-border: #f1f5f9; /* slate-100 */
-  --theme-accent: #3b82f6; /* blue-600 */
-  --theme-accent-text: white;
-  --theme-sidebar-bg: white;
-  --theme-sidebar-text: #64748b; /* slate-500 */
-  --theme-sidebar-active-bg: #3b82f6; /* blue-600 */
-  --theme-sidebar-active-text: white;
-  --theme-header-bg: rgba(255, 255, 255, 0.8);
+  --theme-bg: #f7f8fa;
+  --theme-bg-card: #ffffff;
+  --theme-text-primary: #0f172a;
+  --theme-text-secondary: #475569;
+  --theme-text-faint: #94a3b8;
+  --theme-border: #e2e8f0;
+  --theme-accent: #1d4ed8;
+  --theme-accent-rgb: 29, 78, 216;
+  --theme-accent-text: #ffffff;
+  --theme-sidebar-bg: #ffffff;
+  --theme-sidebar-text: #475569;
+  --theme-sidebar-active-bg: #eff6ff;
+  --theme-sidebar-active-text: #1d4ed8;
+  --theme-header-bg: rgba(255, 255, 255, 0.88);
 }
 
-/* 2. 定義「冠軍金」主題 */
+/* 冠軍金深色主題 */
 .theme-championship-gold {
-  --theme-bg: #111827; /* gray-900 */
-  --theme-bg-card: #1f2937; /* gray-800 */
-  --theme-text-primary: #f9fafb; /* gray-50 */
-  --theme-text-secondary: #9ca3af; /* gray-400 */
-  --theme-text-faint: #6b7280; /* gray-500 */
-  --theme-border: #374151; /* gray-700 */
-  --theme-accent: #facc15; /* yellow-400 */
-  --theme-accent-text: #422006;
-  --theme-sidebar-bg: #1f2937;
-  --theme-sidebar-text: #d1d5db; /* gray-300 */
-  --theme-sidebar-active-bg: #facc15;
-  --theme-sidebar-active-text: #422006;
-  --theme-header-bg: rgba(31, 41, 55, 0.8);
+  --theme-bg: #0b0f19;
+  --theme-bg-card: #111827;
+  --theme-text-primary: #f8fafc;
+  --theme-text-secondary: #94a3b8;
+  --theme-text-faint: #64748b;
+  --theme-border: #1e293b;
+  --theme-accent: #eab308;
+  --theme-accent-rgb: 234, 179, 8;
+  --theme-accent-text: #0f172a;
+  --theme-sidebar-bg: #0f172a;
+  --theme-sidebar-text: #cbd5e1;
+  --theme-sidebar-active-bg: rgba(234, 179, 8, 0.14);
+  --theme-sidebar-active-text: #facc15;
+  --theme-header-bg: rgba(15, 23, 42, 0.88);
 }
 
-/* 3. 定義「清新綠」主題 */
+/* 清新綠主題 */
 .theme-fresh-green {
-  --theme-bg: #f0fdf4; /* green-50 */
-  --theme-bg-card: white;
-  --theme-text-primary: #14532d; /* green-900 */
-  --theme-text-secondary: #4d7c0f; /* lime-700 */
-  --theme-text-faint: #84cc16; /* lime-500 */
-  --theme-border: #dcfce7; /* green-100 */
-  --theme-accent: #22c55e; /* green-500 */
-  --theme-accent-text: white;
-  --theme-sidebar-bg: white;
-  --theme-sidebar-text: #3f6212; /* lime-800 */
-  --theme-sidebar-active-bg: #16a34a; /* green-600 */
-  --theme-sidebar-active-text: white;
-  --theme-header-bg: rgba(255, 255, 255, 0.8);
+  --theme-bg: #f4faf6;
+  --theme-bg-card: #ffffff;
+  --theme-text-primary: #052e16;
+  --theme-text-secondary: #3f6212;
+  --theme-text-faint: #65a30d;
+  --theme-border: #d9f2e1;
+  --theme-accent: #15803d;
+  --theme-accent-rgb: 21, 128, 61;
+  --theme-accent-text: #ffffff;
+  --theme-sidebar-bg: #ffffff;
+  --theme-sidebar-text: #365314;
+  --theme-sidebar-active-bg: #ecfdf5;
+  --theme-sidebar-active-text: #15803d;
+  --theme-header-bg: rgba(255, 255, 255, 0.88);
 }
 
-/* 4. 將背景圖案應用到 body */
-body {
-  background-color: var(--theme-bg);
-  transition: background-color 0.5s ease;
-}
-body.theme-default {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23dbeafe' fill-opacity='0.4'%3E%3Cpath d='M0 38.59l2.83-2.83 1.41 1.41L1.41 40H0v-1.41zM0 1.4l2.83 2.83 1.41-1.41L1.41 0H0v1.41zM38.59 40l-2.83-2.83 1.41-1.41L40 38.59V40h-1.41zM40 1.41l-2.83 2.83-1.41-1.41L38.59 0H40v1.41z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-}
-body.theme-championship-gold {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill-rule='evenodd'%3E%3Cg id='hexagons' fill='%23ca8a04' fill-opacity='0.1' fill-rule='nonzero'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.99-7.5L26 15v19L13 41.5 0 34V15z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-}
-body.theme-fresh-green {
-  background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%2386efac' fill-opacity='0.15'%3E%3Cpath d='M50 50c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10c-5.523 0-10-4.477-10-10zM10 10c0-5.523 4.477-10 10-10s10 4.477 10 10-4.477 10-10 10c-5.523 0-10-4.477-10-10z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+/* 全域字體與渲染精緻度 */
+@layer base {
+  html {
+    font-family: "Inter", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--theme-bg);
+    color: var(--theme-text-primary);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  table, .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
-/* ===== START: 版本 12.2 - PlayerDashboard 樣式 ===== */
+/* 細緻捲軸 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
 
+/* PlayerDashboard 精煉數據卡片 */
 .dashboard-stat-card {
   background-color: var(--theme-bg-card);
   border: 1px solid var(--theme-border);
-  border-radius: 2rem; /* 32px */
-  padding: 2rem; /* 32px */
+  border-radius: 1rem;
+  padding: 1.5rem;
   text-align: center;
-  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.03), 0 2px 4px -1px rgba(0,0,0,0.02);
-  transition: all 0.3s ease-out;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
   position: relative;
   overflow: hidden;
 }
 
 .dashboard-stat-card:hover {
-  transform: translateY(-8px) scale(1.02);
-  box-shadow: 0 20px 25px -5px rgba(0,0,0,0.08), 0 10px 10px -5px rgba(0,0,0,0.04);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.08);
   border-color: var(--theme-accent);
 }
 
 .dashboard-stat-card .icon-container {
-  margin: 0 auto 1rem;
-  width: 4rem; /* 64px */
-  height: 4rem; /* 64px */
-  border-radius: 9999px;
+  margin: 0 auto 0.75rem;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.75rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.3s ease-out;
+  transition: transform 0.15s ease;
 }
 
 .dashboard-stat-card:hover .icon-container {
-  transform: scale(1.1);
-  box-shadow: 0 0 20px rgba(var(--theme-accent-rgb), 0.5);
+  transform: scale(1.05);
 }
 
 .dashboard-stat-card .stat-value {
-  font-size: 3rem; /* 48px */
-  font-weight: 900;
-  line-height: 1;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
   color: var(--theme-text-primary);
 }
 
 .dashboard-stat-card .stat-label {
-  margin-top: 0.5rem;
-  font-size: 0.75rem; /* 12px */
-  font-weight: 700;
-  text-transform: uppercase;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   color: var(--theme-text-secondary);
 }
 
-/* 偽 3D 成就徽章 */
+/* 精煉成就徽章 */
 .achievement-badge-3d {
   position: relative;
   display: flex;
@@ -129,46 +150,47 @@ body.theme-fresh-green {
   text-align: center;
   padding: 0.5rem;
   cursor: pointer;
-  transition: transform 0.3s ease;
+  transition: transform 0.15s ease;
 }
+
 .achievement-badge-3d .icon-wrapper {
-  width: 4rem; /* 64px */
-  height: 4rem; /* 64px */
-  border-radius: 1rem; /* 16px */
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 0.875rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, rgba(255,255,255,0.1), rgba(255,255,255,0));
-  border: 1px solid rgba(255,255,255,0.1);
-  box-shadow: 0 8px 16px rgba(0,0,0,0.1);
-  transition: all 0.3s ease;
-  transform-style: preserve-3d;
+  background: var(--theme-bg-card);
+  border: 1px solid var(--theme-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  transition: all 0.15s ease;
 }
+
 .achievement-badge-3d:hover {
-  transform: translateY(-5px);
+  transform: translateY(-2px);
 }
+
 .achievement-badge-3d:hover .icon-wrapper {
-  transform: scale(1.1) rotateX(10deg) rotateY(5deg);
-  box-shadow: 0 16px 32px rgba(0,0,0,0.2);
+  border-color: var(--theme-accent);
   background-color: var(--theme-accent);
 }
+
 .achievement-badge-3d .icon-wrapper > svg {
   color: var(--theme-accent);
-  transition: color 0.3s ease;
+  transition: color 0.15s ease;
 }
+
 .achievement-badge-3d:hover .icon-wrapper > svg {
   color: var(--theme-accent-text);
 }
+
 .achievement-badge-3d .badge-name {
   width: 100%;
-  margin-top: 0.75rem;
-  font-size: 10px;
-  font-weight: 700;
+  margin-top: 0.5rem;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--theme-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-
-/* ===== END: 版本 12.2 - PlayerDashboard 樣式 ===== */

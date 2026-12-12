@@ -248,7 +248,7 @@ export default function AttendancePage({
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-500 font-bold">
       {/* 頂部日程與日期選擇看板 */}
-      <div className={`p-6 sm:p-10 rounded-3xl sm:rounded-[3rem] text-white flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 shadow-2xl relative overflow-hidden transition-all ${activeSchedule ? 'bg-gradient-to-br from-blue-600 to-indigo-700' : 'bg-slate-800'}`}>
+      <div className={`p-6 sm:p-8 rounded-2xl text-white flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 shadow-sm border relative overflow-hidden transition-all ${activeSchedule ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700'}`}>
         <div className="absolute -right-20 -bottom-20 opacity-10 rotate-12 pointer-events-none">
           <ClipboardCheck size={280} />
         </div>

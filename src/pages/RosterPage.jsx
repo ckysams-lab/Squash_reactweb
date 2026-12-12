@@ -338,11 +338,11 @@ export default function RosterPage({
       </Card>
 
       {/* 學員網格列表 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
         {displayedStudents.map((s) => (
           <div
             key={s.id}
-            className="p-8 bg-white border border-slate-100 rounded-[2.5rem] shadow-sm hover:shadow-xl hover:shadow-slate-200/50 transition-all duration-300 flex flex-col items-center group relative cursor-pointer hover:-translate-y-1"
+            className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-150 flex flex-col items-center group relative cursor-pointer"
             onClick={() => setViewingStudent(s)}
           >
             {/* 章別標籤 */}
@@ -409,7 +409,7 @@ export default function RosterPage({
         {/* 新增單一隊員卡片 */}
         <button
           onClick={() => setShowAddPlayerModal(true)}
-          className="p-8 bg-slate-50/50 border-2 border-dashed border-slate-300 rounded-[2.5rem] flex flex-col items-center justify-center text-slate-400 hover:text-blue-600 hover:border-blue-500 hover:bg-blue-50/50 transition-all duration-300 group min-h-[300px]"
+          className="p-6 bg-slate-50/70 border border-dashed border-slate-300 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:text-blue-700 hover:border-blue-400 hover:bg-blue-50/40 transition-all duration-150 group min-h-[260px]"
         >
           <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center shadow-sm mb-4 group-hover:scale-110 transition-transform duration-300">
             <Plus size={32} />

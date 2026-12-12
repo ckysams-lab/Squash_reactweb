@@ -924,27 +924,27 @@ export default function LeaguePage({
   }, [selectedTournament, isRenderingPoster, toast]);
 
   return (
-    <div className="space-y-0 animate-in fade-in duration-500 relative">
-      <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm p-6 md:p-8 mb-8">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-6">
-          <div className="flex items-center gap-4">
-             <div className="p-4 bg-blue-50 text-blue-600 rounded-2xl"><Medal size={28}/></div>
+    <div className="space-y-0 animate-in fade-in duration-300 relative">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6 mb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+             <div className="w-10 h-10 bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0"><Medal size={20}/></div>
              <div>
-               <h3 className="text-3xl font-black text-slate-800 tracking-tight">專業賽事與聯賽中心</h3>
-               <p className="text-slate-500 text-sm mt-1 font-bold">積分榜、對戰交叉矩陣、淘汰賽籤表與球場排程 <span className="ml-2 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded text-xs text-amber-700">PRO Tournament Suite</span></p>
+               <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">專業賽事與聯賽中心</h3>
+               <p className="text-slate-500 text-xs sm:text-sm mt-0.5 font-normal">積分榜、對戰交叉矩陣、淘汰賽籤表與球場排程</p>
              </div>
           </div>
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             
-            <div className="flex bg-slate-100 p-1.5 rounded-2xl border-2 border-slate-100 shrink-0 flex-wrap">
-                <button onClick={() => setViewMode('league')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all ${viewMode === 'league' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                    📊 日常聯賽榜
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0 flex-wrap">
+                <button onClick={() => setViewMode('league')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${viewMode === 'league' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                    日常聯賽榜
                 </button>
-                <button onClick={() => setViewMode('bracket')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'bracket' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                    <Trophy size={16}/> 大賽管理
+                <button onClick={() => setViewMode('bracket')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'bracket' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                    <Trophy size={14}/> 大賽管理
                 </button>
-                <button onClick={() => setViewMode('orderOfPlay')} className={`px-4 py-2 text-sm font-black rounded-xl transition-all flex items-center gap-1 ${viewMode === 'orderOfPlay' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
-                    <CalendarDays size={16}/> 球場時間表
+                <button onClick={() => setViewMode('orderOfPlay')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'orderOfPlay' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                    <CalendarDays size={14}/> 球場時間表
                 </button>
             </div>
 
@@ -1001,8 +1001,8 @@ export default function LeaguePage({
                       <Trophy size={16} /> 舉辦新大賽
                     </button>
                 )}
-                <button onClick={setShowTacticalBoard.bind(null, true)} className="flex items-center gap-2 px-4 py-3 bg-indigo-600 text-white rounded-xl text-xs font-black hover:bg-indigo-700 transition-all shadow-md"><Target size={16} /> 戰術板</button>
-                <button onClick={setShowUmpirePanel.bind(null, true)} className="flex items-center gap-2 px-4 py-3 bg-red-500 text-white rounded-xl text-xs font-black hover:bg-red-600 transition-all shadow-md animate-pulse"><Activity size={16} /> 轉播室</button>
+                <button onClick={setShowTacticalBoard.bind(null, true)} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800 transition-colors"><Target size={14} /> 戰術板</button>
+                <button onClick={setShowUmpirePanel.bind(null, true)} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700 transition-colors"><Activity size={14} /> 裁判轉播台</button>
               </>
             )}
           </div>
