@@ -18,6 +18,7 @@ import { db, firebaseConfig, createUserWithEmailAndPassword } from './firebase';
 import { FeedbackProvider, useFeedback } from './context/FeedbackContext';
 import { useFirebaseData } from './hooks/useFirebaseData';
 import { useAuthSession } from './hooks/useAuthSession';
+import { buildStudentAuthEmail } from './features/accounts/utils';
 import { calculateMatchEloSettlement } from './features/league/elo';
 import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses, extractBirthYear } from './features/classes/model';
 import {
@@ -428,17 +429,23 @@ function MainApp() {
       toast.warning('密碼無效或太短 (Firebase 規定最少 6 位數)！');
       return;
     }
-    const studentAuthEmail = `${student.class.toLowerCase().trim()}${student.classNo.trim()}@bcklas.squash`;
+    const studentAuthEmail = buildStudentAuthEmail(student.class, student.classNo);
+    if (!studentAuthEmail) {
+      toast.warning('請先填寫學員的班別與班號！');
+      return;
+    }
     setIsUpdating(true);
+    let tempApp = null;
     try {
-      const tempApp = initializeApp(firebaseConfig, 'TempApp');
+      tempApp = initializeApp(firebaseConfig, `TempApp_${Date.now()}`);
       const tempAuth = getAuth(tempApp);
       await createUserWithEmailAndPassword(tempAuth, studentAuthEmail, password);
       await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'students', student.id), {
         authEmail: studentAuthEmail,
+        mustChangePassword: true,
+        accountCreatedAt: serverTimestamp(),
         lastUpdated: serverTimestamp(),
       });
-      await deleteApp(tempApp);
       toast.success(`已為 ${student.name} 建立登入帳號 (${student.class} ${student.classNo})！`);
     } catch (error) {
       console.error('建立學生帳號失敗:', error);
@@ -446,6 +453,14 @@ function MainApp() {
         toast.error(`帳號 (${studentAuthEmail}) 已被註冊過！如需重設密碼，請由學員於「我的表現」自行修改或於 Firebase 後台重設。`);
       } else {
         toast.error(`建立帳號發生錯誤: ${error.message}`);
+      }
+    } finally {
+      if (tempApp) {
+        try {
+          await deleteApp(tempApp);
+        } catch {
+          // ignore
+        }
       }
     }
     setIsUpdating(false);

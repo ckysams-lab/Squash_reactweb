@@ -98,7 +98,7 @@ service cloud.firestore {
         allow read, write: if isAdminOf(appId);
       }
 
-      // 3. 學員資料：成員可讀；教練可完整讀寫；學員本人僅可更新 featuredBadges（最多 3 個）與 seasonGoal（最多 500 字）
+      // 3. 學員資料：成員可讀；教練可完整讀寫；學員本人僅可更新 featuredBadges（最多 3 個）、seasonGoal（最多 500 字）與修改密碼狀態欄位
       match /students/{studentId} {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
@@ -107,9 +107,10 @@ service cloud.firestore {
             isStudentOf(appId)
             && authEmail() != ''
             && resource.data.get('authEmail', '').lower() == authEmail()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'seasonGoal', 'lastUpdated'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'seasonGoal', 'mustChangePassword', 'passwordUpdatedAt', 'lastUpdated'])
             && (!('featuredBadges' in request.resource.data) || (request.resource.data.featuredBadges is list && request.resource.data.featuredBadges.size() <= 3))
             && (!('seasonGoal' in request.resource.data) || (request.resource.data.seasonGoal is string && request.resource.data.seasonGoal.size() <= 500))
+            && (!('mustChangePassword' in request.resource.data) || request.resource.data.mustChangePassword is bool)
           );
       }
 

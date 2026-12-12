@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Filter, ChevronDown, ArrowRight, Search, AlertTriangle, GitMerge,
-  Cake, Award, Layers, UserCog, Trash2, Plus, X, Loader2, CheckCircle2
+  Cake, Award, Layers, UserCog, Trash2, Plus, X, Loader2, CheckCircle2, KeyRound
 } from 'lucide-react';
 import { collection, doc, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { BADGE_DATA, ACHIEVEMENT_DATA } from '../constants/data';
@@ -16,6 +16,7 @@ import {
 } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
 import { PageHeader, Card } from '../components/ui.jsx';
+import BulkAccountModal from '../components/BulkAccountModal';
 
 async function commitInChunks(db, ops) {
   const CHUNK_SIZE = 380;
@@ -48,7 +49,13 @@ export default function RosterPage({
   const [rosterSearch, setRosterSearch] = useState('');
   const [selectedClassFilter, setSelectedClassFilter] = useState('ALL');
   const [showMergeModal, setShowMergeModal] = useState(false);
+  const [showBulkAccountModal, setShowBulkAccountModal] = useState(false);
   const [isMerging, setIsMerging] = useState(false);
+
+  const unprovisionedCount = useMemo(
+    () => students.filter((s) => !s.authEmail).length,
+    [students]
+  );
 
   const duplicateGroups = useMemo(() => findDuplicateStudentGroups(students), [students]);
   const totalExtraDuplicates = useMemo(
@@ -237,6 +244,21 @@ export default function RosterPage({
         title="隊員檔案庫"
         subtitle="管理所有學員資料、章別與多班別編組"
         icon={Users}
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowBulkAccountModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95"
+          >
+            <KeyRound size={16} />
+            <span>批量開通帳號</span>
+            {unprovisionedCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-black tabular-nums">
+                {unprovisionedCount}
+              </span>
+            )}
+          </button>
+        }
       />
 
       {/* 重複隊員偵測警示橫幅 */}
@@ -345,6 +367,26 @@ export default function RosterPage({
             className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-150 flex flex-col items-center group relative cursor-pointer"
             onClick={() => setViewingStudent(s)}
           >
+            {/* 帳號狀態標籤 */}
+            <div
+              className={`absolute top-6 left-6 px-2.5 py-1 rounded-full text-[10px] font-black border ${
+                !s.authEmail
+                  ? 'bg-slate-50 text-slate-400 border-slate-200'
+                  : s.mustChangePassword
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              }`}
+              title={
+                !s.authEmail
+                  ? '尚未開通登入帳號'
+                  : s.mustChangePassword
+                  ? `已開通（${s.authEmail}），尚未修改初始密碼`
+                  : `已開通並啟用（${s.authEmail}）`
+              }
+            >
+              {!s.authEmail ? '未開通' : s.mustChangePassword ? '待改密碼' : '已啟用'}
+            </div>
+
             {/* 章別標籤 */}
             <div className={`absolute top-6 right-6 px-3 py-1 rounded-full text-[10px] font-black border ${BADGE_DATA[s.badge]?.bg} ${BADGE_DATA[s.badge]?.color}`}>
               {s.badge}
@@ -420,6 +462,16 @@ export default function RosterPage({
       </div>
 
       {/* 重複隊員預覽與一鍵合併 Modal */}
+      {showBulkAccountModal && (
+        <BulkAccountModal
+          students={students}
+          availableClasses={availableClasses}
+          db={db}
+          appId={appId}
+          onClose={() => setShowBulkAccountModal(false)}
+        />
+      )}
+
       {showMergeModal && (
         <div
           className="fixed inset-0 z-[400] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"

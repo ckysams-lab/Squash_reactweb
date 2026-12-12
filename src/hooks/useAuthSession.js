@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
 import { APP_ID } from '../config';
+import { getCandidateStudentAuthEmails } from '../features/accounts/utils';
 
 export function useAuthSession({ students = [], toast, navigate }) {
   const [user, setUser] = useState(null);
@@ -98,21 +99,46 @@ export function useAuthSession({ students = [], toast, navigate }) {
           toast.warning('請輸入班別、班號和密碼');
           return;
         }
-        const studentAuthEmail = `${classStr.toLowerCase().trim()}${classNo.trim()}@bcklas.squash`;
+        const candidates = getCandidateStudentAuthEmails(classStr, classNo);
+        if (candidates.length === 0) {
+          toast.warning('請輸入有效的班別與班號');
+          return;
+        }
         try {
-          const cred = await signInWithEmailAndPassword(auth, studentAuthEmail, password);
+          let cred = null;
+          let matchedEmail = candidates[0];
+          let lastError = null;
+
+          for (const candidateEmail of candidates) {
+            try {
+              cred = await signInWithEmailAndPassword(auth, candidateEmail, password);
+              matchedEmail = candidateEmail;
+              break;
+            } catch (err) {
+              lastError = err;
+            }
+          }
+
+          if (!cred) {
+            throw lastError || new Error('Student login failed');
+          }
+
           const tokenResult = await cred.user.getIdTokenResult();
           if (tokenResult?.claims?.tenantId) setAppId(tokenResult.claims.tenantId);
-          const matchedStudent = students.find((s) => s.authEmail?.toLowerCase() === studentAuthEmail);
+          const matchedStudent = students.find((s) => s.authEmail?.toLowerCase() === matchedEmail);
           if (matchedStudent) {
             setCurrentUserInfo(matchedStudent);
           } else {
-            setCurrentUserInfo({ name: '同學', authEmail: studentAuthEmail });
+            setCurrentUserInfo({ name: '同學', authEmail: matchedEmail });
           }
           setRole('student');
           setShowLoginModal(false);
-          navigate('/competitions');
-          toast.success('登入成功！');
+          navigate(matchedStudent?.mustChangePassword ? '/dashboard' : '/competitions');
+          toast.success(
+            matchedStudent?.mustChangePassword
+              ? '登入成功！建議立即修改初始 6 位數密碼。'
+              : '登入成功！'
+          );
         } catch (error) {
           console.error('Student Login failed', error);
           toast.error('登入失敗：請確認班別、班號和密碼是否正確');

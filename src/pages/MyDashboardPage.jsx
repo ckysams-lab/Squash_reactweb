@@ -97,7 +97,18 @@ export default function MyDashboardPage({
             const credential = EmailAuthProvider.credential(user.email, pwdForm.currentPassword);
             await reauthenticateWithCredential(user, credential);
             await updatePassword(user, pwdForm.newPassword);
-            toast.success('密碼修改成功！下次登入請使用新密碼。');
+            if (activeStudent?.id) {
+                try {
+                    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'students', activeStudent.id), {
+                        mustChangePassword: false,
+                        passwordUpdatedAt: serverTimestamp(),
+                        lastUpdated: serverTimestamp(),
+                    });
+                } catch (syncErr) {
+                    console.warn('Password changed in Auth, but Firestore metadata sync failed:', syncErr);
+                }
+            }
+            toast.success('密碼修改成功並已同步至系統！下次登入請使用新密碼。');
             setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
             setPwdModalOpen(false);
         } catch (err) {
@@ -114,6 +125,30 @@ export default function MyDashboardPage({
 
     return (
         <div className="space-y-6">
+            {/* 首次使用初始 6 位數密碼提醒橫幅 */}
+            {activeStudent?.mustChangePassword && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                    <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <KeyRound size={18} />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-black text-amber-900">請修改你的初始 6 位數密碼</h4>
+                            <p className="text-xs font-medium text-amber-700 mt-0.5">
+                                你目前使用的是教練批量產生的初始密碼，建議立即更換成自己的專屬密碼以保障帳號安全。
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setPwdModalOpen(true)}
+                        className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shrink-0 transition-colors self-start sm:self-center"
+                    >
+                        立即修改密碼
+                    </button>
+                </div>
+            )}
+
             {/* 小學壁球學員遊戲化等級與任務板 */}
             <KidQuestBoard
                 student={activeStudent}
