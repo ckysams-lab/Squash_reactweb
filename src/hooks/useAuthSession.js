@@ -133,11 +133,11 @@ export function useAuthSession({ students = [], toast, navigate }) {
           }
           setRole('student');
           setShowLoginModal(false);
-          navigate(matchedStudent?.mustChangePassword ? '/dashboard' : '/competitions');
+          navigate('/my-dashboard');
           toast.success(
             matchedStudent?.mustChangePassword
               ? '登入成功！建議立即修改初始 6 位數密碼。'
-              : '登入成功！'
+              : '登入成功！歡迎回到你的專屬主頁。'
           );
         } catch (error) {
           console.error('Student Login failed', error);

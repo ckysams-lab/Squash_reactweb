@@ -1,6 +1,10 @@
-// src/pages/MyDashboardPage.jsx (Version 2.0 - Student Self-Service: Badges, Season Goal & Password Change)
-import React, { useState } from 'react';
-import { X, Save, Loader2, Pencil, Flag, KeyRound, Lock } from 'lucide-react';
+// src/pages/MyDashboardPage.jsx (Version 3.0 - Athlete Home Hub: 1-Tap RSVP, Home Practice Streak, FIFA Card & Match Feed)
+import React, { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+    X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, MapPin,
+    CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell
+} from 'lucide-react';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
 import KidQuestBoard from '../components/KidQuestBoard';
@@ -8,6 +12,13 @@ import { ACHIEVEMENT_DATA } from '../constants/data';
 import { db, auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '../firebase';
 import { APP_ID } from '../config';
 import { useFeedback } from '../context/FeedbackContext';
+import {
+    HOME_PRACTICE_DRILLS,
+    computePracticeStats,
+    getNextStudentSchedule,
+    getUpcomingStudentMatches,
+    getRecentStudentMatches,
+} from '../features/studentHub/model';
 
 export default function MyDashboardPage({
     currentUserInfo,
@@ -28,12 +39,109 @@ export default function MyDashboardPage({
     handleReplyJournalEntry,
     attendanceLogs = [],
     leagueMatches = [],
+    schedules = [],
     achievements = [],
     assessments = [],
+    setShowPlayerCard,
     appId = APP_ID
 }) {
-    const { toast } = useFeedback();
+    const navigate = useNavigate();
+    const { toast, promptDialog } = useFeedback();
     const activeStudent = rankedStudents.find(s => s.id === currentUserInfo?.id) || currentUserInfo;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const currentUid = auth.currentUser?.uid;
+
+    // 學員今日行動中樞資料
+    const nextSchedule = useMemo(
+        () => getNextStudentSchedule(schedules, activeStudent, todayStr),
+        [schedules, activeStudent, todayStr]
+    );
+    const nextScheduleRsvp = nextSchedule && currentUid ? nextSchedule.rsvps?.[currentUid] : null;
+    const upcomingMatches = useMemo(
+        () => getUpcomingStudentMatches(leagueMatches, activeStudent),
+        [leagueMatches, activeStudent]
+    );
+    const recentMatches = useMemo(
+        () => getRecentStudentMatches(leagueMatches, activeStudent, 5),
+        [leagueMatches, activeStudent]
+    );
+    const practiceStats = useMemo(
+        () => computePracticeStats(activeStudent?.practiceLogs || [], todayStr),
+        [activeStudent?.practiceLogs, todayStr]
+    );
+
+    const [isUpdatingRsvp, setIsUpdatingRsvp] = useState(false);
+    const [savingDrillId, setSavingDrillId] = useState(null);
+
+    const handleQuickTrainingRsvp = async (status) => {
+        if (!nextSchedule || !currentUid) return;
+        let reason = '';
+        if (status === 'excused') {
+            const input = await promptDialog({
+                title: '申請訓練請假',
+                message: `請輸入 ${nextSchedule.date}（${nextSchedule.trainingClass || '訓練'}）的請假原因：`,
+                placeholder: '例如：身體不適 / 補習 / 校內測驗',
+                required: true,
+            });
+            if (input === null) return;
+            reason = input.trim();
+        }
+        setIsUpdatingRsvp(true);
+        try {
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'schedules', nextSchedule.id), {
+                [`rsvps.${currentUid}`]: {
+                    studentId: activeStudent?.id || currentUid,
+                    name: activeStudent?.name || '學員',
+                    class: activeStudent?.class || '',
+                    status,
+                    reason,
+                    updatedAt: new Date().toISOString(),
+                },
+            });
+            toast.success(status === 'attending' ? '已為你登記準時出席！球場見！' : '請假申請已送出通知教練！');
+        } catch (err) {
+            console.error('Quick RSVP failed:', err);
+            toast.error('更新失敗，請檢查網絡連線。');
+        } finally {
+            setIsUpdatingRsvp(false);
+        }
+    };
+
+    const handleCheckInHomePractice = async (drill) => {
+        if (!activeStudent?.id) {
+            toast.error('找不到你的學員檔案，請聯絡教練確認帳號綁定。');
+            return;
+        }
+        if (practiceStats.todayDrills.includes(drill.id)) {
+            toast.info(`今天已經完成「${drill.label}」打卡囉，明天繼續保持連勝！`);
+            return;
+        }
+        setSavingDrillId(drill.id);
+        try {
+            const prevLogs = Array.isArray(activeStudent.practiceLogs) ? activeStudent.practiceLogs : [];
+            const nextLogs = [
+                ...prevLogs,
+                {
+                    date: todayStr,
+                    drillId: drill.id,
+                    label: drill.label,
+                    xp: drill.xp,
+                    loggedAt: new Date().toISOString(),
+                },
+            ].slice(-60);
+
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'students', activeStudent.id), {
+                practiceLogs: nextLogs,
+                lastUpdated: serverTimestamp(),
+            });
+            toast.success(`打卡成功！「${drill.label}」獲得 +${drill.xp} XP 🔥`);
+        } catch (err) {
+            console.error('Home practice check-in failed:', err);
+            toast.error('打卡儲存失敗，請稍後再試（若剛升級系統，請確認教練已更新 Firestore 規則）。');
+        } finally {
+            setSavingDrillId(null);
+        }
+    };
 
     // 個人年度目標 Modal 狀態
     const [goalModalOpen, setGoalModalOpen] = useState(false);
@@ -146,6 +254,224 @@ export default function MyDashboardPage({
                     >
                         立即修改密碼
                     </button>
+                </div>
+            )}
+
+            {/* 1. 今日行動中樞：下一堂訓練 1 秒快回 + 下一場賽事 & FIFA 球員卡 */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* 下一堂訓練 1-Tap RSVP 卡 */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col justify-between gap-4">
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-blue-600 mb-1">
+                                <Calendar size={13} /> 下一堂訓練快回
+                            </div>
+                            {nextSchedule ? (
+                                <>
+                                    <h4 className="text-base sm:text-lg font-black text-slate-900">
+                                        {nextSchedule.date} · {nextSchedule.time || '16:00'}
+                                    </h4>
+                                    <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mt-1">
+                                        <MapPin size={13} className="text-slate-400" />
+                                        {nextSchedule.location || '學校壁球場'}
+                                        {nextSchedule.trainingClass && (
+                                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-black">
+                                                {nextSchedule.trainingClass}
+                                            </span>
+                                        )}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <h4 className="text-base font-black text-slate-800">近期暫無排定訓練</h4>
+                                    <p className="text-xs text-slate-400 font-medium mt-0.5">可在下方進行每日自主練習打卡累積 XP！</p>
+                                </>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/schedules')}
+                            className="text-xs font-bold text-slate-400 hover:text-blue-600 flex items-center gap-0.5 shrink-0"
+                        >
+                            全部日程 <ChevronRight size={14} />
+                        </button>
+                    </div>
+
+                    {nextSchedule && (
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                                type="button"
+                                disabled={isUpdatingRsvp}
+                                onClick={() => handleQuickTrainingRsvp('attending')}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                                    nextScheduleRsvp?.status === 'attending'
+                                        ? 'bg-emerald-600 text-white shadow-sm'
+                                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                                }`}
+                            >
+                                <CheckCircle2 size={15} />
+                                {nextScheduleRsvp?.status === 'attending' ? '已登記出席' : '準時出席'}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isUpdatingRsvp}
+                                onClick={() => handleQuickTrainingRsvp('excused')}
+                                className={`py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                                    nextScheduleRsvp?.status === 'excused'
+                                        ? 'bg-purple-600 text-white shadow-sm'
+                                        : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
+                                }`}
+                            >
+                                <AlertCircle size={15} />
+                                {nextScheduleRsvp?.status === 'excused' ? '已申請請假' : '申請請假'}
+                            </button>
+                        </div>
+                    )}
+                </div>
+
+                {/* 下一場待打聯賽 ＋ FIFA 專屬球員卡快捷入口 */}
+                <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4 relative overflow-hidden">
+                    <div className="absolute -right-10 -top-10 w-36 h-36 bg-blue-500/20 rounded-full blur-2xl pointer-events-none" />
+                    <div className="relative z-10 flex items-start justify-between gap-3">
+                        <div>
+                            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-400 mb-1">
+                                <Swords size={13} /> 我的下一場賽事
+                            </div>
+                            {upcomingMatches.length > 0 ? (
+                                <>
+                                    <h4 className="text-base sm:text-lg font-black text-white">
+                                        VS {upcomingMatches[0].opponentName}
+                                    </h4>
+                                    <p className="text-xs text-slate-400 font-medium mt-1">
+                                        {upcomingMatches[0].tournamentName}
+                                        {upcomingMatches[0].court ? ` · ${upcomingMatches[0].court}` : ''}
+                                        {upcomingMatches[0].date ? ` · ${upcomingMatches[0].date}` : ''}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <h4 className="text-base font-black text-white">隨時備戰下一場聯賽</h4>
+                                    <p className="text-xs text-slate-400 font-medium mt-0.5">目前 Elo 戰力：{activeStudent?.totalPoints ?? activeStudent?.points ?? 1000} 分</p>
+                                </>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/league')}
+                            className="text-xs font-bold text-slate-400 hover:text-white flex items-center gap-0.5 shrink-0"
+                        >
+                            前往聯賽 <ChevronRight size={14} />
+                        </button>
+                    </div>
+
+                    <div className="relative z-10 flex flex-wrap gap-2">
+                        {setShowPlayerCard && activeStudent && (
+                            <button
+                                type="button"
+                                onClick={() => setShowPlayerCard(activeStudent)}
+                                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                            >
+                                <CreditCard size={15} /> 查看／下載我的 FIFA 球員卡
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* 2. 每日自主練習打卡（Duolingo 式連續練習火焰 🔥） */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                            practiceStats.practicedToday ? 'bg-orange-100 text-orange-600' : 'bg-slate-100 text-slate-500'
+                        }`}>
+                            <Flame size={20} className={practiceStats.practicedToday ? 'fill-orange-500 text-orange-600' : ''} />
+                        </div>
+                        <div>
+                            <h4 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                                每日自主練習打卡
+                                <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-600 border border-orange-200 text-[11px] font-black tabular-nums">
+                                    連續 {practiceStats.streakDays} 天 🔥
+                                </span>
+                            </h4>
+                            <p className="text-xs text-slate-500 font-medium mt-0.5">
+                                課餘在家練完點一下打卡，累積自主練習 XP（累計 {practiceStats.totalSessions} 次 · +{practiceStats.totalPracticeXp} XP）
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {HOME_PRACTICE_DRILLS.map((drill) => {
+                        const doneToday = practiceStats.todayDrills.includes(drill.id);
+                        const isBusy = savingDrillId === drill.id;
+                        return (
+                            <button
+                                key={drill.id}
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleCheckInHomePractice(drill)}
+                                className={`p-3.5 rounded-xl border text-left transition-all active:scale-[0.98] flex flex-col justify-between gap-2 ${
+                                    doneToday
+                                        ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
+                                        : 'bg-slate-50/70 border-slate-200 hover:border-blue-400 hover:bg-blue-50/30 text-slate-800'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between gap-1">
+                                    <span className="text-xs font-black flex items-center gap-1.5">
+                                        {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Dumbbell size={13} className={doneToday ? 'text-emerald-600' : 'text-blue-600'} />}
+                                        {drill.label}
+                                    </span>
+                                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${
+                                        doneToday ? 'bg-emerald-600 text-white' : 'bg-blue-100 text-blue-700'
+                                    }`}>
+                                        {doneToday ? '今日完成' : `+${drill.xp} XP`}
+                                    </span>
+                                </div>
+                                <span className="text-[11px] text-slate-500 font-medium">{drill.desc}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* 3. 近期實戰戰績卡（My Match Feed） */}
+            {recentMatches.length > 0 && (
+                <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+                    <div className="flex items-center justify-between">
+                        <h4 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-2">
+                            <Sparkles size={16} className="text-blue-600" /> 近期實戰戰績（最近 {recentMatches.length} 場）
+                        </h4>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/league')}
+                            className="text-xs font-bold text-slate-400 hover:text-blue-600 flex items-center gap-0.5"
+                        >
+                            全部戰績 <ChevronRight size={14} />
+                        </button>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                        {recentMatches.map((m) => (
+                            <div key={m.id} className="py-2.5 flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${
+                                        m.isWin ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                                    }`}>
+                                        {m.isWin ? '勝' : '負'}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-black text-slate-800 truncate">vs {m.opponentName}</div>
+                                        <div className="text-[11px] text-slate-400 font-medium truncate">
+                                            {m.tournamentName}{m.date ? ` · ${m.date}` : ''}{m.gameScoresStr ? ` · ${m.gameScoresStr}` : ''}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="text-base font-black font-mono tabular-nums text-slate-900 shrink-0">
+                                    {m.myGames} - {m.oppGames}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
                 </div>
             )}
 

@@ -1307,7 +1307,7 @@ function MainApp() {
 
           {!viewingStudent && role && (
             <Routes>
-              <Route path="/" element={<Navigate to="/competitions" replace />} />
+              <Route path="/" element={<Navigate to={role === 'student' ? '/my-dashboard' : '/competitions'} replace />} />
               <Route
                 path="/my-dashboard"
                 element={
@@ -1317,6 +1317,7 @@ function MainApp() {
                       rankedStudents={rankedStudents}
                       playerDashboardData={playerDashboardData}
                       setViewingBadge={setViewingBadge}
+                      setShowPlayerCard={setShowPlayerCard}
                       tacticalShots={tacticalShots}
                       role={role}
                       handleCheerMatch={handleCheerMatch}
@@ -1331,6 +1332,7 @@ function MainApp() {
                       handleReplyJournalEntry={handleReplyJournalEntry}
                       attendanceLogs={attendanceLogs}
                       leagueMatches={leagueMatches}
+                      schedules={schedules}
                       achievements={achievements}
                       assessments={assessments}
                       appId={appId}

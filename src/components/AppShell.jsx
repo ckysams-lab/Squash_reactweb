@@ -438,10 +438,59 @@ export default function AppShell({
           </div>
         )}
 
-        <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto pb-24">
+        <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto pb-28 md:pb-24">
           {children}
         </div>
       </main>
+
+      {/* 手機端原生風格底部 5 大導覽列（支援 iPhone Safe Area） */}
+      <nav
+        aria-label="手機底部導覽"
+        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+          {(role === 'student'
+            ? [
+                { to: '/my-dashboard', label: '主頁', icon: UserCheck },
+                { to: '/schedules', label: '日程', icon: CalendarIcon },
+                { to: '/league', label: '聯賽', icon: Swords },
+                { to: '/rankings', label: '排行', icon: Trophy },
+                { to: '/feed', label: '動態', icon: MessageSquare },
+              ]
+            : [
+                { to: '/dashboard', label: '概況', icon: LayoutDashboard },
+                { to: '/admin/attendance', label: '點名', icon: ClipboardCheck },
+                { to: '/league', label: '聯賽', icon: Swords },
+                { to: '/rankings', label: '排行', icon: Trophy },
+                { to: '/admin/students', label: '隊員', icon: Users },
+              ]
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = location.pathname === item.to;
+            return (
+              <button
+                key={item.to}
+                type="button"
+                onClick={() => navigate(item.to)}
+                className="relative flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
+                style={{ color: active ? 'var(--theme-accent)' : '#64748b' }}
+              >
+                {active && (
+                  <span
+                    className="absolute top-0 w-7 h-[2.5px] rounded-b-full"
+                    style={{ backgroundColor: 'var(--theme-accent)' }}
+                  />
+                )}
+                <Icon size={19} strokeWidth={active ? 2.4 : 1.9} />
+                <span className={`text-[10px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* iOS Safari 加入主畫面引導視窗 */}
       {showIosInstallGuide && (

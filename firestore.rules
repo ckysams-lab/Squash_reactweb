@@ -130,9 +130,10 @@ service cloud.firestore {
             isStudentOf(appId)
             && authEmail() != ''
             && resource.data.get('authEmail', '').lower() == authEmail()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'seasonGoal', 'mustChangePassword', 'passwordUpdatedAt', 'lastUpdated'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['featuredBadges', 'seasonGoal', 'practiceLogs', 'mustChangePassword', 'passwordUpdatedAt', 'lastUpdated'])
             && (!('featuredBadges' in request.resource.data) || (request.resource.data.featuredBadges is list && request.resource.data.featuredBadges.size() <= 3))
             && (!('seasonGoal' in request.resource.data) || (request.resource.data.seasonGoal is string && request.resource.data.seasonGoal.size() <= 500))
+            && (!('practiceLogs' in request.resource.data) || (request.resource.data.practiceLogs is list && request.resource.data.practiceLogs.size() <= 60))
             && (!('mustChangePassword' in request.resource.data) || request.resource.data.mustChangePassword is bool)
           );
       }
