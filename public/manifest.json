@@ -1,15 +1,54 @@
 {
+  "id": "/",
   "short_name": "正覺壁球",
-  "name": "正覺壁球管理系統",
+  "name": "正覺壁球校隊管理系統 — SQUASH PRO",
+  "description": "專業壁球校隊管理、PSA 裁判控制台、聯賽積分、訓練點名與即時通知系統",
+  "lang": "zh-HK",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0f172a",
+  "background_color": "#0f172a",
+  "categories": ["sports", "education", "productivity"],
   "icons": [
     {
       "src": "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ],
-  "start_url": "/",
-  "display": "standalone",
-  "theme_color": "#2563eb",
-  "background_color": "#ffffff"
+  "shortcuts": [
+    {
+      "name": "球場快速點名",
+      "short_name": "快速點名",
+      "description": "直接開啟地下室離線點名介面",
+      "url": "/admin/attendance"
+    },
+    {
+      "name": "訓練日程表",
+      "short_name": "日程表",
+      "description": "查看訓練時間、報名出席或請假",
+      "url": "/schedules"
+    },
+    {
+      "name": "聯賽中心",
+      "short_name": "聯賽",
+      "description": "檢視聯賽積分表、淘汰賽簽表與裁判台",
+      "url": "/league"
+    },
+    {
+      "name": "積分排行榜",
+      "short_name": "排行榜",
+      "description": "即時 Elo 戰力排名與球員卡",
+      "url": "/rankings"
+    }
+  ]
 }

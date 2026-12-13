@@ -2,10 +2,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Activity, Archive, Award, Calendar as CalendarIcon, ChevronRight,
-  ClipboardCheck, Clock, Crown, DollarSign, Download,
+  Activity, AlertTriangle, Archive, Award, Bell, BellRing, Calendar as CalendarIcon, ChevronRight,
+  ClipboardCheck, Clock, CloudUpload, Crown, DollarSign, Download,
   Layers, LayoutDashboard, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
-  Settings2, ShieldCheck, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
+  Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
 
 const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
@@ -95,13 +95,29 @@ export default function AppShell({
   handleLogout,
   viewingStudent,
   isUpdating,
+  visibleBannerAlerts = [],
+  dismissBannerAlert,
+  notifPermission = 'default',
+  requestNotificationPermission,
+  onOpenUrgentAlertModal,
+  offlineQueueCount = 0,
+  onSyncOfflineQueue,
   children,
 }) {
+  const navigate = useNavigate();
   const location = useLocation();
   const pageTitle = viewingStudent ? '球員個人檔案' : (ROUTE_TITLES[location.pathname] || '正覺壁球管理系統');
 
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone === true);
+  const isIosDevice =
+    typeof navigator !== 'undefined' && /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  const canShowIosInstall = isIosDevice && !isStandalone;
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -121,12 +137,17 @@ export default function AppShell({
   }, []);
 
   const handleInstallPwa = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try {
-      await deferredInstallPrompt.userChoice;
-    } finally {
-      setDeferredInstallPrompt(null);
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } finally {
+        setDeferredInstallPrompt(null);
+      }
+      return;
+    }
+    if (canShowIosInstall) {
+      setShowIosInstallGuide(true);
     }
   };
 
@@ -265,18 +286,66 @@ export default function AppShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isOffline && (
-              <div className="flex items-center gap-1.5 text-amber-700 text-xs font-medium bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
+              <div className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
                 <WifiOff size={12} />
-                <span className="hidden sm:inline">離線模式</span>
+                <span className="hidden sm:inline">地下室離線</span>
+                {offlineQueueCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 text-[10px] font-black tabular-nums">
+                    {offlineQueueCount}
+                  </span>
+                )}
               </div>
             )}
-            {deferredInstallPrompt && (
+            {!isOffline && offlineQueueCount > 0 && (
               <button
+                type="button"
+                onClick={onSyncOfflineQueue}
+                className="flex items-center gap-1.5 text-blue-700 text-xs font-bold bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition-colors"
+                title="點擊立即同步地下室離線點名"
+              >
+                <CloudUpload size={12} />
+                <span className="hidden sm:inline">同步點名</span>
+                <span className="tabular-nums font-black">{offlineQueueCount}</span>
+              </button>
+            )}
+            {role === 'admin' && onOpenUrgentAlertModal && (
+              <button
+                type="button"
+                onClick={onOpenUrgentAlertModal}
+                className="flex items-center gap-1.5 text-rose-700 text-xs font-bold bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition-colors"
+                title="發送暴雨／颱風／改期緊急推播"
+              >
+                <Megaphone size={12} />
+                <span className="hidden sm:inline">緊急推播</span>
+              </button>
+            )}
+            {requestNotificationPermission && (
+              <button
+                type="button"
+                onClick={requestNotificationPermission}
+                className={`relative flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border transition-colors ${
+                  notifPermission === 'granted'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+                title={
+                  notifPermission === 'granted'
+                    ? '已開啟暴雨／改期推播通知'
+                    : '點擊開啟手機推播通知（暴雨停課／改期提醒）'
+                }
+              >
+                {notifPermission === 'granted' ? <BellRing size={12} /> : <Bell size={12} />}
+                <span className="hidden lg:inline">{notifPermission === 'granted' ? '推播已開' : '開啟通知'}</span>
+              </button>
+            )}
+            {(deferredInstallPrompt || canShowIosInstall) && (
+              <button
+                type="button"
                 onClick={handleInstallPwa}
                 className="flex items-center gap-1.5 text-blue-700 text-xs font-semibold bg-blue-50 hover:bg-blue-100 border border-blue-200/80 px-2.5 py-1 rounded-lg transition-colors"
-                title="安裝至平板或手機主畫面"
+                title="安裝至手機或平板主畫面（支援離線開啟）"
               >
                 <Download size={12} />
                 <span className="hidden sm:inline">安裝 App</span>
@@ -295,10 +364,125 @@ export default function AppShell({
           </div>
         </header>
 
+        {/* 全站置頂緊急廣播橫幅（暴雨／颱風／改期） */}
+        {visibleBannerAlerts.length > 0 && (
+          <div className="px-4 sm:px-6 lg:px-8 pt-4 max-w-7xl mx-auto space-y-2">
+            {visibleBannerAlerts.map((alert) => {
+              const isCritical = alert.severity === 'critical';
+              const isWarning = alert.severity === 'warning';
+              return (
+                <div
+                  key={alert.id}
+                  className={`rounded-2xl border px-4 py-3.5 shadow-sm flex items-start justify-between gap-3 animate-in slide-in-from-top-2 ${
+                    isCritical
+                      ? 'bg-rose-600 text-white border-rose-700'
+                      : isWarning
+                      ? 'bg-amber-50 text-amber-950 border-amber-300'
+                      : 'bg-blue-600 text-white border-blue-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-black">{alert.title}</span>
+                        {alert.targetClass && alert.targetClass !== 'ALL' && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              isWarning ? 'bg-amber-200/80 text-amber-900' : 'bg-white/20 text-white'
+                            }`}
+                          >
+                            {alert.targetClass}
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-xs mt-1 leading-relaxed ${isWarning ? 'text-amber-900/90' : 'text-white/90'}`}>
+                        {alert.message}
+                      </p>
+                      {alert.targetUrl && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(alert.targetUrl)}
+                          className={`mt-2 text-xs font-black underline underline-offset-2 ${
+                            isWarning ? 'text-amber-900' : 'text-white'
+                          }`}
+                        >
+                          查看最新安排 →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {dismissBannerAlert && (
+                    <button
+                      type="button"
+                      onClick={() => dismissBannerAlert(alert.id)}
+                      className={`p-1.5 rounded-lg shrink-0 transition-colors ${
+                        isWarning ? 'hover:bg-amber-200/70 text-amber-800' : 'hover:bg-white/15 text-white/80'
+                      }`}
+                      title="暫時收起通知"
+                    >
+                      <X size={16} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         <div className="px-4 sm:px-6 lg:px-8 py-6 max-w-7xl mx-auto pb-24">
           {children}
         </div>
       </main>
+
+      {/* iOS Safari 加入主畫面引導視窗 */}
+      {showIosInstallGuide && (
+        <div
+          className="fixed inset-0 z-[450] bg-slate-900/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setShowIosInstallGuide(false)}
+        >
+          <div
+            className="bg-white rounded-3xl w-full max-w-sm p-6 shadow-2xl space-y-4 border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                  <Smartphone size={18} />
+                </div>
+                <h3 className="text-base font-black text-slate-900">安裝至 iPhone 主畫面</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowIosInstallGuide(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed font-medium">
+              安裝後即可像原生 App 一樣全螢幕開啟、支援地下室離線點名與暴雨／改期推播通知：
+            </p>
+            <ol className="space-y-2.5 text-xs font-bold text-slate-700 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <li className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center shrink-0">1</span>
+                <span>點擊 Safari 底部工具列的 <Share size={13} className="inline text-blue-600 mx-0.5" />「分享」按鈕</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center shrink-0">2</span>
+                <span>往下滑選擇「加入主畫面」並按右上角「新增」</span>
+              </li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => setShowIosInstallGuide(false)}
+              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-black"
+            >
+              我知道了
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

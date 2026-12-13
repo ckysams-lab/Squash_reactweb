@@ -1,14 +1,23 @@
 // src/pages/AttendancePage.jsx (Version 2.0 - Court-side Mobile UX, Backfill Dates, Present/Late/Excused & RSVP Sync)
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ClipboardCheck, Clock, Star, MapPin, Info, Save,
   Loader2, FileBarChart, Download, Filter, CheckCircle2,
-  LayoutGrid, List, Search, CheckSquare, RotateCcw, Calendar as CalendarIcon, AlertCircle, Trash2
+  LayoutGrid, List, Search, CheckSquare, RotateCcw, Calendar as CalendarIcon, AlertCircle, Trash2,
+  WifiOff, CloudUpload
 } from 'lucide-react';
 import { collection, doc, writeBatch, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { sanitizeCsvCell } from '../utils/helpers';
 import { isStudentInTrainingClass } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
+import {
+  loadOfflineQueue,
+  enqueueOfflineAttendanceBatch,
+  countQueuedRecords,
+  buildQueuedLogLookup,
+  OFFLINE_QUEUE_CHANGED_EVENT,
+} from '../features/attendance/offlineQueue';
+import { flushOfflineAttendanceQueue } from '../features/attendance/offlineSync';
 
 const STATUS_META = {
   present: { label: '出席', short: 'v', bg: 'bg-emerald-500', softBg: 'bg-emerald-50 border-emerald-300 text-emerald-700', badge: 'bg-emerald-100 text-emerald-700' },
@@ -36,6 +45,49 @@ export default function AttendancePage({
   // { [studentId]: 'present' | 'late' | 'excused' }
   const [pendingMap, setPendingMap] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const [offlineQueue, setOfflineQueue] = useState(() => loadOfflineQueue());
+  const [isSyncingQueue, setIsSyncingQueue] = useState(false);
+
+  useEffect(() => {
+    const refreshQueue = () => setOfflineQueue(loadOfflineQueue());
+    const onOnline = () => {
+      setIsOffline(false);
+      refreshQueue();
+    };
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, refreshQueue);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, refreshQueue);
+    };
+  }, []);
+
+  const totalQueuedRecords = useMemo(() => countQueuedRecords(offlineQueue), [offlineQueue]);
+
+  const handleManualSyncOffline = async () => {
+    if (isOffline) {
+      toast.warning('目前仍處於無訊號離線狀態，離開地下室恢復網絡後將自動同步！');
+      return;
+    }
+    setIsSyncingQueue(true);
+    try {
+      const { syncedRecords, remainingBatches } = await flushOfflineAttendanceQueue({ db, fallbackAppId: appId });
+      setOfflineQueue(loadOfflineQueue());
+      if (syncedRecords > 0) {
+        toast.success(`已將 ${syncedRecords} 筆地下室離線點名紀錄同步至雲端！`);
+      } else if (remainingBatches === 0) {
+        toast.info('所有離線點名紀錄皆已同步完成。');
+      } else {
+        toast.warning('同步暫未完成，請確認網絡穩定後再試。');
+      }
+    } finally {
+      setIsSyncingQueue(false);
+    }
+  };
 
   // 找出所選日期的所有排定訓練
   const matchingSchedules = useMemo(
@@ -59,7 +111,7 @@ export default function AttendancePage({
     || (attendanceClassFilter !== 'ALL' ? attendanceClassFilter : '一般練習');
   const effectiveLocation = activeSchedule?.location || '學校壁球場';
 
-  // 建立學生於所選日期 + 班別的已儲存點名紀錄索引
+  // 建立學生於所選日期 + 班別的已儲存點名紀錄索引（合併雲端 + 地下室離線暫存佇列）
   const existingLogByStudent = useMemo(() => {
     const map = {};
     attendanceLogs.forEach((log) => {
@@ -67,8 +119,12 @@ export default function AttendancePage({
         map[log.studentId] = log;
       }
     });
+    const queuedForSession = buildQueuedLogLookup(offlineQueue, selectedDate, effectiveTrainingClass);
+    Object.entries(queuedForSession).forEach(([sid, entry]) => {
+      map[sid] = entry;
+    });
     return map;
-  }, [attendanceLogs, selectedDate, effectiveTrainingClass]);
+  }, [attendanceLogs, offlineQueue, selectedDate, effectiveTrainingClass]);
 
   // 取得該場次學員預先提交的 RSVP 狀態（由 studentId 對應）
   const rsvpByStudentId = useMemo(() => {
@@ -151,21 +207,50 @@ export default function AttendancePage({
     }
 
     setIsSaving(true);
+    const preparedEntries = entries
+      .map(([studentId, status]) => {
+        const student = students.find((s) => s.id === studentId);
+        if (!student) return null;
+        const existing = existingLogByStudent[studentId];
+        return {
+          studentId: student.id,
+          name: student.name,
+          class: student.class || '',
+          classNo: student.classNo ?? '',
+          status,
+          existingLogId: existing && !existing.offlineQueued ? existing.id : null,
+        };
+      })
+      .filter(Boolean);
+
+    // 若處於地下室無訊號離線狀態，直接秒存至本機離線佇列，恢復訊號後自動上傳
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const nextQueue = enqueueOfflineAttendanceBatch({
+        appId,
+        date: selectedDate,
+        trainingClass: effectiveTrainingClass,
+        location: effectiveLocation,
+        entries: preparedEntries,
+      });
+      setOfflineQueue(nextQueue);
+      setPendingMap({});
+      setIsSaving(false);
+      toast.info(`已離線暫存 ${preparedEntries.length} 筆點名紀錄！離開地下室恢復訊號後會自動同步至雲端。`);
+      return;
+    }
+
     try {
       const batch = writeBatch(db);
       const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'attendance_logs');
 
-      entries.forEach(([studentId, status]) => {
-        const student = students.find((s) => s.id === studentId);
-        if (!student) return;
-        const existing = existingLogByStudent[studentId];
-        const targetRef = existing ? doc(colRef, existing.id) : doc(colRef);
+      preparedEntries.forEach((entry) => {
+        const targetRef = entry.existingLogId ? doc(colRef, entry.existingLogId) : doc(colRef);
         batch.set(targetRef, {
-          studentId: student.id,
-          name: student.name,
-          class: student.class,
-          classNo: student.classNo,
-          status, // 'present' | 'late' | 'excused'
+          studentId: entry.studentId,
+          name: entry.name,
+          class: entry.class,
+          classNo: entry.classNo,
+          status: entry.status, // 'present' | 'late' | 'excused'
           trainingClass: effectiveTrainingClass,
           date: selectedDate,
           location: effectiveLocation,
@@ -173,12 +258,25 @@ export default function AttendancePage({
         });
       });
 
-      await batch.commit();
-      toast.success(`成功儲存 ${entries.length} 筆（${selectedDate} ${effectiveTrainingClass}）點名紀錄！`);
+      // 5 秒逾時保護：若地下室訊號極弱導致連線卡住，自動無縫轉存至離線佇列
+      await Promise.race([
+        batch.commit(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('OFFLINE_TIMEOUT')), 5000)),
+      ]);
+      toast.success(`成功儲存 ${preparedEntries.length} 筆（${selectedDate} ${effectiveTrainingClass}）點名紀錄！`);
       setPendingMap({});
     } catch (err) {
-      console.error('Batch attendance save failed:', err);
-      toast.error('儲存失敗，請檢查網絡或權限。');
+      console.warn('Batch attendance save fell back to offline queue:', err);
+      const nextQueue = enqueueOfflineAttendanceBatch({
+        appId,
+        date: selectedDate,
+        trainingClass: effectiveTrainingClass,
+        location: effectiveLocation,
+        entries: preparedEntries,
+      });
+      setOfflineQueue(nextQueue);
+      setPendingMap({});
+      toast.info(`網絡訊號不穩，已安全轉存 ${preparedEntries.length} 筆點名至本機離線佇列，稍後自動同步！`);
     } finally {
       setIsSaving(false);
     }
@@ -247,6 +345,46 @@ export default function AttendancePage({
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-500 font-bold">
+      {/* 地下室離線模式 / 待同步點名狀態條 */}
+      {(isOffline || totalQueuedRecords > 0) && (
+        <div
+          className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs ${
+            isOffline
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-blue-50 border-blue-200 text-blue-900'
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div className={`p-2 rounded-xl shrink-0 ${isOffline ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+              {isOffline ? <WifiOff size={18} /> : <CloudUpload size={18} />}
+            </div>
+            <div>
+              <h4 className="text-sm font-black">
+                {isOffline
+                  ? '地下室離線點名模式已啟動 — 可照常點名，資料自動安全暫存本機'
+                  : `偵測到 ${totalQueuedRecords} 筆離線點名待同步至雲端`}
+              </h4>
+              <p className="text-xs font-medium opacity-80 mt-0.5">
+                {isOffline
+                  ? `目前已暫存 ${totalQueuedRecords} 筆離線點名，離開球場恢復訊號後會自動同步。`
+                  : '網絡已恢復，點擊右側按鈕或稍候系統自動完成雲端同步。'}
+              </p>
+            </div>
+          </div>
+          {totalQueuedRecords > 0 && (
+            <button
+              type="button"
+              onClick={handleManualSyncOffline}
+              disabled={isSyncingQueue || isOffline}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shrink-0 disabled:opacity-50 transition-colors"
+            >
+              {isSyncingQueue ? <Loader2 size={14} className="animate-spin" /> : <CloudUpload size={14} />}
+              {isOffline ? '等待恢復訊號' : `立即同步 (${totalQueuedRecords})`}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 頂部日程與日期選擇看板 */}
       <div className={`p-6 sm:p-8 rounded-2xl text-white flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 shadow-sm border relative overflow-hidden transition-all ${activeSchedule ? 'bg-slate-900 border-slate-800' : 'bg-slate-800 border-slate-700'}`}>
         <div className="absolute -right-20 -bottom-20 opacity-10 rotate-12 pointer-events-none">

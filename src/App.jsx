@@ -18,8 +18,15 @@ import { db, firebaseConfig, createUserWithEmailAndPassword } from './firebase';
 import { FeedbackProvider, useFeedback } from './context/FeedbackContext';
 import { useFirebaseData } from './hooks/useFirebaseData';
 import { useAuthSession } from './hooks/useAuthSession';
+import { useUrgentAlerts } from './hooks/useUrgentAlerts';
 import { buildStudentAuthEmail } from './features/accounts/utils';
 import { calculateMatchEloSettlement } from './features/league/elo';
+import {
+  loadOfflineQueue,
+  countQueuedRecords,
+  OFFLINE_QUEUE_CHANGED_EVENT,
+} from './features/attendance/offlineQueue';
+import { flushOfflineAttendanceQueue } from './features/attendance/offlineSync';
 import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses, extractBirthYear } from './features/classes/model';
 import {
   getAcademicYear, readCSVFile, compressImage, parseCsvRow
@@ -63,6 +70,7 @@ const EditPlayerModal = lazy(() => import('./components/EditPlayerModal'));
 const AddAwardModal = lazy(() => import('./components/AddAwardModal'));
 const AddTournamentModal = lazy(() => import('./components/AddTournamentModal'));
 const CreatePostModal = lazy(() => import('./components/CreatePostModal'));
+const UrgentAlertModal = lazy(() => import('./components/UrgentAlertModal'));
 
 const CURRENT_VERSION = APP_VERSION;
 
@@ -96,8 +104,46 @@ function MainApp() {
   const [showAddAwardModal, setShowAddAwardModal] = useState(false);
   const [editingAward, setEditingAward] = useState(null);
   const [showTournamentModal, setShowTournamentModal] = useState(false);
+  const [showUrgentAlertModal, setShowUrgentAlertModal] = useState(false);
   const [showAwardModal, setShowAwardModal] = useState(false);
   const [showcaseEditorOpen, setShowcaseEditorOpen] = useState(false);
+  const [offlineQueueCount, setOfflineQueueCount] = useState(() => countQueuedRecords(loadOfflineQueue()));
+
+  const {
+    allAlerts,
+    visibleBannerAlerts,
+    dismissBannerAlert,
+    notifPermission,
+    requestNotificationPermission,
+  } = useUrgentAlerts({ user, role, currentUserInfo, appId, toast });
+
+  const handleSyncOfflineQueue = useCallback(async (silent = false) => {
+    if (!user || role !== 'admin') return;
+    const { syncedRecords } = await flushOfflineAttendanceQueue({ db, fallbackAppId: appId });
+    setOfflineQueueCount(countQueuedRecords(loadOfflineQueue()));
+    if (syncedRecords > 0) {
+      toast.success(`網絡已恢復！已自動同步 ${syncedRecords} 筆離線點名紀錄至雲端。`);
+    } else if (!silent && countQueuedRecords(loadOfflineQueue()) > 0) {
+      toast.warning('暫時無法連線同步，請確認網絡後再試。');
+    }
+  }, [user, role, appId, toast]);
+
+  useEffect(() => {
+    const refresh = () => setOfflineQueueCount(countQueuedRecords(loadOfflineQueue()));
+    const onOnline = () => {
+      refresh();
+      handleSyncOfflineQueue(true);
+    };
+    window.addEventListener(OFFLINE_QUEUE_CHANGED_EVENT, refresh);
+    window.addEventListener('online', onOnline);
+    if (user && role === 'admin' && typeof navigator !== 'undefined' && navigator.onLine) {
+      handleSyncOfflineQueue(true);
+    }
+    return () => {
+      window.removeEventListener(OFFLINE_QUEUE_CHANGED_EVENT, refresh);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [user, role, handleSyncOfflineQueue]);
 
   const [editingStudent, setEditingStudent] = useState(null);
   const [viewingStudent, setViewingStudent] = useState(null);
@@ -1153,6 +1199,13 @@ function MainApp() {
         }}
         viewingStudent={viewingStudent}
         isUpdating={role === 'admin' && isUpdating}
+        visibleBannerAlerts={visibleBannerAlerts}
+        dismissBannerAlert={dismissBannerAlert}
+        notifPermission={notifPermission}
+        requestNotificationPermission={requestNotificationPermission}
+        onOpenUrgentAlertModal={() => setShowUrgentAlertModal(true)}
+        offlineQueueCount={role === 'admin' ? offlineQueueCount : 0}
+        onSyncOfflineQueue={() => handleSyncOfflineQueue(false)}
       >
         <LiveScoreboardDisplay liveMatches={liveMatches} TrophyIcon={TrophyIcon} rankedStudents={rankedStudents} />
 
@@ -1172,6 +1225,14 @@ function MainApp() {
             />
           )}
           {showTournamentModal && <AddTournamentModal onClose={() => setShowTournamentModal(false)} db={db} appId={appId} students={students} setSelectedTournament={setSelectedTournament} />}
+          {showUrgentAlertModal && (
+            <UrgentAlertModal
+              onClose={() => setShowUrgentAlertModal(false)}
+              appId={appId}
+              availableClasses={uniqueTrainingClasses.filter((c) => c !== 'ALL')}
+              allAlerts={allAlerts}
+            />
+          )}
           {showCreatePostModal && <CreatePostModal onClose={() => setShowCreatePostModal(false)} currentUserInfo={currentUserInfo} role={role} appId={appId} />}
           {showUmpirePanel && (
             <UmpirePanelModal
