@@ -193,15 +193,83 @@ export default function MonthlyStarsAdminPage({
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-400 mb-2 block">上傳全身照</label>
-              <div className="w-full aspect-[3/4] bg-white rounded-xl shadow-sm flex items-center justify-center overflow-hidden">
+              <label className="text-xs font-bold text-slate-400 mb-2 block">上傳照片與人像顯示方式</label>
+              <div className="w-full aspect-[4/3.6] bg-slate-100 rounded-xl shadow-sm flex items-center justify-center overflow-hidden relative border border-slate-200">
                 {malePhotoPreview ? (
-                  <img src={malePhotoPreview} alt="Preview" className="w-full h-full object-cover" />
+                  <>
+                    {(editData.maleWinner?.photoFit || 'contain') === 'contain' && (
+                      <img src={malePhotoPreview} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none" />
+                    )}
+                    <img
+                      src={malePhotoPreview}
+                      alt="Preview"
+                      className={`relative z-10 w-full h-full ${(editData.maleWinner?.photoFit || 'contain') === 'contain' ? 'object-contain' : 'object-cover'}`}
+                      style={
+                        (editData.maleWinner?.photoFit || 'contain') === 'cover'
+                          ? { objectPosition: `${editData.maleWinner?.photoPosX ?? 50}% ${editData.maleWinner?.photoPosY ?? 22}%` }
+                          : undefined
+                      }
+                    />
+                  </>
                 ) : (
                   <span className="text-slate-300"><ImageIcon size={48} /></span>
                 )}
               </div>
               <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload('maleWinner', e.target.files[0])} className="mt-2 text-xs w-full" />
+              {malePhotoPreview && (
+                <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 space-y-2.5">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleFieldChange('maleWinner', 'photoFit', 'contain')}
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                        (editData.maleWinner?.photoFit || 'contain') === 'contain'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      完整顯示（不裁切人臉）
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFieldChange('maleWinner', 'photoFit', 'cover')}
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                        editData.maleWinner?.photoFit === 'cover'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      滿版裁切（自訂人臉位置）
+                    </button>
+                  </div>
+                  {editData.maleWinner?.photoFit === 'cover' && (
+                    <div className="grid grid-cols-2 gap-3 text-[11px] font-bold text-slate-500">
+                      <label className="space-y-1">
+                        <span>上下焦點 ({editData.maleWinner?.photoPosY ?? 22}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={editData.maleWinner?.photoPosY ?? 22}
+                          onChange={(e) => handleFieldChange('maleWinner', 'photoPosY', Number(e.target.value))}
+                          className="w-full accent-blue-600"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>左右焦點 ({editData.maleWinner?.photoPosX ?? 50}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={editData.maleWinner?.photoPosX ?? 50}
+                          onChange={(e) => handleFieldChange('maleWinner', 'photoPosX', Number(e.target.value))}
+                          className="w-full accent-blue-600"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -237,15 +305,83 @@ export default function MonthlyStarsAdminPage({
               />
             </div>
             <div>
-              <label className="text-xs font-bold text-slate-400 mb-2 block">上傳全身照</label>
-              <div className="w-full aspect-[3/4] bg-white rounded-xl shadow-sm flex items-center justify-center overflow-hidden">
+              <label className="text-xs font-bold text-slate-400 mb-2 block">上傳照片與人像顯示方式</label>
+              <div className="w-full aspect-[4/3.6] bg-slate-100 rounded-xl shadow-sm flex items-center justify-center overflow-hidden relative border border-slate-200">
                 {femalePhotoPreview ? (
-                  <img src={femalePhotoPreview} alt="Preview" className="w-full h-full object-cover" />
+                  <>
+                    {(editData.femaleWinner?.photoFit || 'contain') === 'contain' && (
+                      <img src={femalePhotoPreview} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none" />
+                    )}
+                    <img
+                      src={femalePhotoPreview}
+                      alt="Preview"
+                      className={`relative z-10 w-full h-full ${(editData.femaleWinner?.photoFit || 'contain') === 'contain' ? 'object-contain' : 'object-cover'}`}
+                      style={
+                        (editData.femaleWinner?.photoFit || 'contain') === 'cover'
+                          ? { objectPosition: `${editData.femaleWinner?.photoPosX ?? 50}% ${editData.femaleWinner?.photoPosY ?? 22}%` }
+                          : undefined
+                      }
+                    />
+                  </>
                 ) : (
                   <span className="text-slate-300"><ImageIcon size={48} /></span>
                 )}
               </div>
               <input type="file" accept="image/*" onChange={(e) => handlePhotoUpload('femaleWinner', e.target.files[0])} className="mt-2 text-xs w-full" />
+              {femalePhotoPreview && (
+                <div className="mt-3 p-3 bg-white rounded-xl border border-slate-200 space-y-2.5">
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleFieldChange('femaleWinner', 'photoFit', 'contain')}
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                        (editData.femaleWinner?.photoFit || 'contain') === 'contain'
+                          ? 'bg-pink-500 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      完整顯示（不裁切人臉）
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleFieldChange('femaleWinner', 'photoFit', 'cover')}
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                        editData.femaleWinner?.photoFit === 'cover'
+                          ? 'bg-pink-500 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      滿版裁切（自訂人臉位置）
+                    </button>
+                  </div>
+                  {editData.femaleWinner?.photoFit === 'cover' && (
+                    <div className="grid grid-cols-2 gap-3 text-[11px] font-bold text-slate-500">
+                      <label className="space-y-1">
+                        <span>上下焦點 ({editData.femaleWinner?.photoPosY ?? 22}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={editData.femaleWinner?.photoPosY ?? 22}
+                          onChange={(e) => handleFieldChange('femaleWinner', 'photoPosY', Number(e.target.value))}
+                          className="w-full accent-pink-500"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>左右焦點 ({editData.femaleWinner?.photoPosX ?? 50}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={editData.femaleWinner?.photoPosX ?? 50}
+                          onChange={(e) => handleFieldChange('femaleWinner', 'photoPosX', Number(e.target.value))}
+                          className="w-full accent-pink-500"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

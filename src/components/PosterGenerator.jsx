@@ -29,8 +29,19 @@ const PosterGenerator = React.forwardRef(({ data, schoolLogo }, ref) => {
                 {/* 男生每月之星 */}
                 <div style={{ width: '50%' }}>
                     <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#1d4ed8', marginBottom: '1rem', textAlign: 'center', margin: '0 0 1rem 0' }}>PLAYER OF THE MONTH (MALE)</h2>
-                    <div style={{ width: '100%', height: '500px', backgroundColor: '#e2e8f0' }}>
-                        {data.maleWinner.fullBodyPhotoUrl && <img src={data.maleWinner.fullBodyPhotoUrl} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} crossOrigin="anonymous"/>}
+                    <div style={{ width: '100%', height: '500px', backgroundColor: '#f1f5f9', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {data.maleWinner.fullBodyPhotoUrl && (
+                            <img
+                                src={data.maleWinner.fullBodyPhotoUrl}
+                                style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: (data.maleWinner.photoFit || 'contain') === 'contain' ? 'contain' : 'cover',
+                                    objectPosition: `${data.maleWinner.photoPosX ?? 50}% ${data.maleWinner.photoPosY ?? 22}%`,
+                                }}
+                                crossOrigin="anonymous"
+                            />
+                        )}
                     </div>
                     <h3 style={{ fontSize: '2.25rem', fontWeight: 'bold', margin: '1rem 0 0 0' }}>{data.maleWinner.studentName} <span style={{ fontSize: '1.5rem', color: '#64748b' }}>({data.maleWinner.studentClass})</span></h3>
                     <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -48,8 +59,19 @@ const PosterGenerator = React.forwardRef(({ data, schoolLogo }, ref) => {
                 {/* 女生每月之星 */}
                 <div style={{ width: '50%' }}>
                     <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#db2777', marginBottom: '1rem', textAlign: 'center', margin: '0 0 1rem 0' }}>PLAYER OF THE MONTH (FEMALE)</h2>
-                    <div style={{ width: '100%', height: '500px', backgroundColor: '#e2e8f0' }}>
-                         {data.femaleWinner.fullBodyPhotoUrl && <img src={data.femaleWinner.fullBodyPhotoUrl} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top' }} crossOrigin="anonymous"/>}
+                    <div style={{ width: '100%', height: '500px', backgroundColor: '#f1f5f9', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {data.femaleWinner.fullBodyPhotoUrl && (
+                            <img
+                                src={data.femaleWinner.fullBodyPhotoUrl}
+                                style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: (data.femaleWinner.photoFit || 'contain') === 'contain' ? 'contain' : 'cover',
+                                    objectPosition: `${data.femaleWinner.photoPosX ?? 50}% ${data.femaleWinner.photoPosY ?? 22}%`,
+                                }}
+                                crossOrigin="anonymous"
+                            />
+                        )}
                     </div>
                     <h3 style={{ fontSize: '2.25rem', fontWeight: 'bold', margin: '1rem 0 0 0' }}>{data.femaleWinner.studentName} <span style={{ fontSize: '1.5rem', color: '#64748b' }}>({data.femaleWinner.studentClass})</span></h3>
                      <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>

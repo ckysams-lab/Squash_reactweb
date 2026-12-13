@@ -57,14 +57,31 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                 {/* 裝飾性背景 */}
                 <div className={`absolute -top-24 -right-24 w-48 h-48 ${theme.glowBg} rounded-full opacity-50 blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-700`}></div>
 
-                {/* 照片區塊 */}
-                <div className="w-full h-80 bg-slate-100 relative flex items-center justify-center border-b border-slate-100 overflow-hidden">
+                {/* 照片區塊（預設完整顯示不裁切人臉＋柔和模糊底圖；若教練選擇滿版裁切則套用精準人臉焦點座標） */}
+                <div className="w-full aspect-[4/3.6] max-h-[420px] bg-slate-900/5 relative flex items-center justify-center border-b border-slate-100 overflow-hidden">
                     {winner.fullBodyPhotoUrl ? (
-                        <img 
-                            src={winner.fullBodyPhotoUrl} 
-                            alt={winner.studentName} 
-                            className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700" 
-                        />
+                        <>
+                            {(winner.photoFit || 'contain') === 'contain' && (
+                                <img
+                                    src={winner.fullBodyPhotoUrl}
+                                    alt=""
+                                    aria-hidden="true"
+                                    className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none"
+                                />
+                            )}
+                            <img
+                                src={winner.fullBodyPhotoUrl}
+                                alt={winner.studentName}
+                                className={`relative z-10 w-full h-full transition-transform duration-700 group-hover:scale-[1.03] ${
+                                    (winner.photoFit || 'contain') === 'contain' ? 'object-contain' : 'object-cover'
+                                }`}
+                                style={
+                                    (winner.photoFit || 'contain') === 'cover'
+                                        ? { objectPosition: `${winner.photoPosX ?? 50}% ${winner.photoPosY ?? 22}%` }
+                                        : undefined
+                                }
+                            />
+                        </>
                     ) : (
                         <div className="flex flex-col items-center text-slate-300">
                             <ImageIcon size={64} className="mb-2 opacity-50" />
@@ -72,7 +89,7 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                         </div>
                     )}
                     {/* 性別與獎項標籤 */}
-                    <div className={`absolute top-4 left-4 ${theme.badgeBg} text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center gap-2 tracking-widest`}>
+                    <div className={`absolute top-4 left-4 z-20 ${theme.badgeBg} text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center gap-2 tracking-widest`}>
                         <ThemeIcon size={14} /> 
                         {isMale ? '最佳男隊員' : '最佳女隊員'}
                     </div>
