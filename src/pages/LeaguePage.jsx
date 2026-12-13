@@ -778,48 +778,35 @@ export default function LeaguePage({
         }
       }
 
-      // 2. 首次完賽時進行積分結算（重複修改已完賽場次不重複扣加分）
+      // 2. 首次完賽時統一使用標準壁球 Elo 結算（循環賽 / 日常聯賽 / 淘汰賽一致套用；重複修改不重複扣加分）
       let eloNote = '';
       if (!wasAlreadyCompleted) {
-        if (match.matchType?.includes('round_robin')) {
-          const winnerStudent = students.find((s) => s.id === winnerId);
-          const loserStudent = students.find((s) => s.id === loserId);
-          if (winnerStudent && loserStudent) {
-            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', winnerStudent.id), {
-              points: increment(10),
+        const settlement = calculateMatchEloSettlement({
+          match,
+          totalP1: totalPoints1 || score1 * 11,
+          totalP2: totalPoints2 || score2 * 11,
+          score1,
+          score2,
+          students,
+          achievements: [],
+        });
+        if (!settlement.bothExternal) {
+          if (settlement.winner) {
+            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.winner.id), {
+              points: increment(settlement.winnerDelta),
               lastUpdated: serverTimestamp(),
             });
-            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', loserStudent.id), {
-              points: increment(-10),
+          }
+          if (settlement.loser) {
+            batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.loser.id), {
+              points: increment(settlement.loserDelta),
               lastUpdated: serverTimestamp(),
             });
-            eloNote = `（${winnerStudent.name} +10 / ${loserStudent.name} -10）`;
           }
-        } else if (!match.matchType?.includes('tournament')) {
-          const settlement = calculateMatchEloSettlement({
-            match,
-            totalP1: totalPoints1 || score1 * 11,
-            totalP2: totalPoints2 || score2 * 11,
-            score1,
-            score2,
-            students,
-            achievements: [],
-          });
-          if (!settlement.bothExternal) {
-            if (settlement.winner) {
-              batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.winner.id), {
-                points: increment(settlement.winnerDelta),
-                lastUpdated: serverTimestamp(),
-              });
-            }
-            if (settlement.loser) {
-              batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.loser.id), {
-                points: increment(settlement.loserDelta),
-                lastUpdated: serverTimestamp(),
-              });
-            }
-            eloNote = `（Elo 結算：${winnerName} ${settlement.winnerDelta >= 0 ? '+' : ''}${settlement.winnerDelta}）`;
-          }
+          const loserPart = settlement.loser
+            ? ` / ${settlement.loser.name} ${settlement.loserDelta}`
+            : '';
+          eloNote = `（Elo 結算：${winnerName} +${settlement.winnerDelta}${loserPart}）`;
         }
       }
 

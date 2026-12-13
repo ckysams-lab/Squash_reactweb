@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { BADGE_DATA } from '../constants/data';
 import { parseSquashClasses, isStudentInTrainingClass } from '../features/classes/model';
+import { calculateDirectMatchElo, MATCH_WEIGHTS } from '../features/league/elo';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function RankingPage({
@@ -216,8 +217,16 @@ export default function RankingPage({
   const totalP = gameScores.reduce((sum, g) => sum + (parseInt(g.p, 10) || 0), 0);
   const totalO = gameScores.reduce((sum, g) => sum + (parseInt(g.o, 10) || 0), 0);
   const totalPointsMatch = totalP + totalO;
-  const pointRatio = totalPointsMatch > 0 ? totalP / totalPointsMatch : 0.5;
-  const actualScorePlayer = totalPointsMatch > 0 ? Math.max(0, Math.min(1, (pointRatio - 0.3) / 0.4)) : 0.5;
+  const playerGames = gameScores.reduce((cnt, g) => {
+    const p = parseInt(g.p, 10);
+    const o = parseInt(g.o, 10);
+    return !Number.isNaN(p) && !Number.isNaN(o) && p > o ? cnt + 1 : cnt;
+  }, 0);
+  const oppGames = gameScores.reduce((cnt, g) => {
+    const p = parseInt(g.p, 10);
+    const o = parseInt(g.o, 10);
+    return !Number.isNaN(p) && !Number.isNaN(o) && o > p ? cnt + 1 : cnt;
+  }, 0);
 
   let currentOpponent = null;
   let oppRatingForPredict = 1000;
@@ -230,6 +239,20 @@ export default function RankingPage({
 
   const playerRatingForPredict = matchModalData?.totalPoints || 1000;
   const predictedWinRate = 1 / (1 + Math.pow(10, (oppRatingForPredict - playerRatingForPredict) / 400));
+  const selectedWeight = MATCH_WEIGHTS[matchType] || 1.0;
+
+  const eloPreview =
+    totalPointsMatch > 0
+      ? calculateDirectMatchElo({
+          playerRating: playerRatingForPredict,
+          oppRating: oppRatingForPredict,
+          playerGames,
+          oppGames,
+          playerTotalPoints: totalP,
+          oppTotalPoints: totalO,
+          weight: selectedWeight,
+        })
+      : null;
 
   let h2hP1Wins = 0;
   let h2hP2Wins = 0;
@@ -267,21 +290,25 @@ export default function RankingPage({
       opponentNameForAlert = externalOppName.trim() || '未知外部對手';
     }
 
-    const expectedScorePlayer = 1 / (1 + Math.pow(10, (oppRating - playerRating) / 400));
-    const baseK = 30;
-    const matchWeights = { internal_challenge: 1.0, friendly_match: 1.2, inter_school: 1.5, regional_elite: 2.0 };
-    const K = baseK * (matchWeights[matchType] || 1.0);
+    const settlement = calculateDirectMatchElo({
+      playerRating,
+      oppRating,
+      playerGames,
+      oppGames,
+      playerTotalPoints: totalP,
+      oppTotalPoints: totalO,
+      weight: MATCH_WEIGHTS[matchType] || 1.0,
+    });
 
-    const playerDeltaRaw = K * (actualScorePlayer - expectedScorePlayer);
-    const playerDelta = Math.round(playerDeltaRaw);
-    const oppDelta = Math.round(-playerDeltaRaw);
+    const playerDelta = settlement.playerDelta;
+    const oppDelta = settlement.oppDelta;
 
     if (typeof adjustPoints === 'function') {
       adjustPoints(player.id, playerDelta);
       if (!isExternal) adjustPoints(opponentId, oppDelta);
       toast.success(
-        `小分制 Elo 結算成功！\n${player.name}: ${playerDelta > 0 ? '+' + playerDelta : playerDelta} 分\n${
-          !isExternal ? opponentNameForAlert + ': ' + (oppDelta > 0 ? '+' + oppDelta : oppDelta) + ' 分' : '(外校生不紀錄積分)'
+        `標準壁球 Elo 結算成功（${playerGames}-${oppGames}）！\n${player.name}: ${playerDelta >= 0 ? '+' + playerDelta : playerDelta} 分\n${
+          !isExternal ? opponentNameForAlert + ': ' + (oppDelta >= 0 ? '+' + oppDelta : oppDelta) + ' 分' : '(外校生不紀錄積分)'
         }`
       );
     } else {
@@ -773,7 +800,7 @@ export default function RankingPage({
               </div>
 
               <div className="pt-2">
-                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 block">輸入每局分數 (小分制 Elo 必填)</label>
+                <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 block">輸入每局分數（以局數定勝負，同級對決固定有 ±16 分起跳變動）</label>
                 <div className="space-y-3 bg-slate-50 p-5 rounded-[1.5rem] border border-slate-200 shadow-inner">
                   <div className="flex text-[10px] font-black text-slate-400 uppercase tracking-widest text-center px-4 mb-2">
                     <div className="flex-1 text-blue-600 text-left">主角得分</div><div className="w-12">VS</div><div className="flex-1 text-orange-600 text-right">對手得分</div>
@@ -789,8 +816,26 @@ export default function RankingPage({
                 </div>
               </div>
             </div>
-            <div className="p-6 bg-slate-50 border-t flex justify-between items-center sticky bottom-0">
-              <div className="text-xs font-bold text-slate-400">表現評分: <span className="text-emerald-600 font-black">{(actualScorePlayer * 100).toFixed(1)} / 100</span></div>
+            <div className="p-6 bg-slate-50 border-t flex flex-wrap justify-between items-center gap-3 sticky bottom-0">
+              <div className="text-xs font-bold text-slate-500">
+                {eloPreview ? (
+                  <span className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-black tabular-nums">
+                      局數 {playerGames} - {oppGames}
+                    </span>
+                    <span className={`font-black tabular-nums ${eloPreview.playerDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      主角 {eloPreview.playerDelta >= 0 ? `+${eloPreview.playerDelta}` : eloPreview.playerDelta}
+                    </span>
+                    {!isExternal && (
+                      <span className={`font-black tabular-nums ${eloPreview.oppDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                        / 對手 {eloPreview.oppDelta >= 0 ? `+${eloPreview.oppDelta}` : eloPreview.oppDelta}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  '輸入局分後即時顯示預估 Elo 變動'
+                )}
+              </div>
               <div className="flex gap-2">
                 <button onClick={() => setMatchModalData(null)} className="px-6 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-200 transition-all">取消</button>
                 <button onClick={handleMatchSubmit} className="px-6 py-3 rounded-xl font-black bg-blue-600 text-white hover:bg-blue-700 shadow-md hover:shadow-lg transition-all">確認結算</button>
