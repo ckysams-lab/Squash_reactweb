@@ -4,17 +4,22 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   X, Activity, RotateCcw, Play, Pause, Flag, Crosshair, TrendingDown,
   ListChecks, Sun, Timer, Volume2, VolumeX, ArrowLeftRight, BarChart3,
-  AlertTriangle, Download, Plus, Trophy, ShieldAlert
+  AlertTriangle, Download, Plus, Trophy, ShieldAlert, Printer, Columns2, Ban
 } from 'lucide-react';
 import { collection, doc, serverTimestamp, addDoc, updateDoc, writeBatch, increment } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 import { sanitizeCsvCell } from '../utils/helpers';
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
+  SHOT_TYPES,
+  SHOT_TYPE_MAP,
+  WSF_INJURY_TIMERS,
   getBallPointStatus,
   buildWsfCallScript,
   computeLiveMatchStats,
+  buildWsfTwoColumnByGame,
 } from '../features/umpire/engine';
+import { printWsfOfficialScoresheet } from '../features/umpire/scoresheetPrint';
 
 /** 使用瀏覽器原生 Web Audio 播放清脆提示音（無需外部音效檔） */
 function playChime(freq = 880, duration = 0.18) {
@@ -68,13 +73,14 @@ const UmpirePanelModal = ({
   // 裁判輔助狀態
   const [swappedSides, setSwappedSides] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
-  const [rightTab, setRightTab] = useState('sheet'); // 'sheet' | 'stats'
+  const [rightTab, setRightTab] = useState('wsf_sheet'); // 'wsf_sheet' | 'sheet' | 'stats'
   const [wakeLockActive, setWakeLockActive] = useState(false);
 
-  // WSF 官方計時器（熱身 4:00 / 局間 1:30 / 傷停 3:00）
+  // WSF 官方計時器（熱身 4:00 / 局間 1:30 / Rule 14 自傷 3:00・碰撞 15:00・流血暫停正計時）
   const [timerLabel, setTimerLabel] = useState('90秒局間');
   const [timeLeft, setTimeLeft] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [timerCountUp, setTimerCountUp] = useState(false);
   const timerRef = useRef(null);
 
   // 目前正在執法的場次
@@ -115,9 +121,13 @@ const UmpirePanelModal = ({
     };
   }, []);
 
-  // 計時器倒數與 WSF 提示音（熱身半場 2:00、剩餘 15 秒、時間到）
+  // 計時器倒數／Rule 14.4 流血暫停正計時與 WSF 提示音
   useEffect(() => {
-    if (isTimerRunning && timeLeft > 0) {
+    if (isTimerRunning && timerCountUp) {
+      timerRef.current = setTimeout(() => {
+        setTimeLeft((prev) => prev + 1);
+      }, 1000);
+    } else if (isTimerRunning && timeLeft > 0) {
       timerRef.current = setTimeout(() => {
         const next = timeLeft - 1;
         setTimeLeft(next);
@@ -133,11 +143,11 @@ const UmpirePanelModal = ({
           setIsTimerRunning(false);
         }
       }, 1000);
-    } else if (timeLeft === 0) {
+    } else if (!timerCountUp && timeLeft === 0) {
       setIsTimerRunning(false);
     }
     return () => clearTimeout(timerRef.current);
-  }, [isTimerRunning, timeLeft, timerLabel, toast]);
+  }, [isTimerRunning, timeLeft, timerLabel, timerCountUp, toast]);
 
   const formatTime = (seconds) => {
     const m = Math.floor(seconds / 60);
@@ -145,7 +155,8 @@ const UmpirePanelModal = ({
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
-  const startPresetTimer = (seconds, label) => {
+  const startPresetTimer = (seconds, label, countUp = false) => {
+    setTimerCountUp(countUp);
     setTimerLabel(label);
     setTimeLeft(seconds);
     setIsTimerRunning(true);
@@ -458,8 +469,221 @@ const UmpirePanelModal = ({
     }
   };
 
+  // 1 秒快速球路標記（更新最後一筆 normal_win 的 shotType，零阻力不拖慢節奏）
+  const handleTagLastShot = async (match, shotId) => {
+    const logs = Array.isArray(match?.pointLog) ? [...match.pointLog] : [];
+    if (logs.length === 0) return;
+    const lastIdx = logs.length - 1;
+    const last = logs[lastIdx];
+    const meta = SHOT_TYPE_MAP[shotId];
+    if (!meta) return;
+
+    const toggled = last.shotType === shotId ? null : shotId;
+    logs[lastIdx] = {
+      ...last,
+      shotType: toggled,
+      cause: toggled ? (meta.kind === 'error' ? 'error' : 'winner') : last.cause,
+    };
+    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', match.id), {
+      pointLog: logs,
+    });
+  };
+
+  // 結算聯賽／淘汰賽（共用函式，供 Conduct Game / Conduct Match / RET / W/O 完賽呼叫）
+  const settleCompletedLeagueMatch = async (match, matchWinnerNum, finalGames1, finalGames2, finalGameScores, endReason = null) => {
+    if (!match.leagueMatchId) return;
+    const lMatch = leagueMatches.find((m) => m.id === match.leagueMatchId);
+    if (!lMatch) return;
+
+    const isP1Win = matchWinnerNum === 1;
+    const winnerId = isP1Win ? lMatch.player1Id : lMatch.player2Id;
+    const winnerName = isP1Win ? lMatch.player1Name : lMatch.player2Name;
+    const winnerSeed = isP1Win ? lMatch.player1Seed : lMatch.player2Seed;
+    const loserId = isP1Win ? lMatch.player2Id : lMatch.player1Id;
+    const loserName = isP1Win ? lMatch.player2Name : lMatch.player1Name;
+    const loserSeed = isP1Win ? lMatch.player2Seed : lMatch.player1Seed;
+
+    const gameScoresStr = (finalGameScores || []).map((g) => `${g.p1}-${g.p2}`).join(', ') + (endReason ? ` (${endReason.toUpperCase()})` : '');
+    const totalPoints1 = (finalGameScores || []).reduce((s, g) => s + (g.p1 || 0), 0);
+    const totalPoints2 = (finalGameScores || []).reduce((s, g) => s + (g.p2 || 0), 0);
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', lMatch.id), {
+      score1: finalGames1,
+      score2: finalGames2,
+      totalPoints1,
+      totalPoints2,
+      winnerId,
+      status: 'completed',
+      gameScoresStr,
+      endReason: endReason || null,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (lMatch.matchType?.includes('bracket')) {
+      if (lMatch.nextMatchId) {
+        const nextRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', lMatch.nextMatchId);
+        batch.update(
+          nextRef,
+          lMatch.nextMatchSlot === 'player1'
+            ? { player1Id: winnerId, player1Name: winnerName, player1Seed: winnerSeed ?? null }
+            : { player2Id: winnerId, player2Name: winnerName, player2Seed: winnerSeed ?? null }
+        );
+      }
+      if (lMatch.nextLoserMatchId) {
+        const loserRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', lMatch.nextLoserMatchId);
+        batch.update(
+          loserRef,
+          lMatch.nextLoserMatchSlot === 'player1'
+            ? { player1Id: loserId, player1Name: loserName, player1Seed: loserSeed ?? null }
+            : { player2Id: loserId, player2Name: loserName, player2Seed: loserSeed ?? null }
+        );
+      }
+    } else if (endReason !== 'walkover') {
+      const settlement = calculateMatchEloSettlement({
+        match: lMatch,
+        totalP1: totalPoints1 || finalGames1 * 11,
+        totalP2: totalPoints2 || finalGames2 * 11,
+        score1: finalGames1,
+        score2: finalGames2,
+        students: rankedStudents.length > 0 ? rankedStudents : students,
+        achievements: [],
+      });
+      if (!settlement.bothExternal) {
+        if (settlement.winner) {
+          batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.winner.id), {
+            points: increment(settlement.winnerDelta),
+            lastUpdated: serverTimestamp(),
+          });
+        }
+        if (settlement.loser) {
+          batch.update(doc(db, 'artifacts', appId, 'public', 'data', 'students', settlement.loser.id), {
+            points: increment(settlement.loserDelta),
+            lastUpdated: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    await batch.commit();
+  };
+
+  // WSF Rule 15.6.3 — Conduct Game (CG)：直接判違規方輸掉本局
+  const handleConductGame = async (match, offendingPlayerNum) => {
+    const offenderName = offendingPlayerNum === 1 ? match.player1 : match.player2;
+    const beneficiaryNum = offendingPlayerNum === 1 ? 2 : 1;
+    const beneficiaryName = beneficiaryNum === 1 ? match.player1 : match.player2;
+
+    const ok = await confirmDialog({
+      title: 'WSF Rule 15 — Conduct Game (判輸本局)',
+      message: `確定對 ${offenderName} 判罰 Conduct Game？本局將立即判由 ${beneficiaryName} 勝出。`,
+      confirmText: '確認判輸本局 (CG)',
+      danger: true,
+    });
+    if (!ok) return;
+
+    const currentGameNum = (match.games1 || 0) + (match.games2 || 0) + 1;
+    const newGameScores = [...(match.gameScores || []), { p1: match.score1 || 0, p2: match.score2 || 0, conductGame: true }];
+    const newGames1 = beneficiaryNum === 1 ? (match.games1 || 0) + 1 : (match.games1 || 0);
+    const newGames2 = beneficiaryNum === 2 ? (match.games2 || 0) + 1 : (match.games2 || 0);
+    const gamesNeededToWin = match.bestOf === 1 ? 1 : match.bestOf === 3 ? 2 : 3;
+
+    const logEntry = {
+      id: Date.now(),
+      game: currentGameNum,
+      p1Score: match.score1 || 0,
+      p2Score: match.score2 || 0,
+      actionBy: offendingPlayerNum,
+      type: 'conduct_game',
+      cause: 'conduct_game',
+      serveSide: match.serveSide || 'R',
+      handOut: false,
+      timestamp: new Date().toISOString(),
+    };
+
+    const isMatchWon = newGames1 >= gamesNeededToWin || newGames2 >= gamesNeededToWin;
+    const updatePayload = {
+      score1: 0,
+      score2: 0,
+      games1: newGames1,
+      games2: newGames2,
+      gameScores: newGameScores,
+      server: beneficiaryNum,
+      serveSide: 'R',
+      pointLog: [...(match.pointLog || []), logEntry],
+      ...(isMatchWon ? { matchWinner: beneficiaryNum } : {}),
+    };
+
+    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', match.id), updatePayload);
+    speakCall(`Conduct Game against ${offenderName}. Game to ${beneficiaryName}.`);
+
+    if (isMatchWon) {
+      playChime(1046, 0.45);
+      await settleCompletedLeagueMatch(match, beneficiaryNum, newGames1, newGames2, newGameScores, 'conduct_game');
+      toast.warning(`Conduct Game！${beneficiaryName} 贏得全場比賽。`);
+    } else {
+      startPresetTimer(90, '90秒局間', false);
+      toast.warning(`已判罰 Conduct Game：本局由 ${beneficiaryName} 勝出，進入 90 秒局間休息。`);
+    }
+  };
+
+  // WSF Rule 15.6.4 Conduct Match (CM) / Rule 14 Retired (RET) / Walkover (W/O)
+  const handleOfficialTermination = async (match, losingPlayerNum, reasonType) => {
+    const loserName = losingPlayerNum === 1 ? match.player1 : match.player2;
+    const winnerNum = losingPlayerNum === 1 ? 2 : 1;
+    const winnerName = winnerNum === 1 ? match.player1 : match.player2;
+    const labels = {
+      conduct_match: { title: 'WSF Rule 15 — Conduct Match (判負離場)', desc: `對 ${loserName} 判罰取消資格 (CM)` },
+      retired: { title: 'WSF Rule 14 — Retired (傷退完賽)', desc: `宣告 ${loserName} 因傷退賽 (RET)` },
+      walkover: { title: 'Walkover (棄權完賽)', desc: `宣告 ${loserName} 棄權 (W/O)` },
+    };
+    const meta = labels[reasonType] || labels.retired;
+
+    const ok = await confirmDialog({
+      title: meta.title,
+      message: `確定${meta.desc}？系統將立即判由 ${winnerName} 勝出並自動結算聯賽／晉級。`,
+      confirmText: '確認官方結算',
+      danger: true,
+    });
+    if (!ok) return;
+
+    const gamesNeededToWin = match.bestOf === 1 ? 1 : match.bestOf === 3 ? 2 : 3;
+    const finalGames1 = winnerNum === 1 ? gamesNeededToWin : (match.games1 || 0);
+    const finalGames2 = winnerNum === 2 ? gamesNeededToWin : (match.games2 || 0);
+    const finalGameScores =
+      (match.score1 || 0) > 0 || (match.score2 || 0) > 0
+        ? [...(match.gameScores || []), { p1: match.score1 || 0, p2: match.score2 || 0 }]
+        : (match.gameScores || []);
+
+    const logEntry = {
+      id: Date.now(),
+      game: (match.games1 || 0) + (match.games2 || 0) + 1,
+      p1Score: match.score1 || 0,
+      p2Score: match.score2 || 0,
+      actionBy: losingPlayerNum,
+      type: reasonType,
+      cause: reasonType,
+      serveSide: match.serveSide || 'R',
+      handOut: false,
+      timestamp: new Date().toISOString(),
+    };
+
+    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'live_matches', match.id), {
+      games1: finalGames1,
+      games2: finalGames2,
+      gameScores: finalGameScores,
+      matchWinner: winnerNum,
+      endReason: reasonType,
+      pointLog: [...(match.pointLog || []), logEntry],
+    });
+
+    playChime(1046, 0.45);
+    await settleCompletedLeagueMatch(match, winnerNum, finalGames1, finalGames2, finalGameScores, reasonType);
+    toast.success(`官方結算完成（${reasonType.toUpperCase()}）！由 ${winnerName} 勝出。`);
+  };
+
   const exportScoresheetCsv = (match) => {
-    const header = ['局數', '選手一得分', '選手二得分', '觸發選手', '判決/原因', '發球區', '換發球', '時間'];
+    const header = ['局數', '選手一得分', '選手二得分', '觸發選手', '判決/原因', '球路', '發球區', '換發球', '時間'];
     const rows = (match.pointLog || []).map((l) =>
       [
         `G${l.game || 1}`,
@@ -467,6 +691,7 @@ const UmpirePanelModal = ({
         String(l.p2Score),
         l.actionBy === 1 ? match.player1 : match.player2,
         l.cause || l.type,
+        l.shotType && SHOT_TYPE_MAP[l.shotType] ? SHOT_TYPE_MAP[l.shotType].label : '',
         l.serveSide || '',
         l.handOut ? 'H/O' : '',
         l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : '',
@@ -502,6 +727,11 @@ const UmpirePanelModal = ({
   };
 
   const liveStats = useMemo(() => computeLiveMatchStats(activeMatch?.pointLog || []), [activeMatch?.pointLog]);
+  const wsfTwoColGames = useMemo(() => buildWsfTwoColumnByGame(activeMatch?.pointLog || []), [activeMatch?.pointLog]);
+  const lastLogEntry = useMemo(() => {
+    const log = activeMatch?.pointLog || [];
+    return log.length > 0 ? log[log.length - 1] : null;
+  }, [activeMatch?.pointLog]);
   const callScript = useMemo(() => {
     if (!activeMatch) return null;
     const log = activeMatch.pointLog || [];
@@ -577,9 +807,19 @@ const UmpirePanelModal = ({
                 </button>
               )}
               <div className="h-3.5 w-px bg-slate-800 mx-0.5" />
-              <button type="button" onClick={() => startPresetTimer(240, '4分鐘熱身')} className="px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-800/80 text-slate-300 hover:bg-slate-700">4:00 熱身</button>
-              <button type="button" onClick={() => startPresetTimer(90, '90秒局間')} className="px-2 py-0.5 text-[11px] font-semibold rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">1:30 局間</button>
-              <button type="button" onClick={() => startPresetTimer(180, '3分鐘傷停')} className="px-2 py-0.5 text-[11px] font-semibold rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/30">3:00 傷停</button>
+              <button type="button" onClick={() => startPresetTimer(240, '4分鐘熱身', false)} className="px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-800/80 text-slate-300 hover:bg-slate-700">4:00 熱身</button>
+              <button type="button" onClick={() => startPresetTimer(90, '90秒局間', false)} className="px-2 py-0.5 text-[11px] font-semibold rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30">1:30 局間</button>
+              {WSF_INJURY_TIMERS.map((it) => (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => startPresetTimer(it.seconds, `${it.label} (${it.rule})`, it.countUp)}
+                  className="px-2 py-0.5 text-[11px] font-semibold rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                  title={`WSF ${it.rule}`}
+                >
+                  {it.label}
+                </button>
+              ))}
             </div>
 
             <button
@@ -748,13 +988,20 @@ const UmpirePanelModal = ({
                       {activeMatch.gameScores?.length > 0 && ` ｜ ${activeMatch.gameScores.map((g) => `${g.p1}-${g.p2}`).join(', ')}`}
                     </p>
                   </div>
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => printWsfOfficialScoresheet({ match: { ...activeMatch, gameHistory: activeMatch.gameScores || [] } })}
+                      className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-bold flex items-center gap-2"
+                    >
+                      <Printer size={15} /> 列印 WSF 官方簽名表 (A4)
+                    </button>
                     <button
                       type="button"
                       onClick={() => exportScoresheetCsv(activeMatch)}
                       className="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2"
                     >
-                      <Download size={15} /> 下載官方計分紙
+                      <Download size={15} /> 下載 CSV 計分紙
                     </button>
                     <button
                       type="button"
@@ -925,29 +1172,101 @@ const UmpirePanelModal = ({
                           </button>
                         </div>
 
-                        {/* WSF 行為判罰列（黃牌警告 / 紅牌罰分） */}
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
-                          <button
-                            type="button"
-                            onClick={() => handleAction(activeMatch, pNum, 'conduct_warning', 'conduct_warning')}
-                            className="py-1.5 bg-yellow-400/10 hover:bg-yellow-400/20 text-yellow-300 border border-yellow-400/25 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1"
-                          >
-                            <AlertTriangle size={12} /> 行為警告 (黃牌)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAction(activeMatch, pNum, 'conduct_stroke', 'conduct_stroke')}
-                            className="py-1.5 bg-red-600/15 hover:bg-red-600/25 text-red-300 border border-red-500/30 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1"
-                          >
-                            <ShieldAlert size={12} /> 行為罰分 (紅牌)
-                          </button>
+                        {/* WSF Rule 15 完整四級紀律處分 (CW / CS / CG / CM) + Rule 14 傷退/棄權 */}
+                        <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                          <div className="grid grid-cols-4 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleAction(activeMatch, pNum, 'conduct_warning', 'conduct_warning')}
+                              className="py-1.5 bg-yellow-400/10 hover:bg-yellow-400/20 text-yellow-300 border border-yellow-400/25 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1"
+                              title="WSF Rule 15.6.1 行為警告 (黃牌)"
+                            >
+                              <AlertTriangle size={11} /> CW 警告
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAction(activeMatch, pNum, 'conduct_stroke', 'conduct_stroke')}
+                              className="py-1.5 bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1"
+                              title="WSF Rule 15.6.2 行為罰分 (紅牌)"
+                            >
+                              <ShieldAlert size={11} /> CS 罰分
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleConductGame(activeMatch, pNum)}
+                              className="py-1.5 bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 border border-rose-500/35 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1"
+                              title="WSF Rule 15.6.3 判輸本局"
+                            >
+                              CG 判局
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOfficialTermination(activeMatch, pNum, 'conduct_match')}
+                              className="py-1.5 bg-red-700/25 hover:bg-red-700/45 text-red-200 border border-red-500/40 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1"
+                              title="WSF Rule 15.6.4 取消資格判負"
+                            >
+                              <Ban size={10} /> CM 判負
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOfficialTermination(activeMatch, pNum, 'retired')}
+                              className="py-1 bg-slate-950/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 rounded-lg text-[10px] font-semibold"
+                            >
+                              宣告傷退 (RET)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOfficialTermination(activeMatch, pNum, 'walkover')}
+                              className="py-1 bg-slate-950/70 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800 rounded-lg text-[10px] font-semibold"
+                            >
+                              宣告棄權 (W/O)
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* 底部控制列：一鍵撤銷 + 快捷鍵提示 + 下架 */}
+                {/* 1 秒快速「得分球路」標記列（非強制、不拖慢節奏） */}
+                {lastLogEntry && lastLogEntry.type === 'normal_win' && (
+                  <div className="bg-slate-900/90 border border-blue-500/30 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-300 shrink-0">
+                      剛才得分球路（1 秒快標）：
+                      <span className="text-blue-400 ml-1">
+                        {lastLogEntry.actionBy === 1 ? activeMatch.player1 : activeMatch.player2}
+                      </span>
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {SHOT_TYPES.map((st) => {
+                        const active = lastLogEntry.shotType === st.id;
+                        const isErr = st.kind === 'error';
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => handleTagLastShot(activeMatch, st.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                              active
+                                ? isErr
+                                  ? 'bg-rose-600 text-white border-rose-400 shadow-xs'
+                                  : 'bg-blue-600 text-white border-blue-400 shadow-xs'
+                                : isErr
+                                ? 'bg-slate-950 text-rose-300 border-rose-500/30 hover:bg-rose-950/50'
+                                : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-blue-400 hover:text-white'
+                            }`}
+                          >
+                            {st.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 底部控制列：一鍵撤銷 + 快捷鍵提示 + 列印官方記分紙 + 下架 */}
                 <div className="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <button
@@ -959,17 +1278,24 @@ const UmpirePanelModal = ({
                       <RotateCcw size={14} /> 即時撤銷上一球 (Z)
                     </button>
                     <span className="hidden lg:inline text-[11px] text-slate-500 font-mono">
-                      快捷鍵：1 (左方得分) · 2 (右方得分) · Z (撤銷) · S (換邊)
+                      快捷鍵：1 (左) · 2 (右) · Z (撤銷) · S (換邊)
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
+                      onClick={() => printWsfOfficialScoresheet({ match: { ...activeMatch, gameHistory: activeMatch.gameScores || [] } })}
+                      className="text-xs text-blue-300 hover:text-blue-200 flex items-center gap-1 font-bold"
+                    >
+                      <Printer size={13} /> 列印官方簽名紙 (A4)
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => exportScoresheetCsv(activeMatch)}
                       className="text-xs text-slate-300 hover:text-white flex items-center gap-1 font-semibold"
                     >
-                      <Download size={13} /> 匯出計分紙
+                      <Download size={13} /> CSV
                     </button>
                     <button
                       type="button"
@@ -982,30 +1308,94 @@ const UmpirePanelModal = ({
                 </div>
               </div>
 
-              {/* 右側：官方計分紙 & 即時技術統計雙分頁 */}
-              <div className="w-full xl:w-80 bg-slate-900 rounded-2xl border border-slate-800 flex flex-col overflow-hidden max-h-[540px] xl:max-h-none">
-                <div className="p-2.5 border-b border-slate-800 flex items-center gap-1.5 bg-slate-950/60">
+              {/* 右側：WSF 雙欄記分紙 / 時間軸 / 球路與數據 三分頁 */}
+              <div className="w-full xl:w-96 bg-slate-900 rounded-2xl border border-slate-800 flex flex-col overflow-hidden max-h-[560px] xl:max-h-none">
+                <div className="p-2 border-b border-slate-800 grid grid-cols-3 gap-1 bg-slate-950/60">
+                  <button
+                    type="button"
+                    onClick={() => setRightTab('wsf_sheet')}
+                    className={`py-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${
+                      rightTab === 'wsf_sheet' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Columns2 size={13} /> WSF 雙欄
+                  </button>
                   <button
                     type="button"
                     onClick={() => setRightTab('sheet')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`py-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${
                       rightTab === 'sheet' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <ListChecks size={14} /> 官方計分紙
+                    <ListChecks size={13} /> 時間軸
                   </button>
                   <button
                     type="button"
                     onClick={() => setRightTab('stats')}
-                    className={`flex-1 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    className={`py-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors ${
                       rightTab === 'stats' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <BarChart3 size={14} /> 即時統計
+                    <BarChart3 size={13} /> 球路統計
                   </button>
                 </div>
 
-                {rightTab === 'sheet' ? (
+                {rightTab === 'wsf_sheet' ? (
+                  <div className="flex-1 overflow-y-auto p-3 space-y-4">
+                    {wsfTwoColGames.length === 0 ? (
+                      <div className="py-16 text-center text-slate-600 text-xs">
+                        開始計分後，此處將即時呈現正統 WSF 左右雙欄記分紙。
+                      </div>
+                    ) : (
+                      wsfTwoColGames.map((g) => (
+                        <div key={g.gameNum} className="border border-slate-800 rounded-xl overflow-hidden bg-slate-950/60">
+                          <div className="px-3 py-1.5 bg-slate-800/80 text-[10px] font-mono font-bold text-slate-200 flex justify-between items-center">
+                            <span>GAME {g.gameNum}</span>
+                            <span className="text-slate-400">H = 換發球 · R/L = 發球區</span>
+                          </div>
+                          <table className="w-full text-[11px] font-mono">
+                            <thead>
+                              <tr className="text-[10px] text-slate-400 border-b border-slate-800 bg-slate-900/80">
+                                <th className="py-1.5 px-2 text-left text-blue-300 truncate max-w-[110px]">{activeMatch.player1}</th>
+                                <th className="py-1.5 px-1 text-center w-16">區/判</th>
+                                <th className="py-1.5 px-2 text-right text-rose-300 truncate max-w-[110px]">{activeMatch.player2}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {g.rows.map((r) => (
+                                <tr
+                                  key={r.index}
+                                  className={`border-b border-slate-800/60 ${
+                                    r.handOut ? 'border-t-2 border-t-amber-400/70' : ''
+                                  }`}
+                                >
+                                  <td className="py-1 px-2 text-left">
+                                    {r.leftScore !== '' && <span className="font-bold text-blue-300 text-xs">{r.leftScore}</span>}
+                                    {r.leftNote && <span className="ml-1 text-[9px] px-1 rounded bg-rose-500/20 text-rose-300">{r.leftNote}</span>}
+                                    {r.scorer === 1 && r.shotLabel && (
+                                      <span className="ml-1 text-[9px] px-1 rounded bg-blue-500/20 text-blue-200 font-sans">{r.shotLabel}</span>
+                                    )}
+                                  </td>
+                                  <td className="py-1 px-1 text-center text-[10px] text-slate-400 bg-slate-900/50 border-x border-slate-800/70">
+                                    {r.handOut && <span className="text-amber-300 font-bold mr-0.5">H</span>}
+                                    {r.serveSide && <span className="text-slate-300">{r.serveSide}</span>}
+                                  </td>
+                                  <td className="py-1 px-2 text-right">
+                                    {r.scorer === 2 && r.shotLabel && (
+                                      <span className="mr-1 text-[9px] px-1 rounded bg-rose-500/20 text-rose-200 font-sans">{r.shotLabel}</span>
+                                    )}
+                                    {r.rightNote && <span className="mr-1 text-[9px] px-1 rounded bg-rose-500/20 text-rose-300">{r.rightNote}</span>}
+                                    {r.rightScore !== '' && <span className="font-bold text-rose-300 text-xs">{r.rightScore}</span>}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : rightTab === 'sheet' ? (
                   <div className="flex-1 overflow-y-auto p-3 space-y-1.5 font-mono text-xs">
                     {[...(activeMatch.pointLog || [])].reverse().map((log, idx) => (
                       <div
@@ -1022,6 +1412,11 @@ const UmpirePanelModal = ({
                         </span>
                         <div className="flex items-center gap-1">
                           {renderCauseBadge(log.cause)}
+                          {log.shotType && SHOT_TYPE_MAP[log.shotType] && (
+                            <span className="text-[9px] px-1 rounded bg-blue-500/20 text-blue-200 font-sans">
+                              {SHOT_TYPE_MAP[log.shotType].label}
+                            </span>
+                          )}
                           {log.handOut && (
                             <span className="text-[9px] px-1 rounded bg-slate-700 text-slate-300">HO</span>
                           )}
@@ -1071,6 +1466,33 @@ const UmpirePanelModal = ({
                         </div>
                       );
                     })}
+
+                    {/* 球路分佈對比 */}
+                    <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        球路分佈 (Shot Breakdown · 已標記 {liveStats.totalTaggedShots} 球)
+                      </div>
+                      {SHOT_TYPES.map((st) => {
+                        const v1 = liveStats.p1.shots[st.id] || 0;
+                        const v2 = liveStats.p2.shots[st.id] || 0;
+                        const sum = v1 + v2 || 1;
+                        return (
+                          <div key={st.id} className="space-y-1">
+                            <div className="flex justify-between text-[11px] font-mono">
+                              <span className="font-bold text-blue-300">{v1}</span>
+                              <span className="font-sans text-slate-300">
+                                {st.label} <span className="text-slate-500 text-[10px]">({st.en})</span>
+                              </span>
+                              <span className="font-bold text-rose-300">{v2}</span>
+                            </div>
+                            <div className="h-1 bg-slate-800 rounded-full overflow-hidden flex gap-0.5">
+                              <div className="bg-blue-400 h-full" style={{ width: `${v1 === 0 && v2 === 0 ? 50 : Math.round((v1 / sum) * 100)}%` }} />
+                              <div className="bg-rose-400 h-full" style={{ width: `${v1 === 0 && v2 === 0 ? 50 : 100 - Math.round((v1 / sum) * 100)}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

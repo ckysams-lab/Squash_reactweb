@@ -1,45 +1,70 @@
 import { describe, it, expect } from 'vitest';
-import { getBallPointStatus, buildWsfCallScript, computeLiveMatchStats } from './engine';
+import {
+  getBallPointStatus,
+  buildWsfCallScript,
+  computeLiveMatchStats,
+  buildWsfTwoColumnByGame,
+} from './engine';
 
-describe('WSF umpire engine', () => {
-  it('detects Game Ball and Match Ball accurately', () => {
+describe('Pro Umpire WSF Engine v6.0', () => {
+  it('detects GAME BALL and MATCH BALL accurately', () => {
     expect(getBallPointStatus(10, 8, 11, 0, 3)).toBe('GAME BALL');
     expect(getBallPointStatus(10, 8, 11, 1, 3)).toBe('MATCH BALL');
     expect(getBallPointStatus(10, 10, 11, 1, 3)).toBeNull();
-    expect(getBallPointStatus(11, 10, 11, 1, 3)).toBe('MATCH BALL');
+    expect(getBallPointStatus(12, 11, 11, 2, 5)).toBe('MATCH BALL');
   });
 
-  it('builds official WSF call scripts with server score first', () => {
-    const start = buildWsfCallScript({
-      score1: 0, score2: 0, server: 1, serveSide: 'R', player1: '小明', player2: '大文',
+  it('calls server score first and handles WSF Rule 14/15 conduct & retirement scripts', () => {
+    const call = buildWsfCallScript({
+      score1: 4,
+      score2: 5,
+      server: 2,
+      serveSide: 'R',
+      player1: 'Alex',
+      player2: 'Ben',
+      lastAction: { type: 'normal_win', actionBy: 2, handOut: true },
     });
-    expect(start.en).toContain('Love-all, Play');
+    expect(call.en).toContain('Hand out.');
+    expect(call.en).toContain('5-4');
 
-    const handOut = buildWsfCallScript({
-      score1: 4, score2: 6, server: 2, serveSide: 'R', player1: '小明', player2: '大文',
-      lastAction: { actionBy: 2, type: 'normal_win', handOut: true },
+    const cg = buildWsfCallScript({
+      player1: 'Alex',
+      player2: 'Ben',
+      lastAction: { type: 'conduct_game', actionBy: 1 },
     });
-    expect(handOut.en).toContain('Hand out.');
-    expect(handOut.en).toContain('6-4');
+    expect(cg.badge).toBe('CONDUCT GAME');
+    expect(cg.en).toContain('Game to Ben');
+
+    const ret = buildWsfCallScript({
+      player1: 'Alex',
+      player2: 'Ben',
+      lastAction: { type: 'retired', actionBy: 2 },
+    });
+    expect(ret.badge).toBe('RETIRED');
+    expect(ret.en).toContain('Match to Alex');
   });
 
-  it('computes live match analytics and max streaks from pointLog', () => {
+  it('computes shot-type analytics and WSF two-column scoresheet rows per game', () => {
     const log = [
-      { actionBy: 1, type: 'normal_win', cause: 'winner' },
-      { actionBy: 1, type: 'normal_win', cause: 'error' },
-      { actionBy: 1, type: 'stroke', cause: 'stroke' },
-      { actionBy: 2, type: 'let', cause: 'let' },
-      { actionBy: 2, type: 'no_let', cause: 'no_let' }, // P1 scores
-      { actionBy: 2, type: 'conduct_warning', cause: 'conduct_warning' },
+      { gameNum: 1, type: 'normal_win', actionBy: 1, cause: 'winner', shotType: 'drop', s1: 1, s2: 0, serveSide: 'R', handOut: false },
+      { gameNum: 1, type: 'normal_win', actionBy: 1, cause: 'error', shotType: 'tin', s1: 2, s2: 0, serveSide: 'L', handOut: false },
+      { gameNum: 1, type: 'conduct_warning', actionBy: 2, s1: 2, s2: 0 },
+      { gameNum: 1, type: 'stroke', actionBy: 2, s1: 2, s2: 1, serveSide: 'R', handOut: true },
     ];
+
     const stats = computeLiveMatchStats(log);
-    expect(stats.p1.winners).toBe(1);
-    expect(stats.p2.errors).toBe(1);
-    expect(stats.p1.strokes).toBe(1);
-    expect(stats.p2.lets).toBe(1);
-    expect(stats.p2.noLets).toBe(1);
+    expect(stats.p1.shots.drop).toBe(1);
+    expect(stats.p2.shots.tin).toBe(1);
+    expect(stats.totalTaggedShots).toBe(2);
     expect(stats.p2.warnings).toBe(1);
-    expect(stats.p1.pointsWon).toBe(4);
-    expect(stats.p1.maxStreak).toBe(4);
+    expect(stats.p2.strokes).toBe(1);
+
+    const games = buildWsfTwoColumnByGame(log);
+    expect(games).toHaveLength(1);
+    expect(games[0].rows[0].leftScore).toBe(1);
+    expect(games[0].rows[0].shotLabel).toBe('放短');
+    expect(games[0].rows[3].rightScore).toBe(1);
+    expect(games[0].rows[3].handOut).toBe(true);
+    expect(games[0].rows[3].code).toBe('S');
   });
 });

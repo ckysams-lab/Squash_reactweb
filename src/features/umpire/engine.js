@@ -1,4 +1,25 @@
-// src/features/umpire/engine.js — WSF / PSA 官方壁球裁判規則、報分詞與即時統計純函式引擎
+// src/features/umpire/engine.js — WSF / PSA 官方壁球裁判規則（含 Rule 14 & 15）、球路統計與雙欄記分紙純函式引擎
+
+export const SHOT_TYPES = [
+  { id: 'drive', label: '直線', en: 'Drive', kind: 'winner' },
+  { id: 'drop', label: '放短', en: 'Drop', kind: 'winner' },
+  { id: 'boast', label: '側牆', en: 'Boast', kind: 'winner' },
+  { id: 'volley', label: '截擊', en: 'Volley', kind: 'winner' },
+  { id: 'lob', label: '挑高', en: 'Lob', kind: 'winner' },
+  { id: 'tin', label: '下網', en: 'Tin', kind: 'error' },
+  { id: 'out', label: '出界', en: 'Out', kind: 'error' },
+];
+
+export const SHOT_TYPE_MAP = SHOT_TYPES.reduce((acc, s) => {
+  acc[s.id] = s;
+  return acc;
+}, {});
+
+export const WSF_INJURY_TIMERS = [
+  { id: 'self_inflicted', label: '自傷 3:00', seconds: 180, countUp: false, rule: 'Rule 14.3.1' },
+  { id: 'contributed', label: '碰撞 15:00', seconds: 900, countUp: false, rule: 'Rule 14.3.2' },
+  { id: 'blood', label: '流血暫停', seconds: 0, countUp: true, rule: 'Rule 14.4' },
+];
 
 /**
  * 判斷目前是否為局點 (Game Ball) 或賽末點 (Match Ball)
@@ -13,7 +34,7 @@ export const getBallPointStatus = (score, oppScore, format = 11, myGames = 0, be
 };
 
 /**
- * 依 WSF 官方裁判術語產生標準英語與中文報分詞
+ * 依 WSF 官方裁判術語產生標準英語與中文報分詞（含 Rule 14 & 15）
  * 規則：發球方分數永遠唸在前面（Server's score first）。
  */
 export const buildWsfCallScript = ({
@@ -55,6 +76,7 @@ export const buildWsfCallScript = ({
 
   if (lastAction) {
     const actorName = lastAction.actionBy === 1 ? player1 : player2;
+    const oppName = lastAction.actionBy === 1 ? player2 : player1;
     if (lastAction.type === 'let') {
       prefixEn = 'Yes Let. ';
       prefixZh = '重打 (Yes Let)。';
@@ -66,10 +88,34 @@ export const buildWsfCallScript = ({
       prefixZh = '不重打 (No Let)。';
     } else if (lastAction.type === 'conduct_warning') {
       prefixEn = `Conduct Warning, ${actorName}. `;
-      prefixZh = `行為警告 (黃牌) — ${actorName}。`;
+      prefixZh = `行為警告 (CW 黃牌) — ${actorName}。`;
     } else if (lastAction.type === 'conduct_stroke') {
       prefixEn = `Conduct Stroke against ${actorName}. `;
-      prefixZh = `行為判罰失分 (紅牌) — ${actorName}。`;
+      prefixZh = `行為判罰失分 (CS 紅牌) — ${actorName}。`;
+    } else if (lastAction.type === 'conduct_game') {
+      return {
+        en: `Conduct Game against ${actorName}. Game to ${oppName}.`,
+        zh: `嚴重違規判輸本局 (CG) — ${actorName}，本局判 ${oppName} 勝出！`,
+        badge: 'CONDUCT GAME',
+      };
+    } else if (lastAction.type === 'conduct_match') {
+      return {
+        en: `Conduct Match against ${actorName}. Match awarded to ${oppName}.`,
+        zh: `取消資格判負 (CM) — ${actorName}，全場比賽判 ${oppName} 勝出！`,
+        badge: 'CONDUCT MATCH',
+      };
+    } else if (lastAction.type === 'retired') {
+      return {
+        en: `${actorName} retired injured. Match to ${oppName}.`,
+        zh: `${actorName} 傷退 (RET)，本場比賽由 ${oppName} 勝出。`,
+        badge: 'RETIRED',
+      };
+    } else if (lastAction.type === 'walkover') {
+      return {
+        en: `${actorName} conceded walkover. Match to ${oppName}.`,
+        zh: `${actorName} 棄權 (W/O)，本場比賽由 ${oppName} 勝出。`,
+        badge: 'WALKOVER',
+      };
     }
     if (lastAction.handOut) {
       prefixEn += 'Hand out. ';
@@ -105,13 +151,21 @@ export const buildWsfCallScript = ({
 };
 
 /**
- * 由 pointLog 計算即時雙邊技術統計（致勝球、失誤、Stroke、Let、No Let、行為警告、最高連得）
+ * 由 pointLog 計算即時雙邊技術統計（致勝球、失誤、Stroke、Let、No Let、行為牌、球路分佈與最高連得）
  */
 export const computeLiveMatchStats = (pointLog = []) => {
+  const emptyShots = () => ({ drive: 0, drop: 0, boast: 0, volley: 0, lob: 0, tin: 0, out: 0 });
   const stats = {
-    p1: { winners: 0, errors: 0, strokes: 0, lets: 0, noLets: 0, warnings: 0, pointsWon: 0, maxStreak: 0 },
-    p2: { winners: 0, errors: 0, strokes: 0, lets: 0, noLets: 0, warnings: 0, pointsWon: 0, maxStreak: 0 },
+    p1: {
+      winners: 0, errors: 0, strokes: 0, lets: 0, noLets: 0, warnings: 0,
+      conductGames: 0, pointsWon: 0, maxStreak: 0, shots: emptyShots(),
+    },
+    p2: {
+      winners: 0, errors: 0, strokes: 0, lets: 0, noLets: 0, warnings: 0,
+      conductGames: 0, pointsWon: 0, maxStreak: 0, shots: emptyShots(),
+    },
     totalRallies: 0,
+    totalTaggedShots: 0,
   };
 
   let curStreakPlayer = 0;
@@ -125,6 +179,14 @@ export const computeLiveMatchStats = (pointLog = []) => {
 
     if (type === 'conduct_warning') {
       stats[actor].warnings += 1;
+      return;
+    }
+    if (type === 'conduct_game') {
+      stats[actor].conductGames += 1;
+      stats[actor].warnings += 1;
+      return;
+    }
+    if (type === 'conduct_match' || type === 'retired' || type === 'walkover') {
       return;
     }
 
@@ -151,6 +213,14 @@ export const computeLiveMatchStats = (pointLog = []) => {
       stats[actor].warnings += 1;
     }
 
+    // 球路統計：winner 類歸屬得分方，error 類（tin/out）歸屬失誤方
+    if (entry.shotType && SHOT_TYPE_MAP[entry.shotType]) {
+      const meta = SHOT_TYPE_MAP[entry.shotType];
+      const targetKey = meta.kind === 'error' ? opp : actor;
+      stats[targetKey].shots[entry.shotType] += 1;
+      stats.totalTaggedShots += 1;
+    }
+
     if (scoringNum === 1 || scoringNum === 2) {
       const scorerKey = scoringNum === 1 ? 'p1' : 'p2';
       stats[scorerKey].pointsWon += 1;
@@ -167,4 +237,63 @@ export const computeLiveMatchStats = (pointLog = []) => {
   });
 
   return stats;
+};
+
+/**
+ * 將 pointLog 轉換為正統 WSF「左右雙欄紙本記分表」資料結構（依局分組）
+ */
+export const buildWsfTwoColumnByGame = (pointLog = []) => {
+  const gamesMap = new Map();
+
+  (pointLog || []).forEach((entry, idx) => {
+    const gNum = entry.gameNum || entry.game || 1;
+    if (!gamesMap.has(gNum)) {
+      gamesMap.set(gNum, []);
+    }
+
+    const type = entry.type;
+    const isScoreEvent =
+      type === 'normal_win' || type === 'stroke' || type === 'no_let' || type === 'conduct_stroke';
+
+    let scorer = 0;
+    if (type === 'normal_win' || type === 'stroke') scorer = entry.actionBy;
+    else if (type === 'no_let' || type === 'conduct_stroke') scorer = entry.actionBy === 1 ? 2 : 1;
+
+    const codeMap = {
+      let: 'L',
+      stroke: 'S',
+      no_let: 'NL',
+      conduct_warning: 'CW',
+      conduct_stroke: 'CS',
+      conduct_game: 'CG',
+      conduct_match: 'CM',
+      retired: 'RET',
+      walkover: 'W/O',
+    };
+
+    const code = codeMap[type] || '';
+    const shotLabel = entry.shotType && SHOT_TYPE_MAP[entry.shotType] ? SHOT_TYPE_MAP[entry.shotType].label : '';
+    const score1Val = entry.s1 ?? entry.p1Score ?? '';
+    const score2Val = entry.s2 ?? entry.p2Score ?? '';
+
+    gamesMap.get(gNum).push({
+      index: idx + 1,
+      gameNum: gNum,
+      time: entry.time || '',
+      serveSide: entry.serveSide || '',
+      handOut: Boolean(entry.handOut),
+      code,
+      shotLabel,
+      leftScore: isScoreEvent && scorer === 1 ? score1Val : '',
+      rightScore: isScoreEvent && scorer === 2 ? score2Val : '',
+      leftNote: !isScoreEvent && entry.actionBy === 1 ? code : (isScoreEvent && scorer === 1 && code ? code : ''),
+      rightNote: !isScoreEvent && entry.actionBy === 2 ? code : (isScoreEvent && scorer === 2 && code ? code : ''),
+      scorer,
+      type,
+    });
+  });
+
+  return Array.from(gamesMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([gameNum, rows]) => ({ gameNum, rows }));
 };
