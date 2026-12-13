@@ -1199,6 +1199,8 @@ function MainApp() {
               ACHIEVEMENT_DATA={ACHIEVEMENT_DATA}
               assessments={assessments}
               attendanceLogs={attendanceLogs}
+              role={role}
+              currentUserInfo={currentUserInfo}
             />
           )}
           {viewingBadge && <BadgeInfoModal badge={viewingBadge} onClose={() => setViewingBadge(null)} ACHIEVEMENT_DATA={ACHIEVEMENT_DATA} />}

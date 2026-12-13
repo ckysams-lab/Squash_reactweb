@@ -207,7 +207,9 @@ export default function PlayerDashboard({
                             <h2 className="text-3xl sm:text-5xl md:text-6xl font-black text-slate-800 tracking-tight mb-3">{student.name}</h2>
                             <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3 text-xs sm:text-sm font-bold">
                                 <span className="bg-slate-100 text-slate-600 px-3.5 py-1.5 rounded-full uppercase tracking-widest">Class {student.class}</span>
-                                <span className="bg-blue-50 text-blue-600 px-3.5 py-1.5 rounded-full uppercase tracking-widest">{student.squashClass || 'Team Player'}</span>
+                                {(role === 'admin' || currentUserInfo?.id === student?.id) && (
+                                    <span className="bg-blue-50 text-blue-600 px-3.5 py-1.5 rounded-full uppercase tracking-widest">{student.squashClass || 'Team Player'}</span>
+                                )}
                                 <span className="bg-amber-50 text-amber-600 px-3.5 py-1.5 rounded-full flex items-center gap-1 uppercase tracking-widest"><Award size={14}/> {student.badge || '無章'}</span>
                             </div>
                             {student.seasonGoal && (

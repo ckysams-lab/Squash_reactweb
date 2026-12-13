@@ -16,7 +16,7 @@ const getAcademicYear = (dateString) => {
 const PlayerCardModal = ({ 
     student, onClose, rankedStudents, setShowPlayerCard, 
     leagueMatches, achievements, systemConfig, BADGE_DATA, ACHIEVEMENT_DATA,
-    assessments, attendanceLogs
+    assessments, attendanceLogs, role = 'student', currentUserInfo = null
 }) => {
     const cardRef = useRef(null);
     const [isDownloading, setIsDownloading] = useState(false);
@@ -198,7 +198,11 @@ const PlayerCardModal = ({
 
                 <div className="absolute top-4 left-4 z-20 flex flex-col items-center drop-shadow-md">
                     <span className="text-4xl font-black text-white leading-none tracking-tighter" style={{ textShadow: '2px 2px 4px rgba(0,0,0,0.5)' }}>{stats.OVR}</span>
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${cardTheme.text} mt-0.5`}>{student.squashClass ? student.squashClass.substring(0,2) : 'SQ'}</span>
+                    <span className={`text-[10px] font-black uppercase tracking-widest ${cardTheme.text} mt-0.5`}>
+                        {(role === 'admin' || currentUserInfo?.id === student.id) && student.squashClass
+                            ? student.squashClass.substring(0, 2)
+                            : 'SQ'}
+                    </span>
                     <div className="w-6 h-[2px] bg-white/30 my-1.5"></div>
                     <img src={logoUrl} alt="Logo" className="w-6 h-6 object-contain opacity-90" crossOrigin="anonymous"/>
                 </div>

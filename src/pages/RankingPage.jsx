@@ -114,12 +114,12 @@ export default function RankingPage({
         if (genderFilter === 'M' && g !== 'M' && g !== '男') return false;
         if (genderFilter === 'F' && g !== 'F' && g !== '女') return false;
       }
-      if (classFilter !== 'ALL' && !isStudentInTrainingClass(s, classFilter)) {
+      if (role === 'admin' && classFilter !== 'ALL' && !isStudentInTrainingClass(s, classFilter)) {
         return false;
       }
       return true;
     });
-  }, [filteredStudents, genderFilter, classFilter]);
+  }, [filteredStudents, genderFilter, classFilter, role]);
 
   // 頒獎台依目前分組（未搜尋時）動態呈現該組前三名
   const podiumStudents = useMemo(() => {
@@ -129,11 +129,11 @@ export default function RankingPage({
         if (genderFilter === 'M' && g !== 'M' && g !== '男') return false;
         if (genderFilter === 'F' && g !== 'F' && g !== '女') return false;
       }
-      if (classFilter !== 'ALL' && !isStudentInTrainingClass(s, classFilter)) return false;
+      if (role === 'admin' && classFilter !== 'ALL' && !isStudentInTrainingClass(s, classFilter)) return false;
       return true;
     });
     return base.slice(0, 3);
-  }, [rankedStudents, genderFilter, classFilter]);
+  }, [rankedStudents, genderFilter, classFilter, role]);
 
   const maxPoints = useMemo(
     () => Math.max(100, ...displayStudents.map((s) => Number(s.totalPoints) || 0)),
@@ -487,8 +487,8 @@ export default function RankingPage({
                 ))}
               </div>
 
-              {/* 訓練班篩選 */}
-              {availableClasses.length > 0 && (
+              {/* 訓練班篩選（僅教練可見，避免學員查看其他同學所屬班別） */}
+              {role === 'admin' && availableClasses.length > 0 && (
                 <div className="relative">
                   <Layers size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                   <select
@@ -613,7 +613,7 @@ export default function RankingPage({
                               <span className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">
                                 {s.class} ({s.classNo})
                               </span>
-                              {classes.slice(0, 2).map((c) => (
+                              {role === 'admin' && classes.slice(0, 2).map((c) => (
                                 <span key={c} className="text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 font-black">
                                   {c}
                                 </span>

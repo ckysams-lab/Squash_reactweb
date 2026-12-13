@@ -235,32 +235,34 @@ export default function CalendarPage({
                             </div>
                         )}
 
-                        {/* 出席與請假名單摘要（教練與隊員皆可檢視出席人數，教練可看請假原因） */}
-                        <div className="space-y-3 pt-2 border-t border-slate-100">
-                            <div className="flex items-center justify-between text-xs font-black text-slate-500">
-                                <span>已回報出席：{attendingList.length} 人</span>
-                                <span>請假：{excusedList.length} 人</span>
+                        {/* 出席與請假名單摘要（僅教練可見具體名單，避免學員得知其他同學所屬班別） */}
+                        {role === 'admin' && (
+                            <div className="space-y-3 pt-2 border-t border-slate-100">
+                                <div className="flex items-center justify-between text-xs font-black text-slate-500">
+                                    <span>已回報出席：{attendingList.length} 人</span>
+                                    <span>請假：{excusedList.length} 人</span>
+                                </div>
+                                {attendingList.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {attendingList.map((r, i) => (
+                                            <span key={i} className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold">
+                                                {r.name} {r.class ? `(${r.class})` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                {excusedList.length > 0 && (
+                                    <div className="space-y-1.5 bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100">
+                                        <p className="text-[11px] font-black text-purple-800">請假名單與原因：</p>
+                                        {excusedList.map((r, i) => (
+                                            <p key={i} className="text-xs text-purple-700">
+                                                • {r.name} ({r.class})：{r.reason || '未填寫原因'}
+                                            </p>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
-                            {attendingList.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
-                                    {attendingList.map((r, i) => (
-                                        <span key={i} className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold">
-                                            {r.name} {r.class ? `(${r.class})` : ''}
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
-                            {role === 'admin' && excusedList.length > 0 && (
-                                <div className="space-y-1.5 bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100">
-                                    <p className="text-[11px] font-black text-purple-800">請假名單與原因：</p>
-                                    {excusedList.map((r, i) => (
-                                        <p key={i} className="text-xs text-purple-700">
-                                            • {r.name} ({r.class})：{r.reason || '未填寫原因'}
-                                        </p>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        )}
 
                         {role === 'admin' && (
                             <div className="pt-4 border-t border-slate-100 flex gap-3">
