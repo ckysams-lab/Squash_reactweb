@@ -21,6 +21,7 @@ import { useAuthSession } from './hooks/useAuthSession';
 import { useUrgentAlerts } from './hooks/useUrgentAlerts';
 import { buildStudentAuthEmail } from './features/accounts/utils';
 import { calculateMatchEloSettlement } from './features/league/elo';
+import { resolveBranding, resolveCoachAccess } from './features/rbac/model';
 import {
   loadOfflineQueue,
   countQueuedRecords,
@@ -116,6 +117,24 @@ function MainApp() {
     notifPermission,
     requestNotificationPermission,
   } = useUrgentAlerts({ user, role, currentUserInfo, appId, toast });
+
+  const { staffProfile, permissions } = useMemo(
+    () =>
+      resolveCoachAccess({
+        role,
+        userEmail: user?.email || '',
+        staffDirectory: systemConfig?.staffDirectory || [],
+      }),
+    [role, user?.email, systemConfig?.staffDirectory]
+  );
+
+  const branding = useMemo(() => resolveBranding(systemConfig), [systemConfig]);
+
+  useEffect(() => {
+    document.title = branding.systemTitle;
+    document.documentElement.style.setProperty('--theme-accent', branding.accentColor);
+    document.documentElement.style.setProperty('--theme-sidebar-active-text', branding.accentColor);
+  }, [branding.systemTitle, branding.accentColor]);
 
   const handleSyncOfflineQueue = useCallback(async (silent = false) => {
     if (!user || role !== 'admin') return;
@@ -1188,6 +1207,8 @@ function MainApp() {
 
       <AppShell
         role={role}
+        permissions={permissions}
+        staffProfile={staffProfile}
         currentUserInfo={currentUserInfo}
         systemConfig={systemConfig}
         version={CURRENT_VERSION}
@@ -1332,12 +1353,12 @@ function MainApp() {
               <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} /> : <Navigate to="/" />} />
               <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} permissions={permissions} systemConfig={systemConfig} /> : <Navigate to="/" />} />
               <Route path="/admin/training-classes" element={role === 'admin' ? <TrainingClassesPage students={students} schoolStudents={schoolStudents} trainingClasses={trainingClasses} schedules={schedules} importEncoding={importEncoding} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/parent-center" element={role === 'admin' ? <ParentCenterPage students={students} schedules={schedules} competitions={competitions} attendanceLogs={attendanceLogs} leagueMatches={leagueMatches} achievements={achievements} playerJournals={playerJournals} assessments={assessments} /> : <Navigate to="/" />} />
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/financial" element={role === 'admin' ? <FinancialPage appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/settings" element={role === 'admin' ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/" />} />
+              <Route path="/admin/financial" element={role === 'admin' && permissions.canViewFinance ? <FinancialPage appId={appId} /> : <Navigate to="/dashboard" />} />
+              <Route path="/admin/settings" element={role === 'admin' && permissions.canManageSettings ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/dashboard" />} />
             </Routes>
           )}
         </Suspense>

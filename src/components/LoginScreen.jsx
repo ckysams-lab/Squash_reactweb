@@ -1,8 +1,10 @@
 // src/components/LoginScreen.jsx
 import React, { useState } from 'react';
 import { Lock, Mail, User, Hash, ArrowRight } from 'lucide-react';
+import { resolveBranding } from '../features/rbac/model';
 
 export default function LoginScreen({ onLogin, systemConfig }) {
+    const branding = resolveBranding(systemConfig);
     const [loginTab, setLoginTab] = useState('student');
     const [loginEmail, setLoginEmail] = useState('');
     const [loginClass, setLoginClass] = useState('');
@@ -63,8 +65,8 @@ export default function LoginScreen({ onLogin, systemConfig }) {
                 </div>
 
                 <div className="animate-in slide-in-from-bottom-8 delay-300 duration-500 mb-8">
-                    <h2 className="text-3xl font-black text-center text-white tracking-tight mb-1">SQUASH PRO</h2>
-                    <p className="text-center text-blue-400/80 text-xs font-bold tracking-widest uppercase">BCKLAS Athletics System</p>
+                    <h2 className="text-3xl font-black text-center text-white tracking-tight mb-1">{branding.clubName}</h2>
+                    <p className="text-center text-blue-400/80 text-xs font-bold tracking-widest uppercase">{branding.clubSubtitle}</p>
                 </div>
                 
                 <div className="animate-in fade-in delay-500 duration-500">

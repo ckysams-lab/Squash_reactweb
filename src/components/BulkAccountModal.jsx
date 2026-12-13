@@ -16,6 +16,7 @@ import {
   buildStudentAuthEmail,
   buildCredentialsCsv,
 } from '../features/accounts/utils';
+import { resolveBranding } from '../features/rbac/model';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -31,9 +32,11 @@ export default function BulkAccountModal({
   availableClasses = [],
   db,
   appId,
+  systemConfig = {},
   onClose,
 }) {
   const { toast } = useFeedback();
+  const branding = resolveBranding(systemConfig);
 
   const [classFilter, setClassFilter] = useState('ALL');
   const [isRunning, setIsRunning] = useState(false);
@@ -237,7 +240,7 @@ export default function BulkAccountModal({
     const createdRows = results.filter((r) => r.status === 'created');
     const targetRows = createdRows.length > 0 ? createdRows : results;
     const lines = [
-      `【壁球校隊系統 — 學員初始登入帳號】`,
+      `【${branding.clubName} — 學員初始登入帳號】`,
       `登入網址：${loginUrl}`,
       `（請選擇「學員入口」，登入後請於「我的表現」修改為個人密碼）`,
       `--------------------------------`,
@@ -269,7 +272,7 @@ export default function BulkAccountModal({
         (r) => `
       <div class="card">
         <div class="card-top">
-          <span class="brand">SQUASH PRO 校隊系統</span>
+          <span class="brand">${escapeHtml(branding.clubName)} · ${escapeHtml(branding.clubSubtitle)}</span>
           <span class="badge">學員登入卡</span>
         </div>
         <div class="name">${escapeHtml(r.name)}</div>

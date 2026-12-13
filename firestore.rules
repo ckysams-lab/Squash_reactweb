@@ -43,12 +43,34 @@ service cloud.firestore {
       return isSignedIn() ? claims().get('role', '') : '';
     }
 
-    // 是否為該租戶的管理員（教練）
-    function isAdminOf(t) {
+    // 查詢 config/system.staffRoles 的動態角色（owner | assistant）
+    function staffRoleOf(t) {
+      return isSignedIn() && authEmail() != ''
+        && exists(/databases/$(database)/documents/artifacts/$(t)/public/data/config/system)
+        ? get(/databases/$(database)/documents/artifacts/$(t)/public/data/config/system).data.get('staffRoles', {}).get(authEmail(), '')
+        : '';
+    }
+
+    // 是否為該租戶的總教練（Owner：完整權限，含財務、系統設定與刪除學員）
+    function isOwnerOf(t) {
       return isSignedIn() && (
         (claimTenant() == t && claimRole() == 'admin')
         || (t == 'bcklas-squash-core-v1' && isWhitelistedCoach())
+        || staffRoleOf(t) == 'owner'
       );
+    }
+
+    // 是否為該租戶的駐場助教（Assistant：教學、點名、裁判台、評估，不可看財務或刪隊員）
+    function isAssistantOf(t) {
+      return isSignedIn() && (
+        (claimTenant() == t && claimRole() == 'assistant')
+        || staffRoleOf(t) == 'assistant'
+      );
+    }
+
+    // 是否為該租戶的管理員／教練團隊（總教練或助教）
+    function isAdminOf(t) {
+      return isOwnerOf(t) || isAssistantOf(t);
     }
 
     // 是否為該租戶的學生
@@ -81,27 +103,28 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data {
 
-      // 1. 系統設定（config/system 供成員讀取；config/finance 僅教練可讀寫）
+      // 1. 系統設定（config/system 供成員讀取，寫入僅限總教練 Owner；config/finance 僅總教練可讀寫）
       match /config/finance {
-        allow read, write: if isAdminOf(appId);
+        allow read, write: if isOwnerOf(appId);
       }
       match /config/{docId} {
         allow read: if isMemberOf(appId) && docId != 'finance';
-        allow write: if isAdminOf(appId);
+        allow write: if isOwnerOf(appId);
       }
 
-      // 2. 財務收支明細與全校學生總名冊（含非隊員個人資料）：僅教練可讀寫
+      // 2. 財務收支明細僅限總教練 Owner；全校學生總名冊限教練團隊
       match /financial_items/{docId} {
-        allow read, write: if isAdminOf(appId);
+        allow read, write: if isOwnerOf(appId);
       }
       match /school_students/{docId} {
         allow read, write: if isAdminOf(appId);
       }
 
-      // 3. 學員資料：成員可讀；教練可完整讀寫；學員本人僅可更新 featuredBadges（最多 3 個）、seasonGoal（最多 500 字）與修改密碼狀態欄位
+      // 3. 學員資料：成員可讀；教練團隊可建立與編輯，刪除僅限總教練 Owner；學員本人僅可更新 featuredBadges、seasonGoal 與改密狀態
       match /students/{studentId} {
         allow read: if isMemberOf(appId);
-        allow create, delete: if isAdminOf(appId);
+        allow create: if isAdminOf(appId);
+        allow delete: if isOwnerOf(appId);
         allow update: if isAdminOf(appId)
           || (
             isStudentOf(appId)

@@ -42,6 +42,8 @@ export default function RosterPage({
   setShowAddPlayerModal,
   db,
   appId,
+  permissions = {},
+  systemConfig = {},
 }) {
   const navigate = useNavigate();
   const { toast } = useFeedback();
@@ -245,19 +247,21 @@ export default function RosterPage({
         subtitle="管理所有學員資料、章別與多班別編組"
         icon={Users}
         actions={
-          <button
-            type="button"
-            onClick={() => setShowBulkAccountModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95"
-          >
-            <KeyRound size={16} />
-            <span>批量開通帳號</span>
-            {unprovisionedCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-black tabular-nums">
-                {unprovisionedCount}
-              </span>
-            )}
-          </button>
+          permissions.canManageAccounts !== false ? (
+            <button
+              type="button"
+              onClick={() => setShowBulkAccountModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95"
+            >
+              <KeyRound size={16} />
+              <span>批量開通帳號</span>
+              {unprovisionedCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-black tabular-nums">
+                  {unprovisionedCount}
+                </span>
+              )}
+            </button>
+          ) : null
         }
       />
 
@@ -443,7 +447,9 @@ export default function RosterPage({
               <button onClick={() => handleManualAward(s)} className="text-slate-400 hover:text-yellow-600 hover:bg-yellow-50 p-2.5 rounded-xl transition-all" title="授予徽章"><Award size={18} /></button>
               <button onClick={() => handleUpdateSquashClass(s)} className="text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 p-2.5 rounded-xl transition-all" title="設定報名班別"><Layers size={18} /></button>
               <button onClick={(e) => { e.stopPropagation(); setEditingStudent(s); }} className="text-slate-400 hover:text-amber-600 hover:bg-amber-50 p-2.5 rounded-xl transition-all" title="編輯此隊員"><UserCog size={18} /></button>
-              <button onClick={(e) => { e.stopPropagation(); deleteItem('students', s.id); }} className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-2.5 rounded-xl transition-all" title="刪除此隊員"><Trash2 size={18} /></button>
+              {permissions.canDeleteStudents !== false && (
+                <button onClick={(e) => { e.stopPropagation(); deleteItem('students', s.id); }} className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-2.5 rounded-xl transition-all" title="刪除此隊員"><Trash2 size={18} /></button>
+              )}
             </div>
           </div>
         ))}
@@ -468,6 +474,7 @@ export default function RosterPage({
           availableClasses={availableClasses}
           db={db}
           appId={appId}
+          systemConfig={systemConfig}
           onClose={() => setShowBulkAccountModal(false)}
         />
       )}

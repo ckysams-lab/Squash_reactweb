@@ -7,6 +7,7 @@ import {
   Layers, LayoutDashboard, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
   Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
+import { resolveBranding } from '../features/rbac/model';
 
 const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
 
@@ -87,6 +88,8 @@ const ROUTE_TITLES = {
 
 export default function AppShell({
   role,
+  permissions = {},
+  staffProfile = null,
   currentUserInfo,
   systemConfig,
   version,
@@ -106,7 +109,8 @@ export default function AppShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const pageTitle = viewingStudent ? '球員個人檔案' : (ROUTE_TITLES[location.pathname] || '正覺壁球管理系統');
+  const branding = resolveBranding(systemConfig);
+  const pageTitle = viewingStudent ? '球員個人檔案' : (ROUTE_TITLES[location.pathname] || branding.systemTitle);
 
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
@@ -179,9 +183,9 @@ export default function AppShell({
                 <SchoolLogo size={24} systemConfig={systemConfig} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-bold tracking-tight truncate">正覺壁球校隊</h2>
-                <p className="text-[10px] font-medium uppercase tracking-wider" style={{ color: 'var(--theme-text-faint)' }}>
-                  BCKLAS · v{version}
+                <h2 className="text-sm font-bold tracking-tight truncate">{branding.clubName}</h2>
+                <p className="text-[10px] font-medium uppercase tracking-wider truncate" style={{ color: 'var(--theme-text-faint)' }}>
+                  {branding.clubSubtitle} · v{version}
                 </p>
               </div>
             </div>
@@ -231,8 +235,12 @@ export default function AppShell({
                 <NavButton to="/admin/parent-center" icon={<Mail size={16} />} setSidebarOpen={setSidebarOpen}>家長通告與報告</NavButton>
                 <NavButton to="/assessments" icon={<Activity size={16} />} setSidebarOpen={setSidebarOpen}>綜合能力評估</NavButton>
                 <NavButton to="/admin/monthly-stars" icon={<Crown size={16} />} setSidebarOpen={setSidebarOpen}>每月之星管理</NavButton>
-                <NavButton to="/admin/financial" icon={<DollarSign size={16} />} setSidebarOpen={setSidebarOpen}>財務收支</NavButton>
-                <NavButton to="/admin/settings" icon={<Settings2 size={16} />} setSidebarOpen={setSidebarOpen}>系統設定</NavButton>
+                {permissions.canViewFinance !== false && (
+                  <NavButton to="/admin/financial" icon={<DollarSign size={16} />} setSidebarOpen={setSidebarOpen}>財務收支</NavButton>
+                )}
+                {permissions.canManageSettings !== false && (
+                  <NavButton to="/admin/settings" icon={<Settings2 size={16} />} setSidebarOpen={setSidebarOpen}>系統設定</NavButton>
+                )}
               </>
             )}
           </nav>
@@ -245,10 +253,10 @@ export default function AppShell({
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-semibold truncate">
-                  {role === 'admin' ? '校隊教練' : (currentUserInfo?.name || '學員')}
+                  {role === 'admin' ? (staffProfile?.name || permissions.roleLabel || '校隊教練') : (currentUserInfo?.name || '學員')}
                 </p>
                 <p className="text-[10px] truncate" style={{ color: 'var(--theme-text-faint)' }}>
-                  {role === 'admin' ? '管理員權限' : (currentUserInfo?.class || '現役隊員')}
+                  {role === 'admin' ? (permissions.roleBadge || 'Owner 完整權限') : (currentUserInfo?.class || '現役隊員')}
                 </p>
               </div>
             </div>
@@ -280,7 +288,7 @@ export default function AppShell({
               <Menu size={19} />
             </button>
             <div className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="hidden sm:inline font-medium text-slate-400">正覺壁球</span>
+              <span className="hidden sm:inline font-medium text-slate-400">{branding.clubName}</span>
               <ChevronRight size={14} className="hidden sm:inline text-slate-300 shrink-0" />
               <span className="font-semibold tracking-tight truncate">{pageTitle}</span>
             </div>
