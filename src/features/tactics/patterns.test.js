@@ -4,17 +4,28 @@ import {
   buildAutoBallWaypoints,
   samplePolyline,
   interpolateRallyFrame,
+  computeTDominance,
 } from './patterns';
 
 describe('PSA Tactics Pattern Engine', () => {
-  it('provides 6+ authentic PSA pro patterns with valid steps', () => {
+  it('provides 6+ authentic PSA pro patterns with valid steps and quiz scenarios', () => {
     expect(PSA_PRO_PATTERNS.length).toBeGreaterThanOrEqual(6);
     PSA_PRO_PATTERNS.forEach((p) => {
       expect(p.steps.length).toBeGreaterThanOrEqual(2);
       p.steps.forEach((s) => {
         expect(s.ballPath.length).toBeGreaterThanOrEqual(3);
       });
+      expect(p.quiz).toBeDefined();
+      expect(p.quiz.options.filter((o) => o.isCorrect)).toHaveLength(1);
     });
+  });
+
+  it('computes T-Dominance percentage and open-court radar accurately', () => {
+    const dom = computeTDominance({ x: 50, y: 85 }, { x: 14, y: 140 });
+    expect(dom.p1Pct).toBeGreaterThan(60);
+    expect(dom.p1Pct + dom.p2Pct).toBe(100);
+    expect(dom.openZone).not.toBeNull();
+    expect(dom.openZone.label).toBe('前右空檔');
   });
 
   it('builds 2-wall bounce waypoints for boast and front-wall bounce for drive', () => {

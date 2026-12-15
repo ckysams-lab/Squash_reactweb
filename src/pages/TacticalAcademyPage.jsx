@@ -26,6 +26,9 @@ export default function TacticalAcademyPage({ role, db, appId }) {
   // 教練自訂動畫編排狀態
   const [draftTitle, setDraftTitle] = useState('');
   const [draftSummary, setDraftSummary] = useState('');
+  const [draftInitialP1, setDraftInitialP1] = useState({ x: 20, y: 118 });
+  const [draftInitialP2, setDraftInitialP2] = useState({ x: 52, y: 84 });
+  const [clickTool, setClickTool] = useState('shot'); // 'shot' | 'p1_start' | 'p2_start'
   const [draftHitter, setDraftHitter] = useState(1);
   const [draftShotType, setDraftShotType] = useState('drive');
   const [draftTip, setDraftTip] = useState('');
@@ -76,18 +79,31 @@ export default function TacticalAcademyPage({ role, db, appId }) {
     () => ({
       id: 'draft-preview',
       title: draftTitle || '自訂戰術預覽',
-      initialP1: { x: 20, y: 118 },
-      initialP2: { x: 52, y: 84 },
+      initialP1: draftInitialP1,
+      initialP2: draftInitialP2,
       steps: draftSteps,
     }),
-    [draftTitle, draftSteps]
+    [draftTitle, draftInitialP1, draftInitialP2, draftSteps]
   );
 
-  // 教練點擊球場新增一拍（自動計算牆面反彈與雙方回 T 跑位）
+  // 教練點擊球場：可自由設定藍/紅初始站位，或新增一拍球路（自動計算牆面反彈與回 T 跑位）
   const handleBuilderCourtClick = (targetPt) => {
+    if (clickTool === 'p1_start') {
+      setDraftInitialP1(targetPt);
+      setClickTool('shot');
+      toast.info('已更新藍方 A 初始站位！');
+      return;
+    }
+    if (clickTool === 'p2_start') {
+      setDraftInitialP2(targetPt);
+      setClickTool('shot');
+      toast.info('已更新紅方 B 初始站位！');
+      return;
+    }
+
     const prevStep = draftSteps.length > 0 ? draftSteps[draftSteps.length - 1] : null;
-    const p1Pos = prevStep ? prevStep.p1End : { x: 20, y: 118 };
-    const p2Pos = prevStep ? prevStep.p2End : { x: 52, y: 84 };
+    const p1Pos = prevStep ? prevStep.p1End : draftInitialP1;
+    const p2Pos = prevStep ? prevStep.p2End : draftInitialP2;
     const fromPt = draftHitter === 1 ? p1Pos : p2Pos;
     const ballPath = buildAutoBallWaypoints(fromPt, targetPt, draftShotType);
 
@@ -128,8 +144,8 @@ export default function TacticalAcademyPage({ role, db, appId }) {
         category: '教練自訂',
         level: '校隊專屬',
         summary: draftSummary.trim() || '教練自訂專屬戰術動畫，全隊學員可隨時於手機重播學習。',
-        initialP1: { x: 20, y: 118 },
-        initialP2: { x: 52, y: 84 },
+        initialP1: draftInitialP1,
+        initialP2: draftInitialP2,
         steps: draftSteps,
         createdAtMs: Date.now(),
         createdAt: serverTimestamp(),
@@ -198,6 +214,13 @@ export default function TacticalAcademyPage({ role, db, appId }) {
             <SquashTacticsSimulator
               pattern={builderPreviewPattern}
               interactive
+              interactiveHint={
+                clickTool === 'p1_start'
+                  ? '點擊球場設定「藍方 A」初始站位'
+                  : clickTool === 'p2_start'
+                  ? '點擊球場設定「紅方 B」初始站位'
+                  : '點擊球場任意位置設定此拍「目標落點」'
+              }
               onCourtClick={handleBuilderCourtClick}
             />
           </Card>
@@ -237,7 +260,38 @@ export default function TacticalAcademyPage({ role, db, appId }) {
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="text-xs font-black text-slate-700">下一拍設定（第 {draftSteps.length + 1} 拍）</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black text-slate-700">點擊球場模式（第 {draftSteps.length + 1} 拍）</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setClickTool('p1_start')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                      clickTool === 'p1_start' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    設藍方起點
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClickTool('p2_start')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                      clickTool === 'p2_start' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    設紅方起點
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClickTool('shot')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                      clickTool === 'shot' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    設落點
+                  </button>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

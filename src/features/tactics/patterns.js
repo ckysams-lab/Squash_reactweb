@@ -56,6 +56,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '壁球最核心的得分公式：先用緊貼側牆的深直線把對手鎖在後場，逼出回球過短後，立刻在 T 點截擊前場緊貼短球致勝。',
     initialP1: { x: 16, y: 118 },
     initialP2: { x: 52, y: 84 },
+    quiz: {
+      stepIndex: 2,
+      question: '紅方被壓在後左角勉強打出偏中路鬆球，你正站在 T 點，下一拍職業選手會打向哪裡？',
+      options: [
+        { id: 'A', x: 11, y: 26, label: '前左緊貼放短', isCorrect: true, feedback: '答對了！紅方重心遠在後左角，高點截擊放短貼左牆直接得分！' },
+        { id: 'B', x: 50, y: 95, label: '打回中路', isCorrect: false, feedback: '打回中路會讓對手輕鬆回到 T 點反擊，浪費了絕佳進攻機會。' },
+        { id: 'C', x: 86, y: 132, label: '後右深斜線', isCorrect: false, feedback: '雖然安全，但讓對手有時間跑救，不如直接前左放短一拍致勝。' },
+      ],
+    },
     steps: [
       {
         hitter: 1,
@@ -95,6 +104,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '利用高弧度貼側牆發球破壞對手接發球節奏，直接佔領 T 點封鎖直線與斜線。',
     initialP1: { x: 78, y: 98 },
     initialP2: { x: 22, y: 122 },
+    quiz: {
+      stepIndex: 2,
+      question: '紅方被迫打出二牆 Boast 救球，你搶先到達前右場，此時最大空檔在哪裡？',
+      options: [
+        { id: 'A', x: 88, y: 138, label: '後右深直線', isCorrect: true, feedback: '答對了！紅方正往中前場趕，強力貼右牆直線直接打穿他身後的大空檔！' },
+        { id: 'B', x: 78, y: 36, label: '再放前右短球', isCorrect: false, feedback: '對手正在往前衝，放前右反而送到他拍前被反放短。' },
+        { id: 'C', x: 50, y: 82, label: '平打中路', isCorrect: false, feedback: '平打中路直接送到對手懷裡，立刻喪失主動權。' },
+      ],
+    },
     steps: [
       {
         hitter: 1,
@@ -134,6 +152,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '陷入絕境時如何轉守為攻：先以二牆 Boast 脫困，再識破對手放短，用高弧度對角挑高球瞬間反奪 T 點主導權！',
     initialP1: { x: 14, y: 142 },
     initialP2: { x: 50, y: 82 },
+    quiz: {
+      stepIndex: 2,
+      question: '你全力衝到前右角救起紅方的放短球，紅方正虎視眈眈守在 T 點，最佳解圍球路是？',
+      options: [
+        { id: 'A', x: 12, y: 138, label: '高吊對角後左', isCorrect: true, feedback: '答對了！高弧度對角挑高球越過對手頭頂落入後左死角，幫你爭取完整時間奪回 T 點！' },
+        { id: 'B', x: 84, y: 34, label: '勉強反放短', isCorrect: false, feedback: '重心不穩時反放短極易下網（Tin），且紅方就在 T 點一步到位。' },
+        { id: 'C', x: 52, y: 78, label: '平抽中場', isCorrect: false, feedback: '平抽高度太低會直接被守在 T 點的紅方截擊絕殺！' },
+      ],
+    },
     steps: [
       {
         hitter: 1,
@@ -173,6 +200,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '職業選手最常用的前場欺騙技：早早拉拍做出放短假動作，等對手重心啟動往前衝的瞬間，手腕彈推深直線穿越！',
     initialP1: { x: 22, y: 42 },
     initialP2: { x: 52, y: 78 },
+    quiz: {
+      stepIndex: 2,
+      question: '紅方以為你要繼續放短，重心已經往前衝到前中場！停頓半拍後你該打向哪裡？',
+      options: [
+        { id: 'A', x: 11, y: 140, label: '彈推後左深直線', isCorrect: true, feedback: '漂亮！假動作騙出對手前衝重心後，手腕彈推貼左牆深直線直接穿越！' },
+        { id: 'B', x: 16, y: 26, label: '繼續放短', isCorrect: false, feedback: '對手已經提前往前衝封網，繼續放短剛好正中下懷。' },
+        { id: 'C', x: 50, y: 66, label: '輕推中前場', isCorrect: false, feedback: '球落在紅方身邊，會立刻被對方一拍 Kill 結束回合。' },
+      ],
+    },
     steps: [
       {
         hitter: 1,
@@ -212,6 +248,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '連續兩拍反手貼牆深球把對手重心釘死在左半場，第三拍突然加速打向右側大空檔。',
     initialP1: { x: 18, y: 112 },
     initialP2: { x: 48, y: 84 },
+    quiz: {
+      stepIndex: 2,
+      question: '紅方被你連續反手直線鎖在左側，回位明顯偏左，右側空蕩蕩！下一步該打哪裡？',
+      options: [
+        { id: 'A', x: 88, y: 124, label: '平快斜線穿越右側', isCorrect: true, feedback: '神準！抓住對手站位偏左的破綻，平快斜線直接撕裂右側大空檔！' },
+        { id: 'B', x: 14, y: 128, label: '繼續反手直線', isCorrect: false, feedback: '紅方已經提前在左側等直線了，無法製造威脅。' },
+        { id: 'C', x: 46, y: 92, label: '打向 T 點附近', isCorrect: false, feedback: '送球到中路等於把主動權拱手讓人。' },
+      ],
+    },
     steps: [
       {
         hitter: 1,
@@ -251,6 +296,15 @@ export const PSA_PRO_PATTERNS = [
     summary: '用極高節奏剝奪對手思考與呼吸時間：T 點截擊壓前場，再於中前場直接截擊平擊絕殺。',
     initialP1: { x: 48, y: 82 },
     initialP2: { x: 84, y: 130 },
+    quiz: {
+      stepIndex: 3,
+      question: '紅方救完前左短球後勉強挑出半場高球，重心還卡在左側，絕殺點在哪裡？',
+      options: [
+        { id: 'A', x: 89, y: 40, label: '前右低平絕殺 Kill', isCorrect: true, feedback: '完美終結！貼著 Tin 上方打出高速前右 Kill，對手完全無力回天！' },
+        { id: 'B', x: 18, y: 50, label: '打回前左', isCorrect: false, feedback: '紅方人就站在前左，打回前左等於直接餵球。' },
+        { id: 'C', x: 50, y: 115, label: '慢速高球回中路', isCorrect: false, feedback: '放慢節奏給了紅方喘息與重新歸位的時間。' },
+      ],
+    },
     steps: [
       {
         hitter: 2,
@@ -387,4 +441,44 @@ export function interpolateRallyFrame(pattern, stepIndex = 0, t = 0) {
     p2,
     step,
   };
+}
+
+/**
+ * 即時計算雙方 T 點控制優勢百分比（T-Dominance）與對手失位暴露的最大進攻空檔（Open Court Radar）
+ */
+export function computeTDominance(p1 = T_POINT, p2 = T_POINT) {
+  const d1 = Math.hypot((p1.x ?? 50) - T_POINT.x, (p1.y ?? 85) - T_POINT.y);
+  const d2 = Math.hypot((p2.x ?? 50) - T_POINT.x, (p2.y ?? 85) - T_POINT.y);
+
+  // 距離 T 點越近分數越高
+  const s1 = 1 / (1 + d1 / 28);
+  const s2 = 1 / (1 + d2 / 28);
+  const total = s1 + s2 || 1;
+  const p1Pct = Math.max(15, Math.min(85, Math.round((s1 / total) * 100)));
+  const p2Pct = 100 - p1Pct;
+
+  // 若有一方明顯偏離 T 點（距離 > 34），找出該失位方最難覆蓋的對角空檔
+  const corners = [
+    { x: 14, y: 26, label: '前左空檔' },
+    { x: 86, y: 26, label: '前右空檔' },
+    { x: 14, y: 136, label: '後左空檔' },
+    { x: 86, y: 136, label: '後右空檔' },
+  ];
+
+  let openZone = null;
+  const pressured = d2 > d1 ? { who: 2, pos: p2, dist: d2 } : { who: 1, pos: p1, dist: d1 };
+  if (pressured.dist >= 34) {
+    let best = corners[0];
+    let maxDist = -1;
+    corners.forEach((c) => {
+      const dist = Math.hypot(c.x - pressured.pos.x, c.y - pressured.pos.y);
+      if (dist > maxDist) {
+        maxDist = dist;
+        best = c;
+      }
+    });
+    openZone = { ...best, targetOf: pressured.who === 2 ? 1 : 2 };
+  }
+
+  return { p1Pct, p2Pct, d1: Math.round(d1), d2: Math.round(d2), openZone };
 }
