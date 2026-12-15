@@ -369,11 +369,18 @@ export default function MyDashboardPage({
                             <button
                                 type="button"
                                 onClick={() => setShowPlayerCard(activeStudent)}
-                                className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                                className="flex-1 min-w-[140px] py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
                             >
-                                <CreditCard size={15} /> 查看／下載我的 FIFA 球員卡
+                                <CreditCard size={15} /> 我的 FIFA 球員卡
                             </button>
                         )}
+                        <button
+                            type="button"
+                            onClick={() => navigate('/tactics')}
+                            className="flex-1 min-w-[140px] py-2.5 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95"
+                        >
+                            <Sparkles size={15} className="text-amber-400" /> PSA 戰術動畫學院
+                        </button>
                     </div>
                 </div>
             </div>

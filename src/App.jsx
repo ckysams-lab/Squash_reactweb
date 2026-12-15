@@ -59,6 +59,7 @@ const TrainingClassesPage = lazy(() => import('./pages/TrainingClassesPage'));
 const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MyDashboardPage = lazy(() => import('./pages/MyDashboardPage'));
+const TacticalAcademyPage = lazy(() => import('./pages/TacticalAcademyPage'));
 
 // --- 動態載入互動彈窗與重型圖表/PDF 元件 ---
 const PlayerDashboard = lazy(() => import('./components/PlayerDashboard'));
@@ -1347,6 +1348,7 @@ function MainApp() {
               <Route path="/monthly-stars" element={<MonthlyStarsPage monthlyStarsData={monthlyStars} />} />
               <Route path="/rankings" element={<RankingPage role={role} rankedStudents={rankedStudents} filteredStudents={filteredStudents} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowPlayerCard={setShowPlayerCard} adjustPoints={adjustPoints} deleteItem={deleteItem} leagueMatches={leagueMatches} />} />
               <Route path="/league" element={<LeaguePage role={role} currentUserInfo={currentUserInfo} setShowTacticalBoard={setShowTacticalBoard} setShowUmpirePanel={setShowUmpirePanel} setActiveLeagueMatch={setActiveLeagueMatch} setShowTournamentModal={setShowTournamentModal} selectedTournament={selectedTournament} setSelectedTournament={setSelectedTournament} tournamentList={tournamentList} leagueMatches={leagueMatches} myTournamentStats={myTournamentStats} myUpcomingMatches={myUpcomingMatches} groupedMatches={groupedMatches} tournamentStandings={tournamentStandings} handleCheerMatch={handleCheerMatch} handleUpdateLeagueMatchScore={handleUpdateLeagueMatchScore} handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} schoolLogo={systemConfig.schoolLogo} students={students} db={db} appId={appId} />} />
+              <Route path="/tactics" element={<TacticalAcademyPage role={role} db={db} appId={appId} />} />
               <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={() => { setEditingAward(null); setShowAddAwardModal(true); }} onEditAward={(award) => setEditingAward(award)} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
               <Route path="/season-archives" element={<SeasonArchivesPage archives={seasonArchives} handleArchiveSeason={handleArchiveSeason} role={role} deleteItem={deleteItem} />} />
               <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />

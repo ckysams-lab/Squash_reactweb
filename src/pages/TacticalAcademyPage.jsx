@@ -1,0 +1,440 @@
+// src/pages/TacticalAcademyPage.jsx — PSA 動態戰術動畫學院 ＋ 教練自訂戰術動畫編排室
+
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2
+} from 'lucide-react';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { PageHeader, Card } from '../components/ui.jsx';
+import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
+import { useFeedback } from '../context/FeedbackContext';
+import {
+  PSA_PRO_PATTERNS,
+  SHOT_STYLE_META,
+  T_POINT,
+  buildAutoBallWaypoints,
+} from '../features/tactics/patterns';
+
+export default function TacticalAcademyPage({ role, db, appId }) {
+  const { toast, confirmDialog } = useFeedback();
+
+  const [customPatterns, setCustomPatterns] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [activePatternId, setActivePatternId] = useState(PSA_PRO_PATTERNS[0].id);
+  const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+
+  // 教練自訂動畫編排狀態
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftSummary, setDraftSummary] = useState('');
+  const [draftHitter, setDraftHitter] = useState(1);
+  const [draftShotType, setDraftShotType] = useState('drive');
+  const [draftTip, setDraftTip] = useState('');
+  const [draftSteps, setDraftSteps] = useState([]);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+
+  // 訂閱球隊自訂戰術庫
+  useEffect(() => {
+    if (!db || !appId) return undefined;
+    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_patterns');
+    const unsub = onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, isCustom: true, ...d.data() }))
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setCustomPatterns(list);
+      },
+      (err) => console.warn('tactical_patterns listener error:', err?.message || err)
+    );
+    return () => unsub();
+  }, [db, appId]);
+
+  const allPatterns = useMemo(
+    () => [...customPatterns, ...PSA_PRO_PATTERNS],
+    [customPatterns]
+  );
+
+  const categories = useMemo(() => {
+    const base = ['ALL', ...new Set(PSA_PRO_PATTERNS.map((p) => p.category))];
+    if (customPatterns.length > 0) base.splice(1, 0, '教練自訂');
+    return base;
+  }, [customPatterns.length]);
+
+  const visiblePatterns = useMemo(() => {
+    if (selectedCategory === 'ALL') return allPatterns;
+    if (selectedCategory === '教練自訂') return customPatterns;
+    return allPatterns.filter((p) => p.category === selectedCategory);
+  }, [allPatterns, customPatterns, selectedCategory]);
+
+  const activePattern = useMemo(
+    () => allPatterns.find((p) => p.id === activePatternId) || PSA_PRO_PATTERNS[0],
+    [allPatterns, activePatternId]
+  );
+
+  // 編排中的預覽 Pattern
+  const builderPreviewPattern = useMemo(
+    () => ({
+      id: 'draft-preview',
+      title: draftTitle || '自訂戰術預覽',
+      initialP1: { x: 20, y: 118 },
+      initialP2: { x: 52, y: 84 },
+      steps: draftSteps,
+    }),
+    [draftTitle, draftSteps]
+  );
+
+  // 教練點擊球場新增一拍（自動計算牆面反彈與雙方回 T 跑位）
+  const handleBuilderCourtClick = (targetPt) => {
+    const prevStep = draftSteps.length > 0 ? draftSteps[draftSteps.length - 1] : null;
+    const p1Pos = prevStep ? prevStep.p1End : { x: 20, y: 118 };
+    const p2Pos = prevStep ? prevStep.p2End : { x: 52, y: 84 };
+    const fromPt = draftHitter === 1 ? p1Pos : p2Pos;
+    const ballPath = buildAutoBallWaypoints(fromPt, targetPt, draftShotType);
+
+    // 擊球方打完自動回搶 T 點，對手跑向球落點準備接球
+    const nextP1End = draftHitter === 1 ? { x: T_POINT.x - 2, y: T_POINT.y } : { x: targetPt.x, y: targetPt.y };
+    const nextP2End = draftHitter === 2 ? { x: T_POINT.x + 2, y: T_POINT.y } : { x: targetPt.x, y: targetPt.y };
+
+    const meta = SHOT_STYLE_META[draftShotType] || SHOT_STYLE_META.drive;
+    const newStep = {
+      hitter: draftHitter,
+      shotType: draftShotType,
+      shotName: meta.label,
+      ballPath,
+      p1End: nextP1End,
+      p2End: nextP2End,
+      tip: draftTip.trim() || `${draftHitter === 1 ? '藍方' : '紅方'}打出${meta.label}，擊球後迅速回搶 T 點！`,
+    };
+
+    setDraftSteps((prev) => [...prev, newStep]);
+    setDraftHitter((h) => (h === 1 ? 2 : 1));
+    setDraftTip('');
+  };
+
+  const handleSaveCustomPattern = async () => {
+    if (!draftTitle.trim()) {
+      toast.warning('請輸入戰術名稱！');
+      return;
+    }
+    if (draftSteps.length === 0) {
+      toast.warning('請先點擊球場至少編排 1 拍球路！');
+      return;
+    }
+    setIsSavingDraft(true);
+    try {
+      const ref = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'tactical_patterns'), {
+        title: draftTitle.trim(),
+        enTitle: 'Club Custom Play',
+        category: '教練自訂',
+        level: '校隊專屬',
+        summary: draftSummary.trim() || '教練自訂專屬戰術動畫，全隊學員可隨時於手機重播學習。',
+        initialP1: { x: 20, y: 118 },
+        initialP2: { x: 52, y: 84 },
+        steps: draftSteps,
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+      toast.success('已儲存並發布至球隊戰術庫！全隊學員皆可立即觀看動畫。');
+      setDraftTitle('');
+      setDraftSummary('');
+      setDraftSteps([]);
+      setIsBuilderOpen(false);
+      setActivePatternId(ref.id);
+    } catch (err) {
+      console.error('Save custom pattern failed:', err);
+      toast.error('儲存失敗，請檢查網絡連線。');
+    } finally {
+      setIsSavingDraft(false);
+    }
+  };
+
+  const handleDeleteCustomPattern = async (pattern) => {
+    const ok = await confirmDialog({
+      title: '刪除自訂戰術',
+      message: `確定要刪除「${pattern.title}」嗎？`,
+      confirmText: '確定刪除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tactical_patterns', pattern.id));
+      toast.success('已刪除自訂戰術。');
+      if (activePatternId === pattern.id) {
+        setActivePatternId(PSA_PRO_PATTERNS[0].id);
+      }
+    } catch {
+      toast.error('刪除失敗。');
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <PageHeader
+        title="PSA 戰術動畫學院"
+        subtitle="60fps 動態壁球球路模擬、T 點跑位拆解與職業經典戰術庫"
+        icon={PlayCircle}
+        actions={
+          role === 'admin' ? (
+            <button
+              type="button"
+              onClick={() => setIsBuilderOpen((v) => !v)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95 ${
+                isBuilderOpen
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-blue-600 hover:bg-blue-700 text-white'
+              }`}
+            >
+              {isBuilderOpen ? <BookOpen size={16} /> : <Plus size={16} />}
+              {isBuilderOpen ? '返回職業球路庫' : '教練自訂戰術動畫'}
+            </button>
+          ) : null
+        }
+      />
+
+      {isBuilderOpen && role === 'admin' ? (
+        /* ===== 教練自訂戰術動畫編排室 ===== */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <Card className="lg:col-span-6">
+            <SquashTacticsSimulator
+              pattern={builderPreviewPattern}
+              interactive
+              onCourtClick={handleBuilderCourtClick}
+            />
+          </Card>
+
+          <Card className="lg:col-span-6 space-y-5">
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Wand2 size={18} />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-900">編排專屬戰術動畫</h3>
+                <p className="text-xs text-slate-500">選擇球路類型後，直接點擊左側球場設定落點即可自動產生牆面反彈動畫！</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-500 block mb-1">戰術名稱 *</label>
+                <input
+                  type="text"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  placeholder="例如：校隊必修 — 反手壓底接前右放短"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-blue-500 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-500 block mb-1">戰術重點簡介</label>
+                <input
+                  type="text"
+                  value={draftSummary}
+                  onChange={(e) => setDraftSummary(e.target.value)}
+                  placeholder="簡述這套戰術的使用時機與核心觀念..."
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="text-xs font-black text-slate-700">下一拍設定（第 {draftSteps.length + 1} 拍）</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDraftHitter(1)}
+                  className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                    draftHitter === 1 ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  藍方主攻 (A) 擊球
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftHitter(2)}
+                  className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                    draftHitter === 2 ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'
+                  }`}
+                >
+                  紅方對手 (B) 擊球
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(SHOT_STYLE_META).map(([key, meta]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setDraftShotType(key)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
+                      draftShotType === key
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {meta.label}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="text"
+                value={draftTip}
+                onChange={(e) => setDraftTip(e.target.value)}
+                placeholder="此拍教練解說（選填，留空將自動生成）"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500"
+              />
+            </div>
+
+            {/* 已編排拍數清單 */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-black text-slate-500">
+                <span>已編排拍數：{draftSteps.length} 拍</span>
+                {draftSteps.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDraftSteps((prev) => prev.slice(0, -1))}
+                    className="text-amber-600 hover:text-amber-700 flex items-center gap-1"
+                  >
+                    <Undo2 size={13} /> 撤銷最後一拍
+                  </button>
+                )}
+              </div>
+              {draftSteps.length > 0 && (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {draftSteps.map((s, idx) => (
+                    <div key={idx} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between">
+                      <span className="font-bold text-slate-800">
+                        #{idx + 1} {s.hitter === 1 ? '藍方 A' : '紅方 B'} · {s.shotName}
+                      </span>
+                      <span className="text-[10px] text-slate-400 truncate max-w-[45%]">{s.tip}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsBuilderOpen(false)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={isSavingDraft || draftSteps.length === 0}
+                onClick={handleSaveCustomPattern}
+                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isSavingDraft ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                發布至球隊戰術庫
+              </button>
+            </div>
+          </Card>
+        </div>
+      ) : (
+        /* ===== PSA 職業經典球路庫 + 動態播放器 ===== */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* 左側：球路清單 */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+                    selectedCategory === cat
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {cat === 'ALL' ? `全部 (${allPatterns.length})` : cat}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
+              {visiblePatterns.map((p) => {
+                const selected = activePattern?.id === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    onClick={() => setActivePatternId(p.id)}
+                    className={`p-4 rounded-2xl border cursor-pointer transition-all ${
+                      selected
+                        ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                        : 'bg-white text-slate-800 border-slate-200/80 hover:border-blue-400 hover:shadow-xs'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          <span
+                            className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                              selected
+                                ? 'bg-blue-500/30 text-blue-200'
+                                : p.isCustom
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : 'bg-blue-50 text-blue-700'
+                            }`}
+                          >
+                            {p.category}
+                          </span>
+                          <span className={`text-[10px] font-bold ${selected ? 'text-slate-400' : 'text-slate-400'}`}>
+                            {p.steps?.length || 0} 拍 · {p.level}
+                          </span>
+                        </div>
+                        <h4 className="text-sm sm:text-base font-black truncate">{p.title}</h4>
+                        <p className={`text-[11px] font-mono mt-0.5 ${selected ? 'text-slate-400' : 'text-slate-400'}`}>
+                          {p.enTitle}
+                        </p>
+                      </div>
+                      {p.isCustom && role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteCustomPattern(p);
+                          }}
+                          className={`p-1.5 rounded-lg transition-colors ${
+                            selected ? 'text-slate-400 hover:text-rose-400' : 'text-slate-400 hover:text-rose-600'
+                          }`}
+                          title="刪除此自訂戰術"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                    <p className={`text-xs mt-2 leading-relaxed line-clamp-2 ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
+                      {p.summary}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 右側：60fps 動態戰術播放器 */}
+          <Card className="lg:col-span-7 space-y-4">
+            <div className="border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2 mb-1">
+                <Sparkles size={15} className="text-blue-600" />
+                <span className="text-xs font-black text-blue-600 uppercase tracking-wider">
+                  {activePattern.category} · {activePattern.enTitle}
+                </span>
+              </div>
+              <h3 className="text-xl font-black text-slate-900">{activePattern.title}</h3>
+              <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
+                {activePattern.summary}
+              </p>
+            </div>
+
+            <SquashTacticsSimulator pattern={activePattern} />
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -78,6 +78,7 @@ const ROUTE_TITLES = {
   '/schedules': '訓練日程表',
   '/awards': '獎項成就',
   '/league': '聯賽中心',
+  '/tactics': 'PSA 戰術動畫學院',
   '/season-archives': '歷年賽季',
   '/admin/financial': '財務收支管理',
   '/admin/settings': '系統設定',
@@ -213,6 +214,7 @@ export default function AppShell({
                 <NavButton to="/monthly-stars" icon={<Star size={16} />} setSidebarOpen={setSidebarOpen}>每月之星</NavButton>
                 <NavButton to="/rankings" icon={<Trophy size={16} />} setSidebarOpen={setSidebarOpen}>積分排行榜</NavButton>
                 <NavButton to="/league" icon={<Swords size={16} />} setSidebarOpen={setSidebarOpen}>聯賽中心</NavButton>
+                <NavButton to="/tactics" icon={<Activity size={16} />} setSidebarOpen={setSidebarOpen}>戰術動畫學院</NavButton>
                 <NavButton to="/schedules" icon={<CalendarIcon size={16} />} setSidebarOpen={setSidebarOpen}>訓練日程</NavButton>
                 <NavButton to="/awards" icon={<Award size={16} />} setSidebarOpen={setSidebarOpen}>獎項成就</NavButton>
                 <NavButton to="/wall-of-fame" icon={<Crown size={16} />} setSidebarOpen={setSidebarOpen}>榮譽殿堂</NavButton>
