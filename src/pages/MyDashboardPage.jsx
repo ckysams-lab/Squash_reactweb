@@ -5,7 +5,7 @@ import {
     X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, MapPin,
     CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell
 } from 'lucide-react';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
 import KidQuestBoard from '../components/KidQuestBoard';
 import { ACHIEVEMENT_DATA } from '../constants/data';
@@ -212,6 +212,22 @@ export default function MyDashboardPage({
                         passwordUpdatedAt: serverTimestamp(),
                         lastUpdated: serverTimestamp(),
                     });
+                    // 同步新密碼至總教練專屬保險庫（學員本人僅具寫入權，無法讀取任何人密碼）
+                    await setDoc(
+                        doc(db, 'artifacts', appId, 'public', 'data', 'student_credentials', activeStudent.id),
+                        {
+                            studentId: activeStudent.id,
+                            name: activeStudent.name || '',
+                            class: activeStudent.class || '',
+                            classNo: activeStudent.classNo ?? '',
+                            squashClass: activeStudent.squashClass || '',
+                            authEmail: user.email.toLowerCase(),
+                            password: pwdForm.newPassword,
+                            source: 'student_changed',
+                            updatedAt: serverTimestamp(),
+                        },
+                        { merge: true }
+                    );
                 } catch (syncErr) {
                     console.warn('Password changed in Auth, but Firestore metadata sync failed:', syncErr);
                 }

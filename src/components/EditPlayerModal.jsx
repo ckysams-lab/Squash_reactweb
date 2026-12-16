@@ -1,8 +1,8 @@
 // src/components/EditPlayerModal.jsx (Version 1.3 - Multi-class chips & accurate authEmail display)
 
 import React, { useState, useEffect } from 'react';
-import { X, UserCog, Upload, Loader2, Trophy as TrophyIcon, Key, ShieldCheck, Layers } from 'lucide-react';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { X, UserCog, Upload, Loader2, Trophy as TrophyIcon, Key, ShieldCheck, Layers, Eye, EyeOff, Copy, Check } from 'lucide-react';
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
 // 引入共用 UI 元件 (讓外觀保持一致)
 import { PrimaryButton, SecondaryButton } from './ui'; 
@@ -16,7 +16,8 @@ export default function EditPlayerModal({
     appId, 
     compressImage,
     handleSetupStudentAuth,
-    availableClasses = []
+    availableClasses = [],
+    permissions = {}
 }) {
     const { toast } = useFeedback();
     const [playerData, setPlayerData] = useState(student);
@@ -24,11 +25,37 @@ export default function EditPlayerModal({
     const [isUpdating, setIsUpdating] = useState(false);
     
     // 👇 新增：用來暫存教練輸入的新密碼
-    const [newPassword, setNewPassword] = useState(''); 
+    const [newPassword, setNewPassword] = useState('');
+    const [vaultCred, setVaultCred] = useState(null);
+    const [loadingVault, setLoadingVault] = useState(false);
+    const [showVaultPwd, setShowVaultPwd] = useState(false);
+    const [copiedPwd, setCopiedPwd] = useState(false);
+
+    const canViewPasswordVault = permissions?.isOwner !== false;
 
     useEffect(() => {
         setPlayerData(student);
     }, [student]);
+
+    useEffect(() => {
+        let cancelled = false;
+        if (!canViewPasswordVault || !db || !appId || !student?.id) {
+            setVaultCred(null);
+            return undefined;
+        }
+        setLoadingVault(true);
+        getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'student_credentials', student.id))
+            .then((snap) => {
+                if (!cancelled) setVaultCred(snap.exists() ? snap.data() : null);
+            })
+            .catch(() => {
+                if (!cancelled) setVaultCred(null);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingVault(false);
+            });
+        return () => { cancelled = true; };
+    }, [canViewPasswordVault, db, appId, student?.id]);
 
     const handleFileChange = async (e) => {
         const file = e.target.files[0];
@@ -85,7 +112,24 @@ export default function EditPlayerModal({
         // 直接以參數傳遞密碼，零副作用；不再覆寫全域 window.prompt。
         // （舊寫法若 await 拋錯，window.prompt 會永久卡在覆寫狀態，全站對話框失效。）
         await handleSetupStudentAuth(student, newPassword);
+        setVaultCred({
+            password: newPassword,
+            source: 'coach_setup',
+            authEmail: student.authEmail || `${(student.class || '').toLowerCase()}${student.classNo}@bcklas.squash`,
+        });
         setNewPassword(''); // 清空輸入框
+    };
+
+    const handleCopyVaultPwd = async () => {
+        if (!vaultCred?.password) return;
+        try {
+            await navigator.clipboard.writeText(vaultCred.password);
+            setCopiedPwd(true);
+            toast.success(`已複製 ${student.name} 的登入密碼！`);
+            setTimeout(() => setCopiedPwd(false), 2000);
+        } catch {
+            toast.error('複製失敗，請點眼睛圖示手動查看。');
+        }
     };
 
 
@@ -219,6 +263,57 @@ export default function EditPlayerModal({
                                 <>建立後登入帳號將設為：<span className="text-blue-600">{(student.class || '').toLowerCase()}{student.classNo}@bcklas.squash</span></>
                             )}
                         </p>
+
+                        {/* 總教練專屬：即時檢視／複製該學員目前密碼 */}
+                        {canViewPasswordVault && student.authEmail && (
+                            <div className="bg-white border border-blue-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-black text-slate-500">目前登入密碼（僅總教練可見）</span>
+                                        {vaultCred?.source && (
+                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                                vaultCred.source === 'student_changed'
+                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                    : 'bg-amber-50 text-amber-700'
+                                            }`}>
+                                                {vaultCred.source === 'student_changed' ? '學員已自訂' : '初始密碼'}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="mt-1 font-mono font-black text-base text-slate-900 tracking-wider">
+                                        {loadingVault ? (
+                                            <span className="text-xs text-slate-400 font-sans">讀取中...</span>
+                                        ) : vaultCred?.password ? (
+                                            showVaultPwd ? vaultCred.password : '••••••••'
+                                        ) : (
+                                            <span className="text-xs text-slate-400 font-sans font-medium">
+                                                早期建立之帳號未留存紀錄
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                                {vaultCred?.password && (
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowVaultPwd((v) => !v)}
+                                            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                                            title={showVaultPwd ? '隱藏密碼' : '顯示密碼'}
+                                        >
+                                            {showVaultPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleCopyVaultPwd}
+                                            className="p-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 transition-colors"
+                                            title="一鍵複製密碼"
+                                        >
+                                            {copiedPwd ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                         <div className="flex gap-2">
                             <div className="relative flex-1">
                                 <Key className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>

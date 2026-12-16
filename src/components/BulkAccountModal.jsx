@@ -1,13 +1,13 @@
 // src/components/BulkAccountModal.jsx — 一鍵批量開通學員帳號（隨機 6 位數密碼 + CSV 匯出 + A4 登入小卡列印）
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   X, KeyRound, CheckCircle2, AlertTriangle, Loader2, Download,
-  Printer, Copy, Check, ShieldCheck, Users, Layers, Sparkles
+  Printer, Copy, Check, ShieldCheck, Users, Layers, Sparkles, Eye, EyeOff, Search, Lock
 } from 'lucide-react';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { firebaseConfig } from '../firebase';
 import { useFeedback } from '../context/FeedbackContext';
 import { isStudentInTrainingClass } from '../features/classes/model';
@@ -38,11 +38,59 @@ export default function BulkAccountModal({
   const { toast } = useFeedback();
   const branding = resolveBranding(systemConfig);
 
+  const [activeTab, setActiveTab] = useState('provision'); // 'provision' | 'vault'
   const [classFilter, setClassFilter] = useState('ALL');
   const [isRunning, setIsRunning] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0, currentName: '' });
   const [results, setResults] = useState(null);
   const [copiedAll, setCopiedAll] = useState(false);
+
+  // 已開通帳密保險庫狀態
+  const [vaultRows, setVaultRows] = useState([]);
+  const [loadingVault, setLoadingVault] = useState(false);
+  const [vaultSearch, setVaultSearch] = useState('');
+  const [revealAllVault, setRevealAllVault] = useState(false);
+  const [copiedRowId, setCopiedRowId] = useState(null);
+
+  const loadVaultCredentials = async () => {
+    if (!db || !appId) return;
+    setLoadingVault(true);
+    try {
+      const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'student_credentials'));
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort(
+          (a, b) =>
+            (a.class || '').localeCompare(b.class || '') ||
+            Number(a.classNo || 0) - Number(b.classNo || 0) ||
+            (a.name || '').localeCompare(b.name || '')
+        );
+      setVaultRows(list);
+    } catch (err) {
+      console.warn('Failed to load student_credentials vault:', err);
+      toast.error('無法讀取帳密保險庫，請確認總教練權限及 Firestore 規則已發佈。');
+    } finally {
+      setLoadingVault(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'vault') {
+      loadVaultCredentials();
+    }
+  }, [activeTab]);
+
+  const filteredVaultRows = useMemo(() => {
+    const q = vaultSearch.trim().toLowerCase();
+    if (!q) return vaultRows;
+    return vaultRows.filter(
+      (r) =>
+        (r.name || '').toLowerCase().includes(q) ||
+        (r.class || '').toLowerCase().includes(q) ||
+        String(r.classNo ?? '').toLowerCase().includes(q) ||
+        (r.authEmail || '').toLowerCase().includes(q)
+    );
+  }, [vaultRows, vaultSearch]);
 
   // 所有尚未開通帳號的隊員
   const unprovisionedAll = useMemo(() => {
@@ -153,6 +201,19 @@ export default function BulkAccountModal({
             lastUpdated: serverTimestamp(),
           });
 
+          // 同步存入總教練專屬密碼保險庫，日後隨時可查詢或補印小卡
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'student_credentials', student.id), {
+            studentId: student.id,
+            name: student.name || '',
+            class: student.class || '',
+            classNo: student.classNo ?? '',
+            squashClass: student.squashClass || '',
+            authEmail,
+            password,
+            source: 'initial',
+            updatedAt: serverTimestamp(),
+          });
+
           out.push({
             id: student.id,
             name: student.name,
@@ -221,9 +282,15 @@ export default function BulkAccountModal({
     }
   };
 
-  const handleDownloadCsv = () => {
-    if (!results || results.length === 0) return;
-    const csv = buildCredentialsCsv(results);
+  const handleDownloadCsv = (customRows = null) => {
+    const target = customRows || results;
+    if (!target || target.length === 0) return;
+    const csv = buildCredentialsCsv(
+      target.map((r) => ({
+        ...r,
+        statusLabel: r.statusLabel || (r.source === 'student_changed' ? '學員已自訂' : '初始密碼'),
+      }))
+    );
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -258,11 +325,11 @@ export default function BulkAccountModal({
     }
   };
 
-  const handlePrintCards = () => {
-    if (!results || results.length === 0) return;
-    const printable = results.filter((r) => r.status === 'created');
+  const handlePrintCards = (customRows = null) => {
+    const sourceRows = customRows || (results || []).filter((r) => r.status === 'created');
+    const printable = sourceRows.filter((r) => r.password && r.password !== '-' && !String(r.password).includes('沿用'));
     if (printable.length === 0) {
-      toast.warning('沒有新建成功的帳號可供列印小卡。');
+      toast.warning('沒有包含密碼的帳號可供列印小卡。');
       return;
     }
 
@@ -351,36 +418,174 @@ export default function BulkAccountModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-              <KeyRound size={20} />
+        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/80 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <KeyRound size={20} />
+              </div>
+              <div>
+                <h3 className="text-lg font-black text-slate-900">
+                  {activeTab === 'vault'
+                    ? '已開通學員帳密保險庫（僅總教練可見）'
+                    : results
+                    ? '批量開通完成 — 已自動備份至保險庫'
+                    : '學員帳號批量開通與密碼管理'}
+                </h3>
+                <p className="text-xs font-medium text-slate-500">
+                  {activeTab === 'vault'
+                    ? '隨時查詢忘記密碼的學員、一鍵複製、補下載 CSV 或補印 A4 學員登入小卡。'
+                    : '自動產生獨立隨機 6 位數密碼並加密存入總教練保險庫，學員改密亦會自動同步。'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-lg font-black text-slate-900">
-                {results ? '批量開通完成 — 請保存初始密碼' : '一鍵批量開通學員帳號'}
-              </h3>
-              <p className="text-xs font-medium text-slate-500">
-                {results
-                  ? '基於安全考量，系統不會明文儲存密碼，請立即下載 CSV 或列印登入小卡派發給學員。'
-                  : '自動為未開通的隊員產生獨立「隨機 6 位數初始密碼」，學員登入後可直接自行修改密碼。'}
-              </p>
-            </div>
+            {!isRunning && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 text-slate-400 hover:text-slate-800 hover:bg-slate-200 rounded-xl transition-colors"
+              >
+                <X size={20} />
+              </button>
+            )}
           </div>
+
+          {/* 雙分頁切換列 */}
           {!isRunning && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-800 hover:bg-slate-200 rounded-xl transition-colors"
-            >
-              <X size={20} />
-            </button>
+            <div className="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => setActiveTab('provision')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                  activeTab === 'provision' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <KeyRound size={13} /> 批量開通新帳號 ({unprovisionedAll.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('vault')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
+                  activeTab === 'vault' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Lock size={13} /> 已開通帳密保險庫
+              </button>
+            </div>
           )}
         </div>
 
         {/* Body */}
         <div className="p-6 overflow-y-auto flex-1 space-y-5">
-          {!results ? (
+          {activeTab === 'vault' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={vaultSearch}
+                    onChange={(e) => setVaultSearch(e.target.value)}
+                    placeholder="搜尋學員姓名、班別或班號..."
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 focus:bg-white"
+                  />
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setRevealAllVault((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black"
+                  >
+                    {revealAllVault ? <EyeOff size={14} /> : <Eye size={14} />}
+                    {revealAllVault ? '全部隱藏' : '全部顯示密碼'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={filteredVaultRows.length === 0}
+                    onClick={() => handleDownloadCsv(filteredVaultRows)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black disabled:opacity-40"
+                  >
+                    <Download size={14} /> 補下載 CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={filteredVaultRows.length === 0}
+                    onClick={() => handlePrintCards(filteredVaultRows)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black disabled:opacity-40"
+                  >
+                    <Printer size={14} /> 補印小卡
+                  </button>
+                </div>
+              </div>
+
+              {loadingVault ? (
+                <div className="py-16 text-center text-slate-400 flex flex-col items-center gap-2">
+                  <Loader2 size={24} className="animate-spin text-blue-600" />
+                  <span className="text-xs font-bold">正在讀取總教練帳密保險庫...</span>
+                </div>
+              ) : filteredVaultRows.length === 0 ? (
+                <div className="py-16 text-center text-slate-400 space-y-1">
+                  <p className="text-sm font-black text-slate-600">尚無已留存的密碼紀錄</p>
+                  <p className="text-xs">往後使用「批量開通」或「編輯隊員建立密碼」時，系統都會自動安全備份至此處。</p>
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-[380px] overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 sticky top-0">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold">姓名</th>
+                        <th className="py-2.5 px-3 font-bold">班別 / 班號</th>
+                        <th className="py-2.5 px-3 font-bold">目前密碼</th>
+                        <th className="py-2.5 px-3 font-bold">來源</th>
+                        <th className="py-2.5 px-3 font-bold text-right">複製</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredVaultRows.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-3 font-bold text-slate-900">{r.name}</td>
+                          <td className="py-2.5 px-3 text-slate-600 font-semibold">{r.class} ({r.classNo})</td>
+                          <td className="py-2.5 px-3 font-mono font-black text-sm text-blue-700 tracking-wider tabular-nums">
+                            {revealAllVault ? r.password : '••••••'}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              r.source === 'student_changed'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-amber-50 text-amber-700'
+                            }`}>
+                              {r.source === 'student_changed' ? '學員自訂' : '初始密碼'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(
+                                    `${r.name} (${r.class} ${r.classNo}) 密碼：${r.password}`
+                                  );
+                                  setCopiedRowId(r.id);
+                                  toast.success(`已複製 ${r.name} 的登入密碼！`);
+                                  setTimeout(() => setCopiedRowId(null), 1800);
+                                } catch {
+                                  toast.error('複製失敗');
+                                }
+                              }}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-700 transition-colors"
+                              title="複製此學員帳密"
+                            >
+                              {copiedRowId === r.id ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : !results ? (
             <>
               {/* 規則說明卡 */}
               <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -534,14 +739,14 @@ export default function BulkAccountModal({
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
-                  onClick={handleDownloadCsv}
+                  onClick={() => handleDownloadCsv()}
                   className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shadow-sm transition-colors"
                 >
                   <Download size={16} /> 下載 CSV 清單
                 </button>
                 <button
                   type="button"
-                  onClick={handlePrintCards}
+                  onClick={() => handlePrintCards()}
                   className="flex-1 min-w-[150px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-sm transition-colors"
                 >
                   <Printer size={16} /> 列印學員登入小卡 (A4)
@@ -603,7 +808,7 @@ export default function BulkAccountModal({
 
         {/* Footer */}
         <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
-          {!results ? (
+          {activeTab === 'provision' && !results ? (
             <>
               <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
                 <Users size={14} /> 已勾選 {selectedCount} 位隊員

@@ -512,6 +512,17 @@ function MainApp() {
         accountCreatedAt: serverTimestamp(),
         lastUpdated: serverTimestamp(),
       });
+      await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'student_credentials', student.id), {
+        studentId: student.id,
+        name: student.name || '',
+        class: student.class || '',
+        classNo: student.classNo ?? '',
+        squashClass: student.squashClass || '',
+        authEmail: studentAuthEmail,
+        password,
+        source: 'coach_setup',
+        updatedAt: serverTimestamp(),
+      });
       toast.success(`已為 ${student.name} 建立登入帳號 (${student.class} ${student.classNo})！`);
     } catch (error) {
       console.error('建立學生帳號失敗:', error);
@@ -1288,7 +1299,7 @@ function MainApp() {
           )}
           {viewingBadge && <BadgeInfoModal badge={viewingBadge} onClose={() => setViewingBadge(null)} ACHIEVEMENT_DATA={ACHIEVEMENT_DATA} />}
           {showAddPlayerModal && <AddPlayerModal onClose={() => setShowAddPlayerModal(false)} db={db} appId={appId} compressImage={compressImage} students={students} availableClasses={uniqueTrainingClasses.filter((c) => c !== 'ALL')} />}
-          {editingStudent && <EditPlayerModal student={editingStudent} onClose={() => setEditingStudent(null)} db={db} appId={appId} compressImage={compressImage} handleSetupStudentAuth={handleSetupStudentAuth} availableClasses={uniqueTrainingClasses.filter((c) => c !== 'ALL')} />}
+          {editingStudent && <EditPlayerModal student={editingStudent} onClose={() => setEditingStudent(null)} db={db} appId={appId} compressImage={compressImage} handleSetupStudentAuth={handleSetupStudentAuth} availableClasses={uniqueTrainingClasses.filter((c) => c !== 'ALL')} permissions={permissions} />}
 
           {viewingStudent && (
             <PlayerDashboard

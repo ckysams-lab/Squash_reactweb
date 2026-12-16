@@ -112,9 +112,14 @@ service cloud.firestore {
         allow write: if isOwnerOf(appId);
       }
 
-      // 2. 財務收支明細僅限總教練 Owner；全校學生總名冊限教練團隊
+      // 2. 財務收支明細與學員密碼保險庫僅限總教練 Owner；全校學生總名冊限教練團隊
       match /financial_items/{docId} {
         allow read, write: if isOwnerOf(appId);
+      }
+      // 學員登入密碼保險庫：僅總教練可讀取與刪除；學員本人僅可寫入（供改密時同步），無法讀取任何人的密碼
+      match /student_credentials/{studentId} {
+        allow read, delete: if isOwnerOf(appId);
+        allow create, update: if isOwnerOf(appId) || isStudentOwner(appId, studentId);
       }
       match /school_students/{docId} {
         allow read, write: if isAdminOf(appId);
@@ -199,7 +204,7 @@ service cloud.firestore {
 
       // 8. 其餘集合（含 training_classes、attendance_logs、assessments 等）：讀限同租戶成員、寫限教練
       match /{col}/{docId} {
-        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students';
+        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students' && col != 'student_credentials';
         allow write: if isAdminOf(appId);
       }
     }
