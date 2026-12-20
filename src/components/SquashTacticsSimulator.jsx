@@ -296,7 +296,7 @@ export default function SquashTacticsSimulator({
   );
 
   // ===== 世界級 Three.js WebGL 真 3D 玻璃壁球場（含球評畫筆疊層） =====
-  const render3DCourtWebGL = () => {
+  const render3DCourtWebGL = (fullscreenView = false) => {
     const ballZ = computeBallZ(frame.step?.shotType, progress);
     const trail3D = !quizAwaiting
       ? (frame.ball.trail || []).map((pt, i, arr) => {
@@ -676,7 +676,7 @@ export default function SquashTacticsSimulator({
         {/* 2D / 3D 動態壁球場 */}
         <div className={`mx-auto ${fullscreenView ? (use3D ? 'max-w-[680px]' : 'max-w-[440px]') : compact ? 'max-w-[320px]' : use3D ? 'max-w-[580px]' : 'max-w-[355px]'} w-full`}>
           <div className="relative rounded-2xl overflow-hidden shadow-xl border-4 border-slate-800 bg-slate-950">
-            {use3D ? render3DCourtWebGL() : render2DCourtSvg()}
+            {use3D ? render3DCourtWebGL(fullscreenView) : render2DCourtSvg()}
 
             {interactive && (
               <div className="absolute bottom-2 inset-x-2 z-20 bg-slate-950/85 backdrop-blur-sm text-amber-300 text-[11px] font-bold px-3 py-1.5 rounded-xl border border-amber-400/30 flex items-center justify-center gap-1.5 pointer-events-none">
