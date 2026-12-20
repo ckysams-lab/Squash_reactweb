@@ -60,6 +60,7 @@ export function computeBallZ(shotType = 'drive', t = 0) {
     lob:    { z0: 5,  tWall: 0.24, zWall: 56, arcBoost: 9,  tBounce: 0.84, zBounce2: 9.5 },
     drop:   { z0: 7,  tWall: 0.34, zWall: 10.5, arcBoost: 1.2, tBounce: 0.68, zBounce2: 3.2 },
     kill:   { z0: 11, tWall: 0.32, zWall: 9.2, arcBoost: 0.8, tBounce: 0.64, zBounce2: 4.0 },
+    tin:    { z0: 9,  tWall: 0.58, zWall: 4.2, arcBoost: 0.2, tBounce: 0.82, zBounce2: 1.4 },
     boast:  { z0: 8,  tWall: 0.46, zWall: 14.5, arcBoost: 6.5, tBounce: 0.76, zBounce2: 4.8 },
     volley: { z0: 24, tWall: 0.30, zWall: 18.5, arcBoost: 2.0, tBounce: 0.74, zBounce2: 7.5 },
     serve:  { z0: 14, tWall: 0.36, zWall: 37, arcBoost: 4.5, tBounce: 0.80, zBounce2: 11.0 },

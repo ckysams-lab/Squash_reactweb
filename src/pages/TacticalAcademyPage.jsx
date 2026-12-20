@@ -88,6 +88,7 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
   const [clickTool, setClickTool] = useState('shot'); // 'shot' | 'p1_start' | 'p2_start'
   const [draftHitter, setDraftHitter] = useState(1);
   const [draftShotType, setDraftShotType] = useState('drive');
+  const [draftOutcome, setDraftOutcome] = useState('normal'); // 'normal' | 'loose' | 'error' | 'winner'
   const [draftTip, setDraftTip] = useState('');
   const [draftSteps, setDraftSteps] = useState([]);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -166,25 +167,70 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
     const p1Pos = prevStep ? prevStep.p1End : draftInitialP1;
     const p2Pos = prevStep ? prevStep.p2End : draftInitialP2;
     const fromPt = draftHitter === 1 ? p1Pos : p2Pos;
-    const ballPath = buildAutoBallWaypoints(fromPt, targetPt, draftShotType);
+    const oppPos = draftHitter === 1 ? p2Pos : p1Pos;
 
-    // 擊球方打完自動回搶 T 點，對手跑向球落點準備接球
-    const nextP1End = draftHitter === 1 ? { x: T_POINT.x - 2, y: T_POINT.y } : { x: targetPt.x, y: targetPt.y };
-    const nextP2End = draftHitter === 2 ? { x: T_POINT.x + 2, y: T_POINT.y } : { x: targetPt.x, y: targetPt.y };
+    // 依本拍結果計算真實球路與擬真球員跑位（失誤卡位／下網停球／致勝球對手撲救不及）
+    let ballPath = buildAutoBallWaypoints(fromPt, targetPt, draftShotType);
+    let hitterEnd = { x: T_POINT.x + (draftHitter === 1 ? -2 : 2), y: T_POINT.y };
+    let oppEnd = { x: targetPt.x, y: targetPt.y };
+
+    if (draftOutcome === 'error') {
+      const tinX = Math.max(8, Math.min(92, Math.round((fromPt.x + targetPt.x) / 2)));
+      ballPath = [fromPt, { x: tinX, y: 2 }, { x: tinX, y: 12 }];
+      hitterEnd = { ...fromPt };
+      oppEnd = { ...oppPos };
+    } else if (draftOutcome === 'loose') {
+      // 失誤鬆球：擊球方重心失衡無法回 T（僅回位 35%），對手立刻搶到落點準備截擊懲罰
+      hitterEnd = {
+        x: Math.round(fromPt.x + (T_POINT.x - fromPt.x) * 0.35),
+        y: Math.round(fromPt.y + (T_POINT.y - fromPt.y) * 0.35),
+      };
+      oppEnd = { x: targetPt.x, y: targetPt.y };
+    } else if (draftOutcome === 'winner') {
+      // 致勝得分：對手絕不瞬移到球上！全力撲救只移動 35% 即定格撲空，完整呈現一拍絕殺
+      hitterEnd = { x: T_POINT.x + (draftHitter === 1 ? -2 : 2), y: T_POINT.y - 4 };
+      oppEnd = {
+        x: Math.round(oppPos.x + (targetPt.x - oppPos.x) * 0.35),
+        y: Math.round(oppPos.y + (targetPt.y - oppPos.y) * 0.35),
+      };
+    }
+
+    const nextP1End = draftHitter === 1 ? hitterEnd : oppEnd;
+    const nextP2End = draftHitter === 2 ? hitterEnd : oppEnd;
 
     const meta = SHOT_STYLE_META[draftShotType] || SHOT_STYLE_META.drive;
+    const whoLabel = draftHitter === 1 ? '藍方' : '紅方';
+    const outcomeSuffix =
+      draftOutcome === 'loose'
+        ? '（⚠️ 鬆球失誤）'
+        : draftOutcome === 'error'
+        ? '（❌ 下網 Tin 失誤）'
+        : draftOutcome === 'winner'
+        ? '（🏆 致勝得分）'
+        : '';
+    const defaultTip =
+      draftOutcome === 'loose'
+        ? `${whoLabel}受壓打出偏鬆的${meta.label}且重心失衡無法回 T，直接暴露空檔給對手截擊！`
+        : draftOutcome === 'error'
+        ? `${whoLabel}擊球過低直接撞擊紅色 Tin 板失誤，對手直接得分！`
+        : draftOutcome === 'winner'
+        ? `${whoLabel}一記致命${meta.label}打穿空檔，對手撲救不及直接得分 WINNER！`
+        : `${whoLabel}打出${meta.label}，擊球後迅速回搶 T 點！`;
+
     const newStep = {
       hitter: draftHitter,
       shotType: draftShotType,
-      shotName: meta.label,
+      outcome: draftOutcome,
+      shotName: `${meta.label}${outcomeSuffix}`,
       ballPath,
       p1End: nextP1End,
       p2End: nextP2End,
-      tip: draftTip.trim() || `${draftHitter === 1 ? '藍方' : '紅方'}打出${meta.label}，擊球後迅速回搶 T 點！`,
+      tip: draftTip.trim() || defaultTip,
     };
 
     setDraftSteps((prev) => [...prev, newStep]);
     setDraftHitter((h) => (h === 1 ? 2 : 1));
+    setDraftOutcome('normal');
     setDraftTip('');
   };
 
@@ -564,6 +610,30 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
                     {meta.label}
                   </button>
                 ))}
+              </div>
+
+              {/* 本拍結果／失誤／致勝球模式 */}
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-black text-slate-600 block">本拍結果（呈現失誤卡位、下網或致勝絕殺）</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: 'normal', label: '一般回合', active: 'bg-slate-900 text-white border-slate-900', idle: 'bg-white text-slate-600 border-slate-200' },
+                    { id: 'loose', label: '⚠️ 鬆球失誤', active: 'bg-amber-500 text-white border-amber-500', idle: 'bg-amber-50 text-amber-800 border-amber-200' },
+                    { id: 'error', label: '❌ 下網 Tin', active: 'bg-rose-600 text-white border-rose-600', idle: 'bg-rose-50 text-rose-700 border-rose-200' },
+                    { id: 'winner', label: '🏆 致勝得分', active: 'bg-emerald-600 text-white border-emerald-600', idle: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+                  ].map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setDraftOutcome(o.id)}
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-black border transition-all ${
+                        draftOutcome === o.id ? o.active : o.idle
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <input

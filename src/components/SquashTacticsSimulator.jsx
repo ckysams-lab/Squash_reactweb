@@ -297,11 +297,12 @@ export default function SquashTacticsSimulator({
 
   // ===== 世界級 Three.js WebGL 真 3D 玻璃壁球場（含球評畫筆疊層） =====
   const render3DCourtWebGL = (fullscreenView = false) => {
-    const ballZ = computeBallZ(frame.step?.shotType, progress);
+    const physicsShotType = frame.step?.outcome === 'error' ? 'tin' : frame.step?.shotType;
+    const ballZ = computeBallZ(physicsShotType, progress);
     const trail3D = !quizAwaiting
       ? (frame.ball.trail || []).map((pt, i, arr) => {
           const frac = (i / Math.max(1, arr.length - 1)) * progress;
-          return { x: pt.x, y: pt.y, z: computeBallZ(frame.step?.shotType, frac) };
+          return { x: pt.x, y: pt.y, z: computeBallZ(physicsShotType, frac) };
         })
       : [];
 
@@ -677,6 +678,23 @@ export default function SquashTacticsSimulator({
         <div className={`mx-auto ${fullscreenView ? (use3D ? 'max-w-[680px]' : 'max-w-[440px]') : compact ? 'max-w-[320px]' : use3D ? 'max-w-[580px]' : 'max-w-[355px]'} w-full`}>
           <div className="relative rounded-2xl overflow-hidden shadow-xl border-4 border-slate-800 bg-slate-950">
             {use3D ? render3DCourtWebGL(fullscreenView) : render2DCourtSvg()}
+
+            {/* PSA 轉播級本拍結果判定徽章（鬆球失誤 / 下網 Tin / 致勝得分 Winner） */}
+            {!quizAwaiting && frame.step?.outcome === 'loose' && progress > 0.35 && (
+              <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-full bg-amber-500/95 text-slate-950 text-[11px] font-black shadow-lg border border-amber-200 whitespace-nowrap animate-in zoom-in-95 pointer-events-none">
+                ⚠️ 失誤鬆球 · 重心失衡暴露截擊空檔！
+              </div>
+            )}
+            {!quizAwaiting && frame.step?.outcome === 'error' && progress > 0.55 && (
+              <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-rose-600/95 text-white text-xs font-black shadow-xl border border-rose-300 whitespace-nowrap animate-in zoom-in-95 pointer-events-none">
+                ❌ TIN 下網失誤 · 回合結束！
+              </div>
+            )}
+            {!quizAwaiting && frame.step?.outcome === 'winner' && progress > 0.58 && (
+              <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-full bg-emerald-500/95 text-slate-950 text-xs font-black shadow-xl border border-emerald-200 whitespace-nowrap animate-in zoom-in-95 pointer-events-none">
+                🏆 WINNER 致勝得分！對手撲救不及
+              </div>
+            )}
 
             {interactive && (
               <div className="absolute bottom-2 inset-x-2 z-20 bg-slate-950/85 backdrop-blur-sm text-amber-300 text-[11px] font-bold px-3 py-1.5 rounded-xl border border-amber-400/30 flex items-center justify-center gap-1.5 pointer-events-none">
