@@ -1,7 +1,7 @@
-// src/features/league/components/OrderOfPlayBoard.jsx — 專業球場時間表 (Order of Play)
-import React from 'react';
-import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio } from 'lucide-react';
-import { buildOrderOfPlay } from '../model';
+// src/features/league/components/OrderOfPlayBoard.jsx — 專業球場時間表 (Order of Play + 撞場偵測 + 一鍵無衝突自動排場)
+import React, { useState } from 'react';
+import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio, AlertTriangle, Wand2, Loader2 } from 'lucide-react';
+import { buildOrderOfPlay, detectScheduleConflicts } from '../model';
 
 export function OrderOfPlayBoard({
   matches = [],
@@ -10,9 +10,18 @@ export function OrderOfPlayBoard({
   onScoreMatch,
   onStartLive,
   onEditSchedule,
+  onAutoSchedule,
+  isScheduling = false,
 }) {
   const courtColumns = buildOrderOfPlay(matches);
   const liveByMatchId = new Map((liveMatches || []).map((lm) => [lm.leagueMatchId, lm]));
+  const { conflictCount, conflictsByMatchId } = detectScheduleConflicts(matches);
+
+  const [showAutoPanel, setShowAutoPanel] = useState(false);
+  const [schedDate, setSchedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [schedTime, setSchedTime] = useState('09:00');
+  const [schedCourts, setSchedCourts] = useState(2);
+  const [schedDuration, setSchedDuration] = useState(25);
 
   if (courtColumns.length === 0) {
     return (
@@ -23,7 +32,100 @@ export function OrderOfPlayBoard({
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+    <div className="space-y-4">
+      {/* 賽事總監排場工具條：撞場警示 ＋ 一鍵智能無衝突自動排場 */}
+      {(role === 'admin' || conflictCount > 0) && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-black">
+              {conflictCount > 0 ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                  <AlertTriangle size={14} className="text-amber-600" />
+                  偵測到 {conflictCount} 場選手撞場或休息不足（建議使用自動排場修正）
+                </span>
+              ) : (
+                <span className="text-emerald-700">✓ 所有待賽場次無選手撞場衝突</span>
+              )}
+            </div>
+            {role === 'admin' && onAutoSchedule && (
+              <button
+                type="button"
+                onClick={() => setShowAutoPanel((v) => !v)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+                  showAutoPanel ? 'bg-slate-900 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
+              >
+                <Wand2 size={14} /> 智能無衝突自動排場
+              </button>
+            )}
+          </div>
+
+          {role === 'admin' && showAutoPanel && onAutoSchedule && (
+            <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end animate-in fade-in">
+              <div>
+                <label className="text-[10px] font-black text-slate-500 block mb-1">比賽日期</label>
+                <input
+                  type="date"
+                  value={schedDate}
+                  onChange={(e) => setSchedDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-500 block mb-1">開賽時間</label>
+                <input
+                  type="time"
+                  value={schedTime}
+                  onChange={(e) => setSchedTime(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-500 block mb-1">可用球場數</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={schedCourts}
+                  onChange={(e) => setSchedCourts(Number(e.target.value) || 2)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-500 block mb-1">每場間隔（分）</label>
+                <input
+                  type="number"
+                  min={10}
+                  max={90}
+                  step={5}
+                  value={schedDuration}
+                  onChange={(e) => setSchedDuration(Number(e.target.value) || 25)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={isScheduling}
+                onClick={async () => {
+                  await onAutoSchedule({
+                    startDate: schedDate,
+                    startTime: schedTime,
+                    numCourts: schedCourts,
+                    durationMins: schedDuration,
+                  });
+                  setShowAutoPanel(false);
+                }}
+                className="col-span-2 sm:col-span-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {isScheduling ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                立即排場
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
       {courtColumns.map(({ court, matches: courtMatches }) => {
         const doneCount = courtMatches.filter((m) => m.status === 'completed').length;
         return (
@@ -76,6 +178,13 @@ export function OrderOfPlayBoard({
                         </span>
                       )}
                     </div>
+
+                    {conflictsByMatchId[m.id] && (
+                      <div className="mb-2 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 flex items-start gap-1.5">
+                        <AlertTriangle size={13} className="text-amber-600 shrink-0 mt-0.5" />
+                        <span>{conflictsByMatchId[m.id][0]}</span>
+                      </div>
+                    )}
 
                     <div className="space-y-1.5">
                       <div className={`flex items-center justify-between px-3 py-2 rounded-xl ${p1Win ? 'bg-emerald-50 font-black text-emerald-900' : 'bg-slate-50/80 text-slate-700 font-bold'}`}>
@@ -138,6 +247,7 @@ export function OrderOfPlayBoard({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

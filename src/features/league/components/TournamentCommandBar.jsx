@@ -1,7 +1,7 @@
 // src/features/league/components/TournamentCommandBar.jsx — 專業賽事進度儀表板與篩選列
 import React from 'react';
-import { Search, Download, Radio, CheckCircle2, Clock, Swords } from 'lucide-react';
-import { computeTournamentProgress } from '../model';
+import { Search, Download, Radio, CheckCircle2, Clock, Swords, Copy, Printer, AlertTriangle } from 'lucide-react';
+import { computeTournamentProgress, detectScheduleConflicts } from '../model';
 
 export function TournamentCommandBar({
   matches = [],
@@ -11,8 +11,11 @@ export function TournamentCommandBar({
   statusFilter,
   setStatusFilter,
   onExportCsv,
+  onCopyWhatsApp,
+  onPrintOrderOfPlay,
 }) {
   const progress = computeTournamentProgress(matches, liveMatches);
+  const { conflictCount } = detectScheduleConflicts(matches);
 
   return (
     <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-5 sm:p-6 mb-6 space-y-4">
@@ -45,10 +48,17 @@ export function TournamentCommandBar({
           </div>
         </div>
 
-        <div className="lg:w-64 space-y-2">
+        <div className="lg:w-72 space-y-2">
           <div className="flex items-center justify-between text-xs font-black">
             <span className="text-slate-500">賽事總進度</span>
-            <span className="text-blue-600">{progress.percent}%</span>
+            <div className="flex items-center gap-2">
+              {conflictCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
+                  <AlertTriangle size={11} /> {conflictCount} 場撞場
+                </span>
+              )}
+              <span className="text-blue-600">{progress.percent}%</span>
+            </div>
           </div>
           <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
             <div
@@ -56,14 +66,39 @@ export function TournamentCommandBar({
               style={{ width: `${progress.percent}%` }}
             />
           </div>
-          {onExportCsv && progress.total > 0 && (
-            <button
-              type="button"
-              onClick={onExportCsv}
-              className="w-full py-2 px-3 bg-slate-900 text-white rounded-xl text-xs font-black hover:bg-slate-800 transition-all flex items-center justify-center gap-1.5"
-            >
-              <Download size={13} /> 匯出完整賽果總表 CSV
-            </button>
+          {progress.total > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {onCopyWhatsApp && (
+                <button
+                  type="button"
+                  onClick={onCopyWhatsApp}
+                  className="flex-1 py-1.5 px-2.5 bg-emerald-600 text-white rounded-xl text-[11px] font-black hover:bg-emerald-700 transition-all flex items-center justify-center gap-1"
+                  title="一鍵複製即時積分榜、最新賽果與待賽賽程，直接貼到 WhatsApp"
+                >
+                  <Copy size={12} /> WhatsApp 戰報
+                </button>
+              )}
+              {onPrintOrderOfPlay && (
+                <button
+                  type="button"
+                  onClick={onPrintOrderOfPlay}
+                  className="py-1.5 px-2.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-[11px] font-black hover:bg-blue-100 transition-all flex items-center justify-center gap-1"
+                  title="開啟官方 A4 場地賽程張貼單列印"
+                >
+                  <Printer size={12} /> A4 賽程
+                </button>
+              )}
+              {onExportCsv && (
+                <button
+                  type="button"
+                  onClick={onExportCsv}
+                  className="py-1.5 px-2.5 bg-slate-900 text-white rounded-xl text-[11px] font-black hover:bg-slate-800 transition-all flex items-center justify-center gap-1"
+                  title="匯出完整賽果總表 CSV"
+                >
+                  <Download size={12} /> CSV
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

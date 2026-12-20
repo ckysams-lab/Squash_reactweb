@@ -3,7 +3,7 @@ import {
   addMins, getEarliestCourt, getMaxTime, groupMatchesBy,
   computeTournamentStandings, computeTeamLineupResult, buildSeedOrder, bracketSizeFor,
   computeTournamentProgress, parseGameScoresSummary, buildHeadToHeadMatrix, buildOrderOfPlay, buildTournamentExportCsv,
-  computeAllLeagueTables,
+  computeAllLeagueTables, detectScheduleConflicts, autoScheduleMatches, buildTournamentWhatsAppSummary,
 } from './model';
 
 describe('addMins', () => {
@@ -138,5 +138,47 @@ describe('Pro tournament helpers', () => {
     expect(leagueA.groups[0].rows[0].winRate).toBe(100);
     expect(leagueB.groups[0].rows).toHaveLength(2);
     expect(leagueB.progressPercent).toBe(0);
+  });
+
+  it('applies WSF 2-way Head-to-Head tie-breaker when league points are equal', () => {
+    const matches = [
+      { status: 'completed', groupName: 'A', player1Id: 'a', player1Name: 'A', player2Id: 'b', player2Name: 'B', score1: 3, score2: 2 },
+      { status: 'completed', groupName: 'A', player1Id: 'b', player1Name: 'B', player2Id: 'c', player2Name: 'C', score1: 3, score2: 0 },
+      { status: 'completed', groupName: 'A', player1Id: 'c', player1Name: 'C', player2Id: 'a', player2Name: 'A', score1: 3, score2: 0 },
+    ];
+    // 三方同分 (3分) 不走 2-way H2H，看局差：B (+2) > C (0) > A (-2)
+    const s3 = computeTournamentStandings(matches).A;
+    expect(s3.map((x) => x.id)).toEqual(['b', 'c', 'a']);
+
+    // 兩方同分 (3分) 走 WSF H2H：A 贏過 B，即使 B 局差較高，A 仍排前面
+    const twoWay = [
+      { status: 'completed', groupName: 'A', player1Id: 'a', player1Name: 'A', player2Id: 'b', player2Name: 'B', score1: 3, score2: 2 },
+      { status: 'completed', groupName: 'A', player1Id: 'b', player1Name: 'B', player2Id: 'c', player2Name: 'C', score1: 3, score2: 0 },
+      { status: 'completed', groupName: 'A', player1Id: 'd', player1Name: 'D', player2Id: 'a', player2Name: 'A', score1: 3, score2: 0 },
+      { status: 'completed', groupName: 'A', player1Id: 'd', player1Name: 'D', player2Id: 'c', player2Name: 'C', score1: 3, score2: 0 },
+    ];
+    const s2 = computeTournamentStandings(twoWay).A;
+    expect(s2[0].id).toBe('d');
+    expect(s2[1].id).toBe('a');
+    expect(s2[2].id).toBe('b');
+  });
+
+  it('detects player schedule conflicts and resolves them with autoScheduleMatches', () => {
+    const rawMatches = [
+      { id: 'm1', status: 'scheduled', date: '2026-06-01', time: '09:00', venue: 'Court 1', player1Id: 'p1', player1Name: '小明', player2Id: 'p2', player2Name: '大文' },
+      { id: 'm2', status: 'scheduled', date: '2026-06-01', time: '09:10', venue: 'Court 2', player1Id: 'p1', player1Name: '小明', player2Id: 'p3', player2Name: '美玲' },
+      { id: 'm3', status: 'scheduled', date: '2026-06-01', time: '09:00', venue: 'Court 3', player1Id: 'p2', player1Name: '大文', player2Id: 'p3', player2Name: '美玲' },
+    ];
+    const before = detectScheduleConflicts(rawMatches, 25);
+    expect(before.conflictCount).toBe(3);
+
+    const updates = autoScheduleMatches(rawMatches, { startDate: '2026-06-01', startTime: '09:00', numCourts: 2, durationMins: 25 });
+    const rescheduled = rawMatches.map((m) => ({ ...m, ...updates.find((u) => u.id === m.id) }));
+    const after = detectScheduleConflicts(rescheduled, 25);
+    expect(after.conflictCount).toBe(0);
+
+    const wa = buildTournamentWhatsAppSummary('校慶盃', rescheduled, {});
+    expect(wa).toContain('校慶盃');
+    expect(wa).toContain('接下來賽程');
   });
 });

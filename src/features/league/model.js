@@ -54,18 +54,27 @@ export const groupMatchesBy = (matches, defaultKey = '所有比賽') => {
 
 /**
  * 由已完賽的賽事計算分組積分榜（勝 3 分、和 1 分、負 0 分）。
+ * 依 WSF 官方錦標賽規則排序：
+ * 1. 積分 (leaguePoints)
+ * 2. 兩名同分時優先看對戰勝負 (Head-to-Head)
+ * 3. 局數淨勝差 (pointsDiff)
+ * 4. 細分淨勝差 (rallyDiff)
+ * 5. 勝局總數 (pointsFor)
  * @returns {Object<string, Array>} 以 groupName 為 key 的排序後積分榜
  */
 export const computeTournamentStandings = (matches) => {
   if (!matches || matches.length === 0) return {};
   const standingsData = {};
+  const h2hByGroup = {}; // groupKey -> { `${a}__${b}`: winnerId }
 
   const getOrCreate = (id, name, groupKey, isExternal) => {
     if (!standingsData[groupKey]) standingsData[groupKey] = {};
     if (!standingsData[groupKey][id]) {
       standingsData[groupKey][id] = {
         id, name: name || '未知', played: 0, wins: 0, losses: 0,
-        pointsFor: 0, pointsAgainst: 0, pointsDiff: 0, leaguePoints: 0, isExternal,
+        pointsFor: 0, pointsAgainst: 0, pointsDiff: 0,
+        rallyFor: 0, rallyAgainst: 0, rallyDiff: 0,
+        leaguePoints: 0, isExternal,
       };
     }
     return standingsData[groupKey][id];
@@ -74,8 +83,25 @@ export const computeTournamentStandings = (matches) => {
   matches.forEach((match) => {
     if (match.status !== 'completed') return;
     const groupKey = match.groupName || '所有比賽';
+    if (!h2hByGroup[groupKey]) h2hByGroup[groupKey] = {};
     const p1Score = parseInt(match.score1, 10) || 0;
     const p2Score = parseInt(match.score2, 10) || 0;
+
+    // 解析細分（若未存 totalPoints1/2，則從 gameScoresStr 解析）
+    let r1 = Number(match.totalPoints1) || 0;
+    let r2 = Number(match.totalPoints2) || 0;
+    if (r1 === 0 && r2 === 0 && match.gameScoresStr && !match.walkover) {
+      String(match.gameScoresStr)
+        .split(/[,，\s]+/)
+        .filter(Boolean)
+        .forEach((seg) => {
+          const [a, b] = seg.split(/[-:]/).map((n) => parseInt(n.trim(), 10));
+          if (!Number.isNaN(a) && !Number.isNaN(b)) {
+            r1 += a;
+            r2 += b;
+          }
+        });
+    }
 
     const player1 = getOrCreate(match.player1Id, match.player1Name, groupKey, false);
     player1.played += 1;
@@ -86,10 +112,20 @@ export const computeTournamentStandings = (matches) => {
 
       player1.pointsFor += p1Score; player1.pointsAgainst += p2Score;
       player2.pointsFor += p2Score; player2.pointsAgainst += p1Score;
+      player1.rallyFor += r1; player1.rallyAgainst += r2;
+      player2.rallyFor += r2; player2.rallyAgainst += r1;
 
-      if (p1Score > p2Score) { player1.wins += 1; player1.leaguePoints += 3; player2.losses += 1; }
-      else if (p2Score > p1Score) { player2.wins += 1; player2.leaguePoints += 3; player1.losses += 1; }
-      else { player1.leaguePoints += 1; player2.leaguePoints += 1; }
+      if (p1Score > p2Score) {
+        player1.wins += 1; player1.leaguePoints += 3; player2.losses += 1;
+        h2hByGroup[groupKey][`${match.player1Id}__${match.player2Id}`] = match.player1Id;
+        h2hByGroup[groupKey][`${match.player2Id}__${match.player1Id}`] = match.player1Id;
+      } else if (p2Score > p1Score) {
+        player2.wins += 1; player2.leaguePoints += 3; player1.losses += 1;
+        h2hByGroup[groupKey][`${match.player1Id}__${match.player2Id}`] = match.player2Id;
+        h2hByGroup[groupKey][`${match.player2Id}__${match.player1Id}`] = match.player2Id;
+      } else {
+        player1.leaguePoints += 1; player2.leaguePoints += 1;
+      }
     } else {
       player1.wins += 1; player1.leaguePoints += 3;
     }
@@ -97,13 +133,28 @@ export const computeTournamentStandings = (matches) => {
 
   const result = {};
   Object.keys(standingsData).forEach((groupKey) => {
-    result[groupKey] = Object.values(standingsData[groupKey])
-      .map((p) => { p.pointsDiff = p.pointsFor - p.pointsAgainst; return p; })
-      .sort((a, b) => {
-        if (b.leaguePoints !== a.leaguePoints) return b.leaguePoints - a.leaguePoints;
-        if (b.pointsDiff !== a.pointsDiff) return b.pointsDiff - a.pointsDiff;
-        return b.pointsFor - a.pointsFor;
-      });
+    const h2h = h2hByGroup[groupKey] || {};
+    const list = Object.values(standingsData[groupKey]).map((p) => {
+      p.pointsDiff = p.pointsFor - p.pointsAgainst;
+      p.rallyDiff = p.rallyFor - p.rallyAgainst;
+      return p;
+    });
+
+    // 統計各積分桶人數，僅在「兩名選手同分」時依 WSF 規則啟用 H2H 裁決
+    const ptsCount = {};
+    list.forEach((p) => { ptsCount[p.leaguePoints] = (ptsCount[p.leaguePoints] || 0) + 1; });
+
+    result[groupKey] = list.sort((a, b) => {
+      if (b.leaguePoints !== a.leaguePoints) return b.leaguePoints - a.leaguePoints;
+      if (ptsCount[a.leaguePoints] === 2) {
+        const winner = h2h[`${a.id}__${b.id}`];
+        if (winner === a.id) return -1;
+        if (winner === b.id) return 1;
+      }
+      if (b.pointsDiff !== a.pointsDiff) return b.pointsDiff - a.pointsDiff;
+      if (b.rallyDiff !== a.rallyDiff) return b.rallyDiff - a.rallyDiff;
+      return b.pointsFor - a.pointsFor;
+    });
   });
   return result;
 };
@@ -482,4 +533,248 @@ export const buildTournamentExportCsv = (tournamentName, matches = []) => {
         .join(',');
     });
   return `\uFEFF${header.join(',')}\n${rows.join('\n')}\n`;
+};
+
+/** 將 HH:MM 轉為自 00:00 起的分鐘數 */
+const parseTimeMins = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) return null;
+  const [h, m] = timeStr.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+};
+
+/**
+ * 選手撞場與休息不足自動偵測（Player Schedule Conflict Detector）
+ * 檢查同一天內未完賽場次，若同一名選手兩場比賽間隔小於 minRestMins（預設 25 分鐘），立即標記警示。
+ */
+export const detectScheduleConflicts = (matches = [], minRestMins = 25) => {
+  const conflictsByMatchId = {};
+  const scheduled = (matches || []).filter(
+    (m) => m && m.status !== 'completed' && m.date && m.time && m.player1Id && m.player2Id && m.player1Id !== 'BYE' && m.player2Id !== 'BYE'
+  );
+
+  // 依「日期 + 選手 ID」分組
+  const byDayPlayer = new Map();
+  scheduled.forEach((m) => {
+    const mins = parseTimeMins(m.time);
+    if (mins === null) return;
+    [
+      { id: m.player1Id, name: m.player1Name || '選手' },
+      { id: m.player2Id, name: m.player2Name || '選手' },
+    ].forEach((p) => {
+      const key = `${m.date}__${p.id}`;
+      if (!byDayPlayer.has(key)) byDayPlayer.set(key, []);
+      byDayPlayer.get(key).push({ match: m, mins, playerName: p.name });
+    });
+  });
+
+  byDayPlayer.forEach((entries) => {
+    if (entries.length < 2) return;
+    entries.sort((a, b) => a.mins - b.mins);
+    for (let i = 0; i < entries.length - 1; i += 1) {
+      const cur = entries[i];
+      const next = entries[i + 1];
+      const diff = next.mins - cur.mins;
+      if (diff < minRestMins) {
+        const msg = diff === 0
+          ? `${cur.playerName} 同時段撞場 (${cur.match.time})`
+          : `${cur.playerName} 連場休息僅 ${diff} 分鐘 (${cur.match.time} → ${next.match.time})`;
+        if (!conflictsByMatchId[cur.match.id]) conflictsByMatchId[cur.match.id] = [];
+        if (!conflictsByMatchId[next.match.id]) conflictsByMatchId[next.match.id] = [];
+        if (!conflictsByMatchId[cur.match.id].includes(msg)) conflictsByMatchId[cur.match.id].push(msg);
+        if (!conflictsByMatchId[next.match.id].includes(msg)) conflictsByMatchId[next.match.id].push(msg);
+      }
+    }
+  });
+
+  return {
+    conflictCount: Object.keys(conflictsByMatchId).length,
+    conflictsByMatchId,
+  };
+};
+
+/**
+ * 智能無衝突自動排場引擎（Tournament Director Auto-Scheduler）
+ * 將所有待賽場次自動分配至多座球場，保證絕不讓同一名選手同時段撞場或連場無休息。
+ */
+export const autoScheduleMatches = (
+  matches = [],
+  { startDate, startTime = '09:00', numCourts = 2, durationMins = 25 } = {}
+) => {
+  const safeCourts = Math.max(1, Math.min(12, Number(numCourts) || 2));
+  const safeDur = Math.max(10, Math.min(90, Number(durationMins) || 25));
+  const baseMins = parseTimeMins(startTime) ?? 9 * 60;
+  const dateStr = startDate || new Date().toISOString().slice(0, 10);
+
+  const pending = (matches || [])
+    .filter((m) => m && m.status !== 'completed' && m.player1Id && m.player2Id && m.player1Id !== 'BYE' && m.player2Id !== 'BYE')
+    .sort((a, b) => (a.round || 0) - (b.round || 0) || (a.bracketMatchNumber || 0) - (b.bracketMatchNumber || 0));
+
+  const courtNextFree = Array.from({ length: safeCourts }, () => baseMins);
+  const playerBusyUntil = new Map(); // playerId -> freeAtMins
+  const updates = [];
+
+  pending.forEach((m) => {
+    const p1Free = playerBusyUntil.get(m.player1Id) ?? baseMins;
+    const p2Free = playerBusyUntil.get(m.player2Id) ?? baseMins;
+    const earliestPlayer = Math.max(p1Free, p2Free);
+
+    // 找出最早可開打（同時滿足球場空檔與雙方選手皆已休息完畢）的球場
+    let bestCourt = 0;
+    let bestStart = Infinity;
+    for (let c = 0; c < safeCourts; c += 1) {
+      const candidate = Math.max(courtNextFree[c], earliestPlayer);
+      if (candidate < bestStart) {
+        bestStart = candidate;
+        bestCourt = c;
+      }
+    }
+
+    const hh = String(Math.floor(bestStart / 60) % 24).padStart(2, '0');
+    const mm = String(bestStart % 60).padStart(2, '0');
+    updates.push({
+      id: m.id,
+      date: dateStr,
+      time: `${hh}:${mm}`,
+      venue: `Court ${bestCourt + 1}`,
+    });
+
+    courtNextFree[bestCourt] = bestStart + safeDur;
+    // 選手完賽後至少保留 1 個時段（safeDur）再打下一場，杜絕連打
+    playerBusyUntil.set(m.player1Id, bestStart + safeDur * 2);
+    playerBusyUntil.set(m.player2Id, bestStart + safeDur * 2);
+  });
+
+  return updates;
+};
+
+/**
+ * 產生可直接貼上 WhatsApp 群組的賽事戰報與賽程總覽文字
+ */
+export const buildTournamentWhatsAppSummary = (tournamentName, matches = [], standingsByGroup = {}) => {
+  const valid = (matches || []).filter((m) => m && m.player1Id !== 'BYE' && m.player2Id !== 'BYE');
+  const completed = valid.filter((m) => m.status === 'completed');
+  const upcoming = valid
+    .filter((m) => m.status !== 'completed' && m.player1Id && m.player2Id)
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '99:99').localeCompare(b.time || '99:99'));
+
+  const lines = [
+    `🏆 ${tournamentName || '壁球聯賽'} — 即時賽況戰報`,
+    `📊 賽事進度：已完成 ${completed.length} / ${valid.length} 場`,
+    '',
+  ];
+
+  // 積分榜前三名
+  const groupKeys = Object.keys(standingsByGroup || {});
+  if (groupKeys.length > 0) {
+    lines.push('🥇 最新積分榜（前 3 名）：');
+    groupKeys.forEach((g) => {
+      const top3 = (standingsByGroup[g] || []).slice(0, 3);
+      if (top3.length === 0) return;
+      const summary = top3.map((p, i) => `${i + 1}.${p.name}(${p.leaguePoints}分)`).join('｜');
+      lines.push(`• ${g}：${summary}`);
+    });
+    lines.push('');
+  }
+
+  // 最近 5 場完賽結果
+  if (completed.length > 0) {
+    lines.push('✅ 最新完賽賽果：');
+    completed.slice(-5).forEach((m) => {
+      const detail = m.gameScoresStr ? ` (${m.gameScoresStr})` : '';
+      lines.push(`• ${m.player1Name} ${m.score1}-${m.score2} ${m.player2Name}${detail}`);
+    });
+    lines.push('');
+  }
+
+  // 接下來 5 場待賽時間與場地
+  if (upcoming.length > 0) {
+    lines.push('⏰ 接下來賽程：');
+    upcoming.slice(0, 5).forEach((m) => {
+      const court = m.venue && m.venue !== 'TBD' ? m.venue : '待定場地';
+      lines.push(`• ${m.date || ''} ${m.time || 'TBD'}｜${court}｜${m.player1Name} vs ${m.player2Name}`);
+    });
+  }
+
+  return lines.join('\n').trim();
+};
+
+/**
+ * 開啟可列印的官方 A4 場地賽程張貼單 (Official A4 Order of Play Sheet)
+ */
+export const printOrderOfPlaySheet = (tournamentName, matches = []) => {
+  if (typeof window === 'undefined') return false;
+  const courts = buildOrderOfPlay(matches);
+  const esc = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const courtHtml = courts
+    .map(
+      ({ court, matches: list }) => `
+      <section class="court-block">
+        <h2>${esc(court)} (${list.length} 場)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th style="width:15%">日期 / 時間</th>
+              <th style="width:16%">組別</th>
+              <th style="width:28%">選手一</th>
+              <th style="width:28%">選手二</th>
+              <th style="width:13%">比數</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list
+              .map(
+                (m) => `
+              <tr>
+                <td>${esc(m.date || 'TBD')} <b>${esc(m.time || '')}</b></td>
+                <td>${esc(m.groupName || '')}</td>
+                <td>${m.player1Seed ? `[${esc(m.player1Seed)}] ` : ''}${esc(m.player1Name || '待定')}</td>
+                <td>${m.player2Seed ? `[${esc(m.player2Seed)}] ` : ''}${esc(m.player2Name || '待定')}</td>
+                <td class="score-cell">${m.status === 'completed' ? `${esc(m.score1)} - ${esc(m.score2)}` : '____ - ____'}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      </section>`
+    )
+    .join('');
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (!win) return false;
+  win.document.write(`<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(tournamentName || '壁球聯賽')} — 官方場地賽程表</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", sans-serif; color: #0f172a; margin: 20px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 16px; }
+    h1 { font-size: 20px; margin: 0; }
+    .meta { font-size: 12px; color: #475569; }
+    .court-block { margin-bottom: 20px; page-break-inside: avoid; }
+    h2 { font-size: 14px; background: #0f172a; color: #fff; padding: 6px 10px; margin: 0; border-radius: 4px 4px 0 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; }
+    .score-cell { text-align: center; font-family: monospace; font-weight: 700; }
+    @media print { body { margin: 10mm; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🏆 ${esc(tournamentName || '壁球聯賽')} — 官方場地時間表 (Order of Play)</h1>
+    <div class="meta">列印時間：${esc(new Date().toLocaleString('zh-HK'))}</div>
+  </header>
+  ${courtHtml || '<p>目前尚無排定賽程。</p>'}
+  <script>window.onload = function () { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+  return true;
 };

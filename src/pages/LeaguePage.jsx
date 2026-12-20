@@ -24,7 +24,8 @@ import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
   groupMatchesBy, computeTournamentStandings, buildSeedOrder, bracketSizeFor,
-  buildTournamentExportCsv,
+  buildTournamentExportCsv, autoScheduleMatches, buildTournamentWhatsAppSummary,
+  printOrderOfPlaySheet,
 } from '../features/league/model';
 
 export default function LeaguePage({
@@ -840,6 +841,63 @@ export default function LeaguePage({
     toast.success('完整賽果總表 CSV 已下載！');
   }, [viewMode, selectedTournament, selectedBracket, activeScopeMatches, toast]);
 
+  const handleCopyWhatsAppSummary = useCallback(async () => {
+    const tName = viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament);
+    if (!activeScopeMatches || activeScopeMatches.length === 0) {
+      toast.info('目前沒有可複製的賽程資料。');
+      return;
+    }
+    const standings = computeTournamentStandings(activeScopeMatches);
+    const text = buildTournamentWhatsAppSummary(tName || '壁球聯賽', activeScopeMatches, standings);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('已複製即時賽況戰報與積分榜，可直接貼到 WhatsApp！');
+    } catch {
+      toast.error('瀏覽器無法自動複製，請確認權限後重試。');
+    }
+  }, [viewMode, selectedTournament, selectedBracket, activeScopeMatches, toast]);
+
+  const handlePrintOrderOfPlay = useCallback(() => {
+    const tName = viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament);
+    if (!activeScopeMatches || activeScopeMatches.length === 0) {
+      toast.info('目前沒有可列印的賽程資料。');
+      return;
+    }
+    const ok = printOrderOfPlaySheet(tName || '壁球聯賽', activeScopeMatches);
+    if (!ok) {
+      toast.warning('瀏覽器封鎖了列印視窗，請允許彈出視窗後再試。');
+    }
+  }, [viewMode, selectedTournament, selectedBracket, activeScopeMatches, toast]);
+
+  const handleAutoScheduleMatches = useCallback(async (opts) => {
+    if (!db || !appId || !activeScopeMatches || activeScopeMatches.length === 0) return;
+    const updates = autoScheduleMatches(activeScopeMatches, opts);
+    if (updates.length === 0) {
+      toast.info('目前沒有待賽場次需要自動排場。');
+      return;
+    }
+    setIsUpdatingMatch(true);
+    try {
+      const batch = writeBatch(db);
+      updates.forEach((u) => {
+        const ref = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', u.id);
+        batch.update(ref, {
+          date: u.date,
+          time: u.time,
+          venue: u.venue,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+      toast.success(`已完成 ${updates.length} 場無衝突自動排場（共 ${opts.numCourts} 座球場）！`);
+    } catch (err) {
+      console.error('Auto schedule failed:', err);
+      toast.error('自動排場儲存失敗，請檢查網絡連線。');
+    } finally {
+      setIsUpdatingMatch(false);
+    }
+  }, [db, appId, activeScopeMatches, toast]);
+
   const openScoreOverrideModal = (match) => {
       if (!match) return;
       setMatchToOverride(match);
@@ -1006,6 +1064,8 @@ export default function LeaguePage({
           statusFilter={matchStatusFilter}
           setStatusFilter={setMatchStatusFilter}
           onExportCsv={handleExportTournamentCsv}
+          onCopyWhatsApp={handleCopyWhatsAppSummary}
+          onPrintOrderOfPlay={handlePrintOrderOfPlay}
         />
       )}
 
@@ -1020,6 +1080,8 @@ export default function LeaguePage({
             setShowUmpirePanel(true);
           }}
           onEditSchedule={handleEditLeagueMatch}
+          onAutoSchedule={handleAutoScheduleMatches}
+          isScheduling={isUpdatingMatch}
         />
       ) : viewMode === 'bracket' ? (
           currentTournamentMatches.length === 0 ? (
