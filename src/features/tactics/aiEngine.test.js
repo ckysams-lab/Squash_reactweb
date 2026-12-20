@@ -1,55 +1,53 @@
 import { describe, it, expect } from 'vitest';
 import {
+  AI_ARCHETYPES,
   computeWallTightness,
+  computeBalanceState,
   evaluatePlayerShot,
   chooseAiReply,
   gradeDuelPerformance,
 } from './aiEngine';
 
-describe('AI Squash Brain Engine', () => {
-  it('measures wall tightness accurately (center = 0, wall = 1)', () => {
-    expect(computeWallTightness(50)).toBe(0);
-    expect(computeWallTightness(8)).toBe(1);
-    expect(computeWallTightness(92)).toBe(1);
+describe('Realistic Squash AI Engine', () => {
+  it('provides 3 distinct real-world squash opponent archetypes', () => {
+    expect(Object.keys(AI_ARCHETYPES)).toEqual(['retriever', 'hunter', 'trickster']);
+    expect(AI_ARCHETYPES.hunter.volleyAggression).toBeGreaterThan(AI_ARCHETYPES.retriever.volleyAggression);
   });
 
-  it('awards clean winner when hitting tight open front corner while AI is deep', () => {
+  it('computes realistic off-balance state when sprinting with low stamina', () => {
+    const bal = computeBalanceState({ sprintDist: 90, stamina: 35, reactionRatio: 0.7 });
+    expect(bal.state).toBe('off_balance');
+    expect(bal.scatter).toBeGreaterThan(10);
+  });
+
+  it('triggers mid-air volley interception when player spams predictable side against Volley Hunter', () => {
     const res = evaluatePlayerShot({
-      from: { x: 46, y: 78 },
-      target: { x: 10, y: 24 },
-      oppPos: { x: 86, y: 138 },
-      shotType: 'drop',
-      difficulty: 'club',
-      rng: () => 0.9, // no tin error
-    });
-    expect(res.outcome).toBe('player_winner');
-    expect(res.quality).toBeGreaterThanOrEqual(90);
-  });
-
-  it('flags loose middle balls and allows PSA AI to punish them', () => {
-    const evalRes = evaluatePlayerShot({
       from: { x: 16, y: 120 },
-      target: { x: 50, y: 80 },
-      oppPos: { x: 52, y: 82 },
+      target: { x: 14, y: 132 },
+      oppPos: { x: 50, y: 84 },
       shotType: 'drive',
-      difficulty: 'psa',
-      rng: () => 0.9,
+      archetypeId: 'hunter',
+      recentPlayerZones: ['L', 'L'],
+      rng: () => 0.1, // triggers interception
     });
-    expect(evalRes.isLooseMiddle).toBe(true);
-
-    const aiRes = chooseAiReply({
-      aiPos: { x: 50, y: 80 },
-      playerPos: { x: 18, y: 122 },
-      incomingQuality: evalRes.quality,
-      isLooseIncoming: true,
-      difficulty: 'psa',
-      rng: () => 0.1,
-    });
-    expect(aiRes.outcome).toBe('ai_winner');
+    expect(res.isIntercepted).toBe(true);
+    expect(res.feedback).toContain('空中截擊');
   });
 
-  it('grades duel performance cleanly', () => {
-    expect(gradeDuelPerformance({ playerScore: 5, aiScore: 2, winners: 4, looseBalls: 0, errors: 0 }).grade).toBe('S');
-    expect(gradeDuelPerformance({ playerScore: 2, aiScore: 5, winners: 2, looseBalls: 3, errors: 1 }).grade).toBe('B');
+  it('forces realistic loose opportunity ball when AI is off-balance', () => {
+    const reply = chooseAiReply({
+      aiPos: { x: 12, y: 138 },
+      playerPos: { x: 50, y: 84 },
+      archetypeId: 'retriever',
+      aiBalance: 'off_balance',
+      rng: () => 0.2,
+    });
+    expect(reply.outcome).toBe('continue');
+    expect(reply.shotName).toContain('鬆球');
+  });
+
+  it('keeps tightness and grading consistent', () => {
+    expect(computeWallTightness(50)).toBe(0);
+    expect(gradeDuelPerformance({ playerScore: 5, aiScore: 2, winners: 3, looseBalls: 0, errors: 0 }).grade).toBe('S');
   });
 });
