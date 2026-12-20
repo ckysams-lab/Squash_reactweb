@@ -1,4 +1,4 @@
-// src/components/SquashTacticsSimulator.jsx — v3.0 廣播級壁球戰術工作站（2D/3D 立體玻璃球場 + 球評即時畫筆 + 影片匯出 + 熱區疊加 + 決策測驗）
+// src/components/SquashTacticsSimulator.jsx — v4.0 世界級 Three.js WebGL 3D 玻璃球場戰術工作站（360° 自由運鏡 + 球評畫筆 + 影片匯出 + 熱區疊加 + 決策測驗）
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
@@ -19,14 +19,9 @@ import {
 import {
   VIEW3D_W,
   VIEW3D_H,
-  WALL_OUT_Z,
-  WALL_SERVICE_Z,
-  WALL_TIN_Z,
-  BACK_WALL_Z,
-  projectCourt3D,
-  unprojectFloor3D,
   computeBallZ,
 } from '../features/tactics/projection3d';
+import SquashCourt3DCanvas from './SquashCourt3DCanvas';
 import { exportPatternToVideo } from '../features/tactics/videoExport';
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -201,17 +196,13 @@ export default function SquashTacticsSimulator({
       setActiveStroke({ color: penColor, points: [pt], is3D: use3D });
       return;
     }
-    if (interactive && onCourtClick) {
+    if (interactive && onCourtClick && !use3D) {
       const pt = getSvgPoint(e);
       if (!pt) return;
-      if (use3D) {
-        onCourtClick(unprojectFloor3D(pt.x, pt.y));
-      } else {
-        onCourtClick({
-          x: Math.max(4, Math.min(96, Math.round(pt.x))),
-          y: Math.max(8, Math.min(148, Math.round(pt.y))),
-        });
-      }
+      onCourtClick({
+        x: Math.max(4, Math.min(96, Math.round(pt.x))),
+        y: Math.max(8, Math.min(148, Math.round(pt.y))),
+      });
     }
   };
 
@@ -304,222 +295,64 @@ export default function SquashTacticsSimulator({
     </g>
   );
 
-  // ===== 3D 立體透視玻璃球場 SVG =====
-  const render3DCourtSvg = () => {
-    const p3 = (x, y, z = 0) => projectCourt3D(x, y, z);
-    const poly = (pts) => pts.map((p) => `${p.x},${p.y}`).join(' ');
-
-    const flTop = p3(0, 0, WALL_OUT_Z);
-    const frTop = p3(100, 0, WALL_OUT_Z);
-    const flBot = p3(0, 0, 0);
-    const frBot = p3(100, 0, 0);
-    const blBot = p3(0, COURT_H, 0);
-    const brBot = p3(100, COURT_H, 0);
-    const blTop = p3(0, COURT_H, BACK_WALL_Z);
-    const brTop = p3(100, COURT_H, BACK_WALL_Z);
-
-    const tinL = p3(0, 0, WALL_TIN_Z);
-    const tinR = p3(100, 0, WALL_TIN_Z);
-    const srvL = p3(0, 0, WALL_SERVICE_Z);
-    const srvR = p3(100, 0, WALL_SERVICE_Z);
-
-    const shortL = p3(0, SHORT_LINE_Y, 0);
-    const shortR = p3(100, SHORT_LINE_Y, 0);
-    const halfTop = p3(50, SHORT_LINE_Y, 0);
-    const halfBot = p3(50, COURT_H, 0);
-
-    const tPt = p3(T_POINT.x, T_POINT.y, 0);
-    const p1Pos = p3(frame.p1.x, frame.p1.y, 0);
-    const p2Pos = p3(frame.p2.x, frame.p2.y, 0);
-
+  // ===== 世界級 Three.js WebGL 真 3D 玻璃壁球場（含球評畫筆疊層） =====
+  const render3DCourtWebGL = () => {
     const ballZ = computeBallZ(frame.step?.shotType, progress);
-    const ballShadow = p3(frame.ball.x, frame.ball.y, 0);
-    const ball3D = p3(frame.ball.x, frame.ball.y, ballZ);
+    const trail3D = !quizAwaiting
+      ? (frame.ball.trail || []).map((pt, i, arr) => {
+          const frac = (i / Math.max(1, arr.length - 1)) * progress;
+          return { x: pt.x, y: pt.y, z: computeBallZ(frame.step?.shotType, frac) };
+        })
+      : [];
 
-    const trail3D = (frame.ball.trail || [])
-      .map((pt, i, arr) => {
-        const frac = (i / Math.max(1, arr.length - 1)) * progress;
-        const proj = p3(pt.x, pt.y, computeBallZ(frame.step?.shotType, frac));
-        return `${proj.x},${proj.y}`;
-      })
-      .join(' ');
+    const mappedHeatmaps = heatmapZones.map((hz) => ({
+      ...hz,
+      x: isMirrored ? COURT_W - hz.x : hz.x,
+    }));
+
+    const mappedConflict =
+      conflictPoint && progress > 0.6
+        ? { x: isMirrored ? COURT_W - conflictPoint.x : conflictPoint.x, y: conflictPoint.y }
+        : null;
+
+    const showTelestratorOverlay = drawEnabled || visibleStrokes.length > 0 || (activeStroke && activeStroke.is3D);
 
     return (
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${VIEW3D_W} ${VIEW3D_H}`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        className={`w-full h-auto block select-none ${drawEnabled || interactive ? 'cursor-crosshair touch-none' : ''}`}
-      >
-        <defs>
-          <linearGradient id="frontWall3D" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={isPsa ? '#0d1f3c' : '#f1f5f9'} />
-            <stop offset="100%" stopColor={isPsa ? '#162f58' : '#cbd5e1'} />
-          </linearGradient>
-          <radialGradient id="tGlow3D" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={isPsa ? '#38bdf8' : '#f59e0b'} stopOpacity="0.4" />
-            <stop offset="100%" stopColor={isPsa ? '#38bdf8' : '#f59e0b'} stopOpacity="0" />
-          </radialGradient>
-          <filter id="glow3D" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="1.8" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        <rect x="0" y="0" width={VIEW3D_W} height={VIEW3D_H} fill="#020617" />
-
-        {/* 3D 前牆（含 Out Line、發球線、紅色 Tin 板） */}
-        <polygon points={poly([flTop, frTop, frBot, flBot])} fill="url(#frontWall3D)" stroke="#334155" strokeWidth="1" />
-        <line x1={flTop.x} y1={flTop.y} x2={frTop.x} y2={frTop.y} stroke={lineColor} strokeWidth="1.6" />
-        <line x1={srvL.x} y1={srvL.y} x2={srvR.x} y2={srvR.y} stroke={lineColor} strokeWidth="1.2" />
-        <polygon points={poly([tinL, tinR, frBot, flBot])} fill="#be123c" opacity="0.88" />
-        <text x={VIEW3D_W / 2} y={tinL.y + 4.5} textAnchor="middle" fontSize="4.2" fontWeight="900" fill="#ffe4e6" letterSpacing="1.2">
-          WSF TIN
-        </text>
-
-        {/* 左右玻璃側牆透視 */}
-        <polygon points={poly([flTop, blTop, blBot, flBot])} fill={isPsa ? 'rgba(30, 58, 138, 0.25)' : 'rgba(226, 232, 240, 0.35)'} stroke="#475569" strokeWidth="0.9" />
-        <polygon points={poly([frTop, brTop, brBot, frBot])} fill={isPsa ? 'rgba(30, 58, 138, 0.25)' : 'rgba(226, 232, 240, 0.35)'} stroke="#475569" strokeWidth="0.9" />
-        <line x1={flTop.x} y1={flTop.y} x2={blTop.x} y2={blTop.y} stroke={lineColor} strokeWidth="1.2" opacity="0.8" />
-        <line x1={frTop.x} y1={frTop.y} x2={brTop.x} y2={brTop.y} stroke={lineColor} strokeWidth="1.2" opacity="0.8" />
-
-        {/* 3D 透視地板 */}
-        <polygon points={poly([flBot, frBot, brBot, blBot])} fill={courtBg} stroke="#475569" strokeWidth="1.1" />
-
-        {/* 地板紅線（短線、中線、左右發球格） */}
-        <line x1={shortL.x} y1={shortL.y} x2={shortR.x} y2={shortR.y} stroke={lineColor} strokeWidth="1.3" />
-        <line x1={halfTop.x} y1={halfTop.y} x2={halfBot.x} y2={halfBot.y} stroke={lineColor} strokeWidth="1.3" />
-        <polygon
-          points={poly([p3(0, SHORT_LINE_Y, 0), p3(25, SHORT_LINE_Y, 0), p3(25, SHORT_LINE_Y + 25, 0), p3(0, SHORT_LINE_Y + 25, 0)])}
-          fill="none"
-          stroke={lineColor}
-          strokeWidth="1.1"
-        />
-        <polygon
-          points={poly([p3(75, SHORT_LINE_Y, 0), p3(100, SHORT_LINE_Y, 0), p3(100, SHORT_LINE_Y + 25, 0), p3(75, SHORT_LINE_Y + 25, 0)])}
-          fill="none"
-          stroke={lineColor}
-          strokeWidth="1.1"
+      <div className="relative w-full">
+        <SquashCourt3DCanvas
+          courtSkin={courtSkin}
+          p1={frame.p1}
+          p2={frame.p2}
+          ball={steps.length > 0 && !quizAwaiting ? { x: frame.ball.x, y: frame.ball.y, z: ballZ } : null}
+          ballTrail={trail3D}
+          trailColor={activeShotMeta.color}
+          openZone={showRadar && !quizAwaiting ? tDom.openZone : null}
+          conflictPoint={mappedConflict}
+          heatmapZones={mappedHeatmaps}
+          quizOptions={quizAwaiting ? effectivePattern?.quiz?.options || [] : []}
+          interactive={interactive && !drawEnabled}
+          onFloorClick={onCourtClick}
+          onQuizOptionClick={handleChooseQuizOption}
+          heightClass={fullscreenView ? 'h-[440px] sm:h-[520px]' : compact ? 'h-[300px]' : 'h-[370px] sm:h-[430px]'}
         />
 
-        {/* 3D T-Zone 光暈 */}
-        <ellipse cx={tPt.x} cy={tPt.y} rx="18" ry="8" fill="url(#tGlow3D)" />
-        <circle cx={tPt.x} cy={tPt.y} r="1.8" fill="#38bdf8" />
-
-        {/* 3D 學員真實落點熱區疊加 */}
-        {heatmapZones.map((hz) => {
-          const hp = p3(isMirrored ? COURT_W - hz.x : hz.x, hz.y, 0);
-          const isWinHeavy = hz.winners >= hz.errors;
-          const color = isWinHeavy ? '#10b981' : '#f43f5e';
-          const rx = Math.min(18, 8 + hz.total * 1.4) * hp.scale;
-          return (
-            <g key={hz.zone}>
-              <ellipse cx={hp.x} cy={hp.y} rx={rx} ry={rx * 0.52} fill={color} opacity="0.32" stroke={color} strokeWidth="0.9" />
-              <text x={hp.x} y={hp.y + 1.5} textAnchor="middle" fontSize="4.6" fontWeight="900" fill="#ffffff">
-                {hz.winners}勝/{hz.errors}誤
-              </text>
-            </g>
-          );
-        })}
-
-        {/* 3D 空檔雷達 */}
-        {showRadar && !quizAwaiting && tDom.openZone && (() => {
-          const op = p3(tDom.openZone.x, tDom.openZone.y, 0);
-          return (
-            <g>
-              <ellipse cx={op.x} cy={op.y} rx={15 * op.scale} ry={8 * op.scale} fill="rgba(16,185,129,0.28)" stroke="#10b981" strokeWidth="1.1" strokeDasharray="3 2" />
-              <text x={op.x} y={op.y + 1.6} textAnchor="middle" fontSize="5" fontWeight="900" fill="#d1fae5">空檔</text>
-            </g>
-          );
-        })()}
-
-        {/* 3D 衝突干擾警示圈 */}
-        {conflictPoint && progress > 0.6 && (() => {
-          const cp = p3(isMirrored ? COURT_W - conflictPoint.x : conflictPoint.x, conflictPoint.y, 0);
-          return (
-            <g>
-              <ellipse cx={cp.x} cy={cp.y} rx={16 * cp.scale} ry={9 * cp.scale} fill="rgba(244,63,94,0.3)" stroke="#f43f5e" strokeWidth="1.4" strokeDasharray="3 2" />
-              <text x={cp.x} y={cp.y - 10} textAnchor="middle" fontSize="5.2" fontWeight="900" fill="#fda4af">干擾衝突點</text>
-            </g>
-          );
-        })()}
-
-        {/* 3D 球路發光軌跡 */}
-        {!quizAwaiting && trail3D && (
-          <polyline
-            points={trail3D}
-            fill="none"
-            stroke={activeShotMeta.color}
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            filter="url(#glow3D)"
-          />
+        {/* 球評即時手繪疊層（啟用畫筆時可直接於 3D 球場畫面畫線講解） */}
+        {showTelestratorOverlay && (
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${VIEW3D_W} ${VIEW3D_H}`}
+            preserveAspectRatio="none"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            className={`absolute inset-0 w-full h-full z-20 select-none ${
+              drawEnabled ? 'pointer-events-auto cursor-crosshair touch-none' : 'pointer-events-none'
+            }`}
+          >
+            {renderTelestratorLayer()}
+          </svg>
         )}
-
-        {/* 3D 測驗目標圈 */}
-        {quizAwaiting && effectivePattern?.quiz?.options?.map((opt) => {
-          const qp = p3(opt.x, opt.y, 2);
-          return (
-            <g
-              key={opt.id}
-              transform={`translate(${qp.x}, ${qp.y})`}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleChooseQuizOption(opt);
-              }}
-              className="cursor-pointer"
-            >
-              <circle r="10.5" fill="#fbbf24" opacity="0.25" />
-              <circle r="7.5" fill="#fbbf24" stroke="#0f172a" strokeWidth="1.3" />
-              <text y="2.4" textAnchor="middle" fontSize="6.5" fontWeight="900" fill="#0f172a">{opt.id}</text>
-            </g>
-          );
-        })}
-
-        {/* 3D 立體球員 A & B（依前後深度排序，遠處先畫） */}
-        {[
-          { key: 'p1', pos: p1Pos, color: '#2563eb', label: 'A', y: frame.p1.y },
-          { key: 'p2', pos: p2Pos, color: '#e11d48', label: 'B', y: frame.p2.y },
-        ]
-          .sort((a, b) => a.y - b.y)
-          .map((pl) => (
-            <g key={pl.key} transform={`translate(${pl.pos.x}, ${pl.pos.y})`}>
-              <ellipse cx="0" cy="0" rx={7 * pl.pos.scale} ry={3.2 * pl.pos.scale} fill="rgba(0,0,0,0.45)" />
-              <rect
-                x={-3.4 * pl.pos.scale}
-                y={-15 * pl.pos.scale}
-                width={6.8 * pl.pos.scale}
-                height={14 * pl.pos.scale}
-                rx={3 * pl.pos.scale}
-                fill={pl.color}
-                stroke="#ffffff"
-                strokeWidth="1"
-              />
-              <circle cx="0" cy={-18.5 * pl.pos.scale} r={4.2 * pl.pos.scale} fill={pl.color} stroke="#ffffff" strokeWidth="1.1" />
-              <text y={-16.8 * pl.pos.scale} textAnchor="middle" fontSize={4.8 * pl.pos.scale} fontWeight="900" fill="#ffffff">
-                {pl.label}
-              </text>
-            </g>
-          ))}
-
-        {/* 3D 球體 + 地板投影陰影 + 垂直高度虛線 */}
-        {steps.length > 0 && !quizAwaiting && (
-          <g>
-            <ellipse cx={ballShadow.x} cy={ballShadow.y} rx="3.2" ry="1.5" fill="rgba(0,0,0,0.55)" />
-            <line x1={ballShadow.x} y1={ballShadow.y} x2={ball3D.x} y2={ball3D.y} stroke="#fde047" strokeWidth="0.6" strokeDasharray="1.5 1.5" opacity="0.45" />
-            <circle cx={ball3D.x} cy={ball3D.y} r={3.2 * ball3D.scale} fill="#fde047" stroke="#0f172a" strokeWidth="0.7" filter="url(#glow3D)" />
-          </g>
-        )}
-
-        {/* 球評即時手繪層 */}
-        {renderTelestratorLayer()}
-      </svg>
+      </div>
     );
   };
 
@@ -841,12 +674,12 @@ export default function SquashTacticsSimulator({
         )}
 
         {/* 2D / 3D 動態壁球場 */}
-        <div className={`mx-auto ${fullscreenView ? (use3D ? 'max-w-[540px]' : 'max-w-[440px]') : compact ? 'max-w-[290px]' : use3D ? 'max-w-[460px]' : 'max-w-[355px]'} w-full`}>
+        <div className={`mx-auto ${fullscreenView ? (use3D ? 'max-w-[680px]' : 'max-w-[440px]') : compact ? 'max-w-[320px]' : use3D ? 'max-w-[580px]' : 'max-w-[355px]'} w-full`}>
           <div className="relative rounded-2xl overflow-hidden shadow-xl border-4 border-slate-800 bg-slate-950">
-            {use3D ? render3DCourtSvg() : render2DCourtSvg()}
+            {use3D ? render3DCourtWebGL() : render2DCourtSvg()}
 
             {interactive && (
-              <div className="absolute bottom-2 inset-x-2 bg-slate-950/85 backdrop-blur-sm text-amber-300 text-[11px] font-bold px-3 py-1.5 rounded-xl border border-amber-400/30 flex items-center justify-center gap-1.5 pointer-events-none">
+              <div className="absolute bottom-2 inset-x-2 z-20 bg-slate-950/85 backdrop-blur-sm text-amber-300 text-[11px] font-bold px-3 py-1.5 rounded-xl border border-amber-400/30 flex items-center justify-center gap-1.5 pointer-events-none">
                 <Crosshair size={13} /> {interactiveHint}
               </div>
             )}
