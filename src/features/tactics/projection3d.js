@@ -33,6 +33,22 @@ export function projectCourt3D(x = 50, y = 85, z = 0) {
 }
 
 /**
+ * 3D 地板反投影：將使用者點擊／懸停在 3D SVG 地板上的座標 (px, py) 精準還原為 WSF 球場座標 (x: 0..100, y: 0..152)
+ */
+export function unprojectFloor3D(px = VIEW3D_W / 2, py = 140) {
+  const depthPow = Math.max(0, Math.min(1, (py - 78) / 124));
+  const depth = Math.pow(depthPow, 1 / 0.92);
+  const scale = 0.68 + depth * 0.44;
+  const halfWidth = 84 * scale;
+  const normX = Math.max(-1, Math.min(1, (px - VIEW3D_W / 2) / halfWidth));
+
+  return {
+    x: Math.max(4, Math.min(96, Math.round((normX * 0.5 + 0.5) * COURT_W))),
+    y: Math.max(8, Math.min(148, Math.round(depth * COURT_H))),
+  };
+}
+
+/**
  * 依球路類型與飛行進度 t (0..1) 估算真實 3D 離地高度 z
  */
 export function computeBallZ(shotType = 'drive', t = 0) {

@@ -24,6 +24,7 @@ import {
   WALL_TIN_Z,
   BACK_WALL_Z,
   projectCourt3D,
+  unprojectFloor3D,
   computeBallZ,
 } from '../features/tactics/projection3d';
 import { exportPatternToVideo } from '../features/tactics/videoExport';
@@ -55,7 +56,7 @@ export default function SquashTacticsSimulator({
   const [loop, setLoop] = useState(true);
   const [speed, setSpeed] = useState(1.0);
   const [courtSkin, setCourtSkin] = useState('psa'); // 'psa' | 'wood'
-  const [view3D, setView3D] = useState(false); // 2D 俯視 ⇄ 3D 立體玻璃球場
+  const [view3D, setView3D] = useState(true); // 全戰術頁預設使用 3D 立體玻璃壁球場
   const [showRadar, setShowRadar] = useState(true);
   const [isMirrored, setIsMirrored] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -78,8 +79,8 @@ export default function SquashTacticsSimulator({
   const lastTsRef = useRef(null);
   const svgRef = useRef(null);
 
-  // 自訂編排模式（interactive）固定使用 2D 精準點擊座標
-  const use3D = view3D && !interactive;
+  // 所有模式（含自訂編排）皆支援 3D 立體玻璃壁球場
+  const use3D = view3D;
 
   const effectivePattern = useMemo(
     () => (isMirrored && !interactive ? mirrorPatternHorizontal(pattern) : pattern),
@@ -200,13 +201,17 @@ export default function SquashTacticsSimulator({
       setActiveStroke({ color: penColor, points: [pt], is3D: use3D });
       return;
     }
-    if (interactive && onCourtClick && !use3D) {
+    if (interactive && onCourtClick) {
       const pt = getSvgPoint(e);
       if (!pt) return;
-      onCourtClick({
-        x: Math.max(4, Math.min(96, Math.round(pt.x))),
-        y: Math.max(8, Math.min(148, Math.round(pt.y))),
-      });
+      if (use3D) {
+        onCourtClick(unprojectFloor3D(pt.x, pt.y));
+      } else {
+        onCourtClick({
+          x: Math.max(4, Math.min(96, Math.round(pt.x))),
+          y: Math.max(8, Math.min(148, Math.round(pt.y))),
+        });
+      }
     }
   };
 
@@ -346,7 +351,7 @@ export default function SquashTacticsSimulator({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        className={`w-full h-auto block select-none ${drawEnabled ? 'cursor-crosshair touch-none' : ''}`}
+        className={`w-full h-auto block select-none ${drawEnabled || interactive ? 'cursor-crosshair touch-none' : ''}`}
       >
         <defs>
           <linearGradient id="frontWall3D" x1="0" y1="0" x2="0" y2="1">
@@ -668,22 +673,20 @@ export default function SquashTacticsSimulator({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            {!interactive && (
-              <button
-                type="button"
-                onClick={() => setView3D((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
-                  use3D
-                    ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
-                    : fullscreenView
-                    ? 'bg-slate-800 text-slate-200 border-slate-700'
-                    : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
-                }`}
-                title="切換 2D 俯視與 3D 立體玻璃壁球場視角"
-              >
-                <Box size={12} /> {use3D ? '3D 立體 ON' : '3D 立體'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setView3D((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
+                use3D
+                  ? 'bg-blue-600 text-white border-blue-500 shadow-xs'
+                  : fullscreenView
+                  ? 'bg-slate-800 text-slate-200 border-slate-700'
+                  : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+              }`}
+              title="切換 3D 立體玻璃壁球場與 2D 俯視圖"
+            >
+              <Box size={12} /> {use3D ? '3D 立體' : '2D 俯視'}
+            </button>
             {!interactive && (
               <button
                 type="button"

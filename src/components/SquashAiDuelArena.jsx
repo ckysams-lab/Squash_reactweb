@@ -21,6 +21,17 @@ import {
   chooseAiReply,
   gradeDuelPerformance,
 } from '../features/tactics/aiEngine';
+import {
+  VIEW3D_W,
+  VIEW3D_H,
+  WALL_OUT_Z,
+  WALL_SERVICE_Z,
+  WALL_TIN_Z,
+  BACK_WALL_Z,
+  projectCourt3D,
+  unprojectFloor3D,
+  computeBallZ,
+} from '../features/tactics/projection3d';
 
 const TARGET_WIN_SCORE = 5;
 const SHOT_CLOCK_MAX_MS = 3500;
@@ -349,18 +360,24 @@ export default function SquashAiDuelArena() {
   const ballSample = animSpec ? samplePolyline(animSpec.ballPath, animT) : { x: p1Pos.x, y: p1Pos.y, trail: [] };
   const tDom = useMemo(() => computeTDominance(curP1, curP2), [curP1, curP2]);
 
-  const aimPreviewPath = useMemo(() => {
+  const aimPreview3D = useMemo(() => {
     if (phase !== 'player_turn' || !hoverPt) return '';
-    return buildAutoBallWaypoints(p1Pos, hoverPt, selectedShot).map((p) => `${p.x},${p.y}`).join(' ');
+    const wps = buildAutoBallWaypoints(p1Pos, hoverPt, selectedShot);
+    return wps
+      .map((p, i, arr) => {
+        const frac = i / Math.max(1, arr.length - 1);
+        const proj = projectCourt3D(p.x, p.y, computeBallZ(selectedShot, frac));
+        return `${proj.x},${proj.y}`;
+      })
+      .join(' ');
   }, [phase, hoverPt, p1Pos, selectedShot]);
 
   const toCourtPt = (e) => {
     if (!svgRef.current) return null;
     const rect = svgRef.current.getBoundingClientRect();
-    return {
-      x: Math.max(6, Math.min(94, Math.round(((e.clientX - rect.left) / rect.width) * COURT_W))),
-      y: Math.max(12, Math.min(146, Math.round(((e.clientY - rect.top) / rect.height) * COURT_H))),
-    };
+    const px = ((e.clientX - rect.left) / rect.width) * VIEW3D_W;
+    const py = ((e.clientY - rect.top) / rect.height) * VIEW3D_H;
+    return unprojectFloor3D(px, py);
   };
 
   const isPsa = courtSkin === 'psa';
@@ -466,104 +483,169 @@ export default function SquashAiDuelArena() {
           </div>
         </div>
 
-        {/* 互動式 SVG 對弈球場 */}
-        <div className="mx-auto max-w-[360px] w-full">
+        {/* 3D 立體透視玻璃對弈球場 */}
+        <div className="mx-auto max-w-[480px] w-full">
           <div className="relative rounded-2xl overflow-hidden shadow-xl border-4 border-slate-800 bg-slate-950">
-            <svg
-              ref={svgRef}
-              viewBox={`0 0 ${COURT_W} ${COURT_H}`}
-              onClick={(e) => {
-                if (phase !== 'player_turn') return;
-                const pt = toCourtPt(e);
-                if (pt) firePlayerShot(pt);
-              }}
-              onMouseMove={(e) => {
-                if (phase === 'player_turn') setHoverPt(toCourtPt(e));
-              }}
-              onMouseLeave={() => setHoverPt(null)}
-              className={`w-full h-auto block select-none ${phase === 'player_turn' ? 'cursor-crosshair' : ''}`}
-            >
-              <defs>
-                <radialGradient id="aiTZone2" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-                </radialGradient>
-                <filter id="aiGlow2" x="-50%" y="-50%" width="200%" height="200%">
-                  <feGaussianBlur stdDeviation="1.6" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
+            {(() => {
+              const p3 = (x, y, z = 0) => projectCourt3D(x, y, z);
+              const poly = (pts) => pts.map((p) => `${p.x},${p.y}`).join(' ');
 
-              <rect x="0" y="0" width={COURT_W} height={COURT_H} fill={courtBg} />
-              <rect x="0" y="0" width={COURT_W} height="3.2" fill={isPsa ? '#1e3a8a' : '#b45309'} />
-              <line x1="0" y1="3.2" x2={COURT_W} y2="3.2" stroke={lineColor} strokeWidth="1.2" />
-              <line x1="0" y1={SHORT_LINE_Y} x2={COURT_W} y2={SHORT_LINE_Y} stroke={lineColor} strokeWidth="1" />
-              <line x1="50" y1={SHORT_LINE_Y} x2="50" y2={COURT_H} stroke={lineColor} strokeWidth="1" />
-              <rect x="0" y={SHORT_LINE_Y} width="25" height="25" fill="none" stroke={lineColor} strokeWidth="1" />
-              <rect x="75" y={SHORT_LINE_Y} width="25" height="25" fill="none" stroke={lineColor} strokeWidth="1" />
+              const flTop = p3(0, 0, WALL_OUT_Z);
+              const frTop = p3(100, 0, WALL_OUT_Z);
+              const flBot = p3(0, 0, 0);
+              const frBot = p3(100, 0, 0);
+              const blBot = p3(0, COURT_H, 0);
+              const brBot = p3(100, COURT_H, 0);
+              const blTop = p3(0, COURT_H, BACK_WALL_Z);
+              const brTop = p3(100, COURT_H, BACK_WALL_Z);
+              const tinL = p3(0, 0, WALL_TIN_Z);
+              const tinR = p3(100, 0, WALL_TIN_Z);
+              const srvL = p3(0, 0, WALL_SERVICE_Z);
+              const srvR = p3(100, 0, WALL_SERVICE_Z);
+              const shortL = p3(0, SHORT_LINE_Y, 0);
+              const shortR = p3(100, SHORT_LINE_Y, 0);
+              const halfTop = p3(50, SHORT_LINE_Y, 0);
+              const halfBot = p3(50, COURT_H, 0);
+              const tPt = p3(T_POINT.x, T_POINT.y, 0);
 
-              <circle cx={T_POINT.x} cy={T_POINT.y} r="13" fill="url(#aiTZone2)" />
-              <circle cx={T_POINT.x} cy={T_POINT.y} r="1.4" fill="#38bdf8" />
+              const p1Proj = p3(curP1.x, curP1.y, 0);
+              const p2Proj = p3(curP2.x, curP2.y, 0);
+              const activeShotType = animSpec?.shotType || selectedShot;
+              const ballZ = animSpec ? computeBallZ(activeShotType, animT) : 8;
+              const ballShadow = p3(ballSample.x, ballSample.y, 0);
+              const ball3D = p3(ballSample.x, ballSample.y, ballZ);
 
-              {phase === 'player_turn' && tDom.openZone && tDom.openZone.targetOf === 1 && (
-                <g>
-                  <circle cx={tDom.openZone.x} cy={tDom.openZone.y} r="11" fill="rgba(16,185,129,0.22)" stroke="#10b981" strokeWidth="0.9" strokeDasharray="2 2" />
-                  <text x={tDom.openZone.x} y={tDom.openZone.y + 1.4} textAnchor="middle" fontSize="3.4" fontWeight="900" fill="#a7f3d0">空檔</text>
-                </g>
-              )}
+              const trail3D = (ballSample.trail || [])
+                .map((pt, i, arr) => {
+                  const frac = (i / Math.max(1, arr.length - 1)) * animT;
+                  const proj = p3(pt.x, pt.y, computeBallZ(activeShotType, frac));
+                  return `${proj.x},${proj.y}`;
+                })
+                .join(' ');
 
-              {/* 滑鼠瞄準預覽線 ＋ 真實失衡誤差散射圈（失衡時圓圈明顯變大！） */}
-              {aimPreviewPath && (
-                <g opacity="0.78">
-                  <polyline points={aimPreviewPath} fill="none" stroke={SHOT_STYLE_META[selectedShot]?.color || '#38bdf8'} strokeWidth="1.2" strokeDasharray="2.5 2.5" />
-                  {hoverPt && (
-                    <g>
-                      <circle
-                        cx={hoverPt.x}
-                        cy={hoverPt.y}
-                        r={pBalMeta.scatterR}
-                        fill={playerBalance === 'off_balance' ? 'rgba(244,63,94,0.18)' : 'rgba(56,189,248,0.14)'}
-                        stroke={playerBalance === 'off_balance' ? '#f43f5e' : (SHOT_STYLE_META[selectedShot]?.color || '#38bdf8')}
-                        strokeWidth="1"
-                        strokeDasharray="2 2"
-                      />
-                      <circle cx={hoverPt.x} cy={hoverPt.y} r="1.3" fill="#ffffff" />
-                    </g>
+              return (
+                <svg
+                  ref={svgRef}
+                  viewBox={`0 0 ${VIEW3D_W} ${VIEW3D_H}`}
+                  onClick={(e) => {
+                    if (phase !== 'player_turn') return;
+                    const pt = toCourtPt(e);
+                    if (pt) firePlayerShot(pt);
+                  }}
+                  onMouseMove={(e) => {
+                    if (phase === 'player_turn') setHoverPt(toCourtPt(e));
+                  }}
+                  onMouseLeave={() => setHoverPt(null)}
+                  className={`w-full h-auto block select-none ${phase === 'player_turn' ? 'cursor-crosshair' : ''}`}
+                >
+                  <defs>
+                    <linearGradient id="aiFrontWall3D" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={isPsa ? '#0d1f3c' : '#f1f5f9'} />
+                      <stop offset="100%" stopColor={isPsa ? '#162f58' : '#cbd5e1'} />
+                    </linearGradient>
+                    <radialGradient id="aiTZone3D" cx="50%" cy="50%" r="50%">
+                      <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.4" />
+                      <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+                    </radialGradient>
+                    <filter id="aiGlow3D" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur stdDeviation="1.8" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+
+                  <rect x="0" y="0" width={VIEW3D_W} height={VIEW3D_H} fill="#020617" />
+
+                  {/* 3D 前牆 + Out Line + 發球線 + 紅色 Tin */}
+                  <polygon points={poly([flTop, frTop, frBot, flBot])} fill="url(#aiFrontWall3D)" stroke="#334155" strokeWidth="1" />
+                  <line x1={flTop.x} y1={flTop.y} x2={frTop.x} y2={frTop.y} stroke={lineColor} strokeWidth="1.6" />
+                  <line x1={srvL.x} y1={srvL.y} x2={srvR.x} y2={srvR.y} stroke={lineColor} strokeWidth="1.2" />
+                  <polygon points={poly([tinL, tinR, frBot, flBot])} fill="#be123c" opacity="0.88" />
+                  <text x={VIEW3D_W / 2} y={tinL.y + 4.5} textAnchor="middle" fontSize="4.2" fontWeight="900" fill="#ffe4e6" letterSpacing="1.2">
+                    WSF TIN
+                  </text>
+
+                  {/* 3D 玻璃側牆 */}
+                  <polygon points={poly([flTop, blTop, blBot, flBot])} fill={isPsa ? 'rgba(30,58,138,0.25)' : 'rgba(226,232,240,0.35)'} stroke="#475569" strokeWidth="0.9" />
+                  <polygon points={poly([frTop, brTop, brBot, frBot])} fill={isPsa ? 'rgba(30,58,138,0.25)' : 'rgba(226,232,240,0.35)'} stroke="#475569" strokeWidth="0.9" />
+                  <line x1={flTop.x} y1={flTop.y} x2={blTop.x} y2={blTop.y} stroke={lineColor} strokeWidth="1.2" opacity="0.8" />
+                  <line x1={frTop.x} y1={frTop.y} x2={brTop.x} y2={brTop.y} stroke={lineColor} strokeWidth="1.2" opacity="0.8" />
+
+                  {/* 3D 地板與紅線 */}
+                  <polygon points={poly([flBot, frBot, brBot, blBot])} fill={courtBg} stroke="#475569" strokeWidth="1.1" />
+                  <line x1={shortL.x} y1={shortL.y} x2={shortR.x} y2={shortR.y} stroke={lineColor} strokeWidth="1.3" />
+                  <line x1={halfTop.x} y1={halfTop.y} x2={halfBot.x} y2={halfBot.y} stroke={lineColor} strokeWidth="1.3" />
+                  <polygon points={poly([p3(0, SHORT_LINE_Y, 0), p3(25, SHORT_LINE_Y, 0), p3(25, SHORT_LINE_Y + 25, 0), p3(0, SHORT_LINE_Y + 25, 0)])} fill="none" stroke={lineColor} strokeWidth="1.1" />
+                  <polygon points={poly([p3(75, SHORT_LINE_Y, 0), p3(100, SHORT_LINE_Y, 0), p3(100, SHORT_LINE_Y + 25, 0), p3(75, SHORT_LINE_Y + 25, 0)])} fill="none" stroke={lineColor} strokeWidth="1.1" />
+
+                  <ellipse cx={tPt.x} cy={tPt.y} rx="18" ry="8" fill="url(#aiTZone3D)" />
+                  <circle cx={tPt.x} cy={tPt.y} r="1.8" fill="#38bdf8" />
+
+                  {/* 3D AI 暴露空檔 */}
+                  {phase === 'player_turn' && tDom.openZone && tDom.openZone.targetOf === 1 && (() => {
+                    const op = p3(tDom.openZone.x, tDom.openZone.y, 0);
+                    return (
+                      <g>
+                        <ellipse cx={op.x} cy={op.y} rx={15 * op.scale} ry={8 * op.scale} fill="rgba(16,185,129,0.28)" stroke="#10b981" strokeWidth="1.1" strokeDasharray="3 2" />
+                        <text x={op.x} y={op.y + 1.6} textAnchor="middle" fontSize="5" fontWeight="900" fill="#d1fae5">空檔</text>
+                      </g>
+                    );
+                  })()}
+
+                  {/* 3D 瞄準預覽弧線 ＋ 失衡散射橢圓 */}
+                  {aimPreview3D && hoverPt && (() => {
+                    const hp = p3(hoverPt.x, hoverPt.y, 0);
+                    return (
+                      <g opacity="0.85">
+                        <polyline points={aimPreview3D} fill="none" stroke={SHOT_STYLE_META[selectedShot]?.color || '#38bdf8'} strokeWidth="1.6" strokeDasharray="3 3" />
+                        <ellipse
+                          cx={hp.x}
+                          cy={hp.y}
+                          rx={pBalMeta.scatterR * 1.45 * hp.scale}
+                          ry={pBalMeta.scatterR * 0.72 * hp.scale}
+                          fill={playerBalance === 'off_balance' ? 'rgba(244,63,94,0.2)' : 'rgba(56,189,248,0.16)'}
+                          stroke={playerBalance === 'off_balance' ? '#f43f5e' : (SHOT_STYLE_META[selectedShot]?.color || '#38bdf8')}
+                          strokeWidth="1.2"
+                          strokeDasharray="2.5 2"
+                        />
+                        <circle cx={hp.x} cy={hp.y} r="1.8" fill="#ffffff" />
+                      </g>
+                    );
+                  })()}
+
+                  {/* 3D 動畫發光球路 */}
+                  {animSpec && trail3D && (
+                    <polyline points={trail3D} fill="none" stroke={trailColor} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" filter="url(#aiGlow3D)" />
                   )}
-                </g>
-              )}
 
-              {animSpec && ballSample.trail.length > 1 && (
-                <polyline
-                  points={ballSample.trail.map((p) => `${p.x},${p.y}`).join(' ')}
-                  fill="none"
-                  stroke={trailColor}
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  filter="url(#aiGlow2)"
-                />
-              )}
+                  {/* 3D 立體球員（依前後深度排序） */}
+                  {[
+                    { key: 'p1', pos: p1Proj, color: '#2563eb', label: '你', y: curP1.y },
+                    { key: 'p2', pos: p2Proj, color: '#e11d48', label: 'AI', y: curP2.y },
+                  ]
+                    .sort((a, b) => a.y - b.y)
+                    .map((pl) => (
+                      <g key={pl.key} transform={`translate(${pl.pos.x}, ${pl.pos.y})`}>
+                        <ellipse cx="0" cy="0" rx={7 * pl.pos.scale} ry={3.2 * pl.pos.scale} fill="rgba(0,0,0,0.45)" />
+                        <rect x={-3.4 * pl.pos.scale} y={-15 * pl.pos.scale} width={6.8 * pl.pos.scale} height={14 * pl.pos.scale} rx={3 * pl.pos.scale} fill={pl.color} stroke="#ffffff" strokeWidth="1" />
+                        <circle cx="0" cy={-18.5 * pl.pos.scale} r={4.4 * pl.pos.scale} fill={pl.color} stroke="#ffffff" strokeWidth="1.1" />
+                        <text y={-16.8 * pl.pos.scale} textAnchor="middle" fontSize={4.5 * pl.pos.scale} fontWeight="900" fill="#ffffff">
+                          {pl.label}
+                        </text>
+                      </g>
+                    ))}
 
-              <g transform={`translate(${curP1.x}, ${curP1.y})`}>
-                <circle r="6.4" fill="#2563eb" opacity="0.22" />
-                <circle r="4.8" fill="#2563eb" stroke="#ffffff" strokeWidth="1.2" />
-                <text y="1.6" textAnchor="middle" fontSize="4.4" fontWeight="900" fill="#ffffff">你</text>
-              </g>
-
-              <g transform={`translate(${curP2.x}, ${curP2.y})`}>
-                <circle r="6.4" fill="#e11d48" opacity="0.22" />
-                <circle r="4.8" fill="#e11d48" stroke="#ffffff" strokeWidth="1.2" />
-                <text y="1.6" textAnchor="middle" fontSize="4.2" fontWeight="900" fill="#ffffff">AI</text>
-              </g>
-
-              <g transform={`translate(${ballSample.x}, ${ballSample.y})`}>
-                <circle r="2.2" fill="#fde047" stroke="#0f172a" strokeWidth="0.6" filter="url(#aiGlow2)" />
-              </g>
-            </svg>
+                  {/* 3D 球體＋地板陰影＋高度虛線 */}
+                  <g>
+                    <ellipse cx={ballShadow.x} cy={ballShadow.y} rx="3.2" ry="1.5" fill="rgba(0,0,0,0.55)" />
+                    <line x1={ballShadow.x} y1={ballShadow.y} x2={ball3D.x} y2={ball3D.y} stroke="#fde047" strokeWidth="0.6" strokeDasharray="1.5 1.5" opacity="0.45" />
+                    <circle cx={ball3D.x} cy={ball3D.y} r={3.2 * ball3D.scale} fill="#fde047" stroke="#0f172a" strokeWidth="0.7" filter="url(#aiGlow3D)" />
+                  </g>
+                </svg>
+              );
+            })()}
 
             {phase === 'ready' && (
               <div className="absolute inset-0 bg-slate-950/75 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-3">
