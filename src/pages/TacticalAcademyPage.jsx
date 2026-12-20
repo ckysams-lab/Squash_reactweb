@@ -37,7 +37,7 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
   const [customPatterns, setCustomPatterns] = useState([]);
   const [academyMode, setAcademyMode] = useState('library'); // 'library' | 'referee' | 'builder'
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [activePatternId, setActivePatternId] = useState(PSA_PRO_PATTERNS[0].id);
+  const [activePatternId, setActivePatternId] = useState('psa-top10-farag-vs-coll');
   const [masteredIds, setMasteredIds] = useState(() => loadMasteredIds());
   const [heatmapPlayer, setHeatmapPlayer] = useState('');
 
@@ -115,7 +115,11 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
   );
 
   const categories = useMemo(() => {
-    const base = ['ALL', ...new Set(PSA_PRO_PATTERNS.map((p) => p.category))];
+    const rawCats = [...new Set(PSA_PRO_PATTERNS.map((p) => p.category))];
+    const ordered = rawCats.includes('PSA 前十實戰')
+      ? ['PSA 前十實戰', ...rawCats.filter((c) => c !== 'PSA 前十實戰')]
+      : rawCats;
+    const base = ['ALL', ...ordered];
     if (customPatterns.length > 0) base.splice(1, 0, '教練自訂');
     return base;
   }, [customPatterns.length]);

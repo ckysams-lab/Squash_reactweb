@@ -49,28 +49,46 @@ export function unprojectFloor3D(px = VIEW3D_W / 2, py = 140) {
 }
 
 /**
- * 依球路類型與飛行進度 t (0..1) 估算真實 3D 離地高度 z
+ * 依球路類型與飛行進度 t (0..1) 計算真實 PSA 壁球 3D 物理高度 z (0..68，對應 0..4.57m)
+ * 模擬三階段真實物理：起拍擊球 -> 前牆/側牆撞擊高度 -> 落地第一彈點 (z=0) -> 二次彈跳衰減
  */
 export function computeBallZ(shotType = 'drive', t = 0) {
-  const clamped = Math.max(0, Math.min(1, t));
-  if (shotType === 'lob') {
-    // 高吊球：高拋弧線最高達 z=58，越過對手頭頂
-    return +(8 + Math.sin(Math.PI * clamped) * 52).toFixed(2);
+  const c = Math.max(0, Math.min(1, t));
+
+  // 各球路真實 WSF 物理參數（z=7.5 為 0.48m Tin、z=27 為 1.78m 發球線、z=68 為 4.57m Out Line）
+  const profiles = {
+    lob:    { z0: 5,  tWall: 0.24, zWall: 56, arcBoost: 9,  tBounce: 0.84, zBounce2: 9.5 },
+    drop:   { z0: 7,  tWall: 0.34, zWall: 10.5, arcBoost: 1.2, tBounce: 0.68, zBounce2: 3.2 },
+    kill:   { z0: 11, tWall: 0.32, zWall: 9.2, arcBoost: 0.8, tBounce: 0.64, zBounce2: 4.0 },
+    boast:  { z0: 8,  tWall: 0.46, zWall: 14.5, arcBoost: 6.5, tBounce: 0.76, zBounce2: 4.8 },
+    volley: { z0: 24, tWall: 0.30, zWall: 18.5, arcBoost: 2.0, tBounce: 0.74, zBounce2: 7.5 },
+    serve:  { z0: 14, tWall: 0.36, zWall: 37, arcBoost: 4.5, tBounce: 0.80, zBounce2: 11.0 },
+    cross:  { z0: 10, tWall: 0.36, zWall: 33, arcBoost: 5.0, tBounce: 0.79, zBounce2: 11.5 },
+    drive:  { z0: 10, tWall: 0.36, zWall: 29, arcBoost: 3.5, tBounce: 0.78, zBounce2: 10.5 },
+  };
+  const p = profiles[shotType] || profiles.drive;
+
+  // 階段 1：起拍 -> 撞擊前牆
+  if (c <= p.tWall) {
+    const u = c / p.tWall;
+    const base = p.z0 + (p.zWall - p.z0) * u;
+    const lift = Math.sin(Math.PI * u) * (p.arcBoost * 0.45);
+    return +Math.max(0.8, Math.min(64, base + lift)).toFixed(2);
   }
-  if (shotType === 'drop' || shotType === 'kill') {
-    // 放短與絕殺：低平貼近紅色 Tin（z=8~14）後迅速貼地
-    return +(5 + Math.sin(Math.PI * clamped) * 9).toFixed(2);
+
+  // 階段 2：前牆反彈 -> 地板第一落點 (z = 0)
+  if (c <= p.tBounce) {
+    const u = (c - p.tWall) / (p.tBounce - p.tWall);
+    // 重力拋物線：前段微揚（高吊球最明顯），後段加速下墜至地板接觸點
+    const fall = p.zWall * (1 - u * u);
+    const carry = Math.sin(Math.PI * u) * p.arcBoost;
+    return +Math.max(0, Math.min(65, fall + carry)).toFixed(2);
   }
-  if (shotType === 'boast') {
-    // 側牆球：中段撞側牆再撞前牆，高度約 z=14~26
-    return +(6 + Math.sin(Math.PI * clamped) * 19).toFixed(2);
-  }
-  if (shotType === 'volley') {
-    // 截擊：高點起拍 (z=22)，平快壓向地板
-    return +(22 * (1 - clamped) + 4 * clamped + Math.sin(Math.PI * clamped) * 8).toFixed(2);
-  }
-  // 標準直線／斜線：擊球撞中前牆 (z=26~32) 後平緩下墜
-  return +(8 + Math.sin(Math.PI * clamped) * 24).toFixed(2);
+
+  // 階段 3：地板第一落點反彈 -> 二次彈跳衰減（死在後角或前角 Nick）
+  const u = (c - p.tBounce) / Math.max(0.001, 1 - p.tBounce);
+  const bounceArc = Math.sin(Math.PI * u) * p.zBounce2;
+  return +Math.max(0.5, bounceArc).toFixed(2);
 }
 
 const ZONE_TO_COURT_XY = {
