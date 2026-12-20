@@ -3,7 +3,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Camera, RotateCcw, Volume2, VolumeX, Gauge } from 'lucide-react';
+import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { COURT_W, COURT_H, SHORT_LINE_Y, T_POINT } from '../features/tactics/patterns';
 import {
   playRacketStrike,
@@ -11,7 +11,6 @@ import {
   playFloorBounce,
   playTinClank,
   playWinnerChime,
-  estimateShotSpeedKmh,
 } from '../features/tactics/squashAudio';
 
 // WSF 真實公尺尺寸（X: -3.2..+3.2, Z: 0..9.75 前牆在 Z=0, Y: 0..4.57 高度）
@@ -25,11 +24,9 @@ const SHORT_Z_M = (SHORT_LINE_Y / COURT_H) * L_M; // ~5.45m
 const BOX_SIZE_M = 1.6;
 
 export const CAMERA_PRESETS = [
-  { id: 'broadcast', label: 'PSA 轉播', theta: 0, phi: 0.46, radius: 13.8, targetZ: 4.5 },
-  { id: 'eagle', label: '高空鷹眼', theta: 0, phi: 1.05, radius: 13.0, targetZ: 4.8 },
-  { id: 'side', label: '側牆看高度', theta: 0.92, phi: 0.34, radius: 13.2, targetZ: 4.4 },
-  { id: 'tpoint', label: 'T 點視角', theta: 0, phi: 0.22, radius: 8.8, targetZ: 3.6 },
-  { id: 'follow', label: '🎬 跟球', theta: 0, phi: 0.34, radius: 10.6, targetZ: 4.5 },
+  { id: 'broadcast', label: '標準視角', theta: 0, phi: 0.46, radius: 13.8, targetZ: 4.5 },
+  { id: 'eagle', label: '俯視全場', theta: 0, phi: 1.05, radius: 13.0, targetZ: 4.8 },
+  { id: 'side', label: '側視高度', theta: 0.92, phi: 0.34, radius: 13.2, targetZ: 4.4 },
 ];
 
 // WSF 邏輯座標 (x: 0..100, y: 0..152, z: 0..68) -> Three.js 世界座標 (m)
@@ -800,17 +797,14 @@ export default function SquashCourt3DCanvas({
         className={`w-full ${heightClass} ${interactive ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
       />
 
-      {/* 左上角：4 大 PSA 轉播機位一鍵切換 */}
-      <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1 bg-slate-950/80 backdrop-blur-md p-1 rounded-xl border border-white/10">
-        <span className="px-1.5 text-[10px] font-black text-blue-400 flex items-center gap-1">
-          <Camera size={11} /> 機位
-        </span>
+      {/* 左上角：3 個核心教學視角（簡潔不擋畫面） */}
+      <div className="absolute top-2.5 left-2.5 flex items-center gap-1 bg-slate-950/75 backdrop-blur-md p-1 rounded-xl border border-white/10">
         {CAMERA_PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
             onClick={() => applyPreset(p)}
-            className={`px-2 py-1 rounded-lg text-[10px] font-black transition-all ${
+            className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all ${
               cameraPreset === p.id ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -821,36 +815,25 @@ export default function SquashCourt3DCanvas({
           type="button"
           onClick={() => applyPreset(CAMERA_PRESETS[0])}
           className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
-          title="重設鏡頭角度"
+          title="重設視角"
         >
           <RotateCcw size={11} />
         </button>
       </div>
 
-      {/* 右上角：SquashTV 球速／高度即時遙測 ＋ 場館音效開關 */}
-      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-        {ball && (
-          <div className="hidden sm:flex items-center gap-2 bg-slate-950/80 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/10 text-[10px] font-mono font-bold text-slate-200 pointer-events-none">
-            <Gauge size={11} className="text-emerald-400" />
-            <span className="tabular-nums text-sky-300">{(((ball.z ?? 0) / 68) * H_FRONT_M).toFixed(2)}m</span>
-            <span className="text-slate-600">|</span>
-            <span className="tabular-nums text-amber-300">{estimateShotSpeedKmh(outcome === 'error' ? 'tin' : shotType)} km/h</span>
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => setSoundOn((s) => !s)}
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black border backdrop-blur-md transition-all ${
-            soundOn
-              ? 'bg-emerald-500/90 text-slate-950 border-emerald-300'
-              : 'bg-slate-950/80 text-slate-300 border-white/10 hover:text-white'
-          }`}
-          title={soundOn ? '關閉場館擊球音效' : '開啟擬真壁球場館音效（擊球／撞牆／Tin）'}
-        >
-          {soundOn ? <Volume2 size={12} /> : <VolumeX size={12} />}
-          <span className="hidden md:inline">{soundOn ? '音效 ON' : '音效'}</span>
-        </button>
-      </div>
+      {/* 右上角：精簡音效開關 */}
+      <button
+        type="button"
+        onClick={() => setSoundOn((s) => !s)}
+        className={`absolute top-2.5 right-2.5 p-1.5 rounded-xl border backdrop-blur-md transition-all ${
+          soundOn
+            ? 'bg-emerald-500/90 text-slate-950 border-emerald-300'
+            : 'bg-slate-950/75 text-slate-300 border-white/10 hover:text-white'
+        }`}
+        title={soundOn ? '關閉擊球音效' : '開啟擊球音效'}
+      >
+        {soundOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
+      </button>
     </div>
   );
 }

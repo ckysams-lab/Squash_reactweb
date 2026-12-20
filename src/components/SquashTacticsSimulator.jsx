@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Play, Pause, RotateCcw, SkipBack, SkipForward, Repeat, Sparkles, Crosshair,
   Radar, Brain, Maximize2, Minimize2, CheckCircle2, XCircle, FlipHorizontal2,
-  Box, PenTool, Eraser, Undo2, Video, Loader2
+  Box, PenTool, Eraser, Undo2, Video, Loader2, SlidersHorizontal
 } from 'lucide-react';
 import {
   COURT_W,
@@ -54,7 +54,8 @@ export default function SquashTacticsSimulator({
   const [speed, setSpeed] = useState(1.0);
   const [courtSkin, setCourtSkin] = useState('psa'); // 'psa' | 'wood'
   const [view3D, setView3D] = useState(true); // 全戰術頁預設使用 3D 立體玻璃壁球場
-  const [showRadar, setShowRadar] = useState(true);
+  const [showRadar, setShowRadar] = useState(false); // 預設關閉空檔條，保持畫面乾淨，需要時可於更多工具開啟
+  const [showMoreTools, setShowMoreTools] = useState(false);
   const [isMirrored, setIsMirrored] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -522,26 +523,10 @@ export default function SquashTacticsSimulator({
                   ? 'bg-slate-800 text-slate-200 border-slate-700'
                   : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
               }`}
-              title="切換 3D 立體玻璃壁球場與 2D 俯視圖"
+              title="切換 3D 立體與 2D 俯視圖"
             >
-              <Box size={12} /> {use3D ? '3D 立體' : '2D 俯視'}
+              <Box size={12} /> {use3D ? '3D' : '2D'}
             </button>
-            {!interactive && (
-              <button
-                type="button"
-                onClick={() => setDrawEnabled((d) => !d)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
-                  drawEnabled
-                    ? 'bg-rose-600 text-white border-rose-500 shadow-xs'
-                    : fullscreenView
-                    ? 'bg-slate-800 text-slate-200 border-slate-700'
-                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                }`}
-                title="開啟球評即時手繪畫筆，直接在球場上畫線講解"
-              >
-                <PenTool size={12} /> 球評畫筆
-              </button>
-            )}
             {hasQuiz && (
               <button
                 type="button"
@@ -554,72 +539,91 @@ export default function SquashTacticsSimulator({
                     : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
                 }`}
               >
-                <Brain size={12} /> {quizMode ? '測驗 ON' : '決策測驗'}
+                <Brain size={12} /> {quizMode ? '測驗中' : '小測驗'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowMoreTools((m) => !m)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                showMoreTools || drawEnabled || isMirrored || showRadar
+                  ? 'bg-slate-900 text-white border-slate-800'
+                  : fullscreenView
+                  ? 'bg-slate-800 text-slate-200 border-slate-700'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              <SlidersHorizontal size={12} /> 工具
+            </button>
+          </div>
+        </div>
+
+        {/* 展開式輔助工具列（平時收合，維持乾淨介面） */}
+        {showMoreTools && (
+          <div className={`flex flex-wrap items-center gap-1.5 p-2 rounded-xl border animate-in fade-in ${
+            fullscreenView ? 'bg-slate-900 border-slate-800' : 'bg-slate-50 border-slate-200'
+          }`}>
+            {!interactive && (
+              <button
+                type="button"
+                onClick={() => setDrawEnabled((d) => !d)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  drawEnabled ? 'bg-rose-600 text-white border-rose-500' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <PenTool size={12} /> 畫筆標註
               </button>
             )}
             <button
               type="button"
               onClick={() => setShowRadar((r) => !r)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
-                showRadar
-                  ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/40'
-                  : fullscreenView
-                  ? 'bg-slate-800 text-slate-400 border-slate-700'
-                  : 'bg-slate-100 text-slate-500 border-slate-200'
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                showRadar ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <Radar size={12} /> 空檔
+              <Radar size={12} /> T 點空檔分析
             </button>
             {!interactive && (
               <button
                 type="button"
                 onClick={() => setIsMirrored((m) => !m)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
-                  isMirrored
-                    ? 'bg-indigo-600 text-white border-indigo-500'
-                    : fullscreenView
-                    ? 'bg-slate-800 text-slate-200 border-slate-700'
-                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  isMirrored ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <FlipHorizontal2 size={12} /> {isMirrored ? '左手' : '右手'}
+                <FlipHorizontal2 size={12} /> {isMirrored ? '左手視角' : '右手視角'}
               </button>
             )}
             <button
               type="button"
               onClick={() => setCourtSkin((s) => (s === 'psa' ? 'wood' : 'psa'))}
-              className={`px-2 py-1 rounded-lg text-[11px] font-black border ${
-                fullscreenView ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'
-              }`}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
             >
-              {isPsa ? '藍場' : '木場'}
+              {isPsa ? '切換木場' : '切換藍場'}
             </button>
             {!interactive && steps.length > 0 && (
               <button
                 type="button"
                 disabled={isExportingVideo}
                 onClick={handleExportVideo}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black bg-emerald-600 hover:bg-emerald-500 text-white transition-colors disabled:opacity-50"
-                title="一鍵錄製並下載戰術動畫短片 (.webm)"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
               >
                 {isExportingVideo ? <Loader2 size={12} className="animate-spin" /> : <Video size={12} />}
-                {isExportingVideo ? '錄製中' : '匯出短片'}
+                {isExportingVideo ? '匯出中' : '匯出短片'}
               </button>
             )}
             {!interactive && (
               <button
                 type="button"
                 onClick={() => setIsFullscreen((f) => !f)}
-                className={`p-1.5 rounded-lg border transition-colors ${
-                  fullscreenView ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 text-white border-slate-800 hover:bg-slate-700'
-                }`}
-                title={fullscreenView ? '退出大螢幕教學模式 (Esc)' : '大螢幕教學投影模式'}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-700"
               >
-                {fullscreenView ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+                {fullscreenView ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                {fullscreenView ? '退出全螢幕' : '全螢幕投影'}
               </button>
             )}
           </div>
-        </div>
+        )}
 
         {/* 球評即時畫筆工具條 */}
         {drawEnabled && (

@@ -101,6 +101,13 @@ service cloud.firestore {
         && request.resource.data.rsvps.diff(resource.data.get('rsvps', {})).affectedKeys().hasOnly([request.auth.uid]);
     }
 
+    // 驗證學員僅改動戰術功課 completions Map 中屬於自己 request.auth.uid 的完成狀態
+    function isOwnCompletionUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completions'])
+        && request.resource.data.completions is map
+        && request.resource.data.completions.diff(resource.data.get('completions', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+
     match /artifacts/{appId}/public/data {
 
       // 1. 系統設定（config/system 供成員讀取，寫入僅限總教練 Owner；config/finance 僅總教練可讀寫）
@@ -165,6 +172,13 @@ service cloud.firestore {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
         allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnRsvpUpdate());
+      }
+
+      // 5b. 戰術功課指派：教練可指派與刪除；學員僅可標記自己在 completions Map 中的完成狀態
+      match /tactical_assignments/{assignId} {
+        allow read: if isMemberOf(appId);
+        allow create, delete: if isAdminOf(appId);
+        allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnCompletionUpdate());
       }
 
       // 6. 球員成長日誌：僅教練可建立/刪除；學生僅可回覆屬於自己的日誌

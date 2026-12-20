@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
-  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send
 } from 'lucide-react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { auth } from '../firebase';
 import { PageHeader, Card } from '../components/ui.jsx';
 import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
 import SquashAiDuelArena from '../components/SquashAiDuelArena';
@@ -31,10 +32,15 @@ function loadMasteredIds() {
   }
 }
 
-export default function TacticalAcademyPage({ role, db, appId, students = [], tacticalShots = [] }) {
+export default function TacticalAcademyPage({ role, currentUserInfo = null, db, appId, students = [], tacticalShots = [] }) {
   const { toast, confirmDialog } = useFeedback();
 
   const [customPatterns, setCustomPatterns] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [assignBoxOpen, setAssignBoxOpen] = useState(false);
+  const [assignTargetClass, setAssignTargetClass] = useState('ALL');
+  const [assignNote, setAssignNote] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
   const [academyMode, setAcademyMode] = useState('library'); // 'library' | 'referee' | 'builder'
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [activePatternId, setActivePatternId] = useState('psa-top10-farag-vs-coll');
@@ -109,6 +115,116 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
     );
     return () => unsub();
   }, [db, appId]);
+
+  // 訂閱教練指派的戰術功課清單
+  useEffect(() => {
+    if (!db || !appId) return undefined;
+    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments');
+    const unsub = onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setAssignments(list);
+      },
+      (err) => console.warn('tactical_assignments listener error:', err?.message || err)
+    );
+    return () => unsub();
+  }, [db, appId]);
+
+  // 可指派的班別清單
+  const availableClasses = useMemo(() => {
+    const set = new Set();
+    (students || []).forEach((s) => {
+      const list = Array.isArray(s.trainingClasses) ? s.trainingClasses : s.trainingClass ? [s.trainingClass] : [];
+      list.forEach((c) => { if (c) set.add(String(c).trim()); });
+    });
+    return [...set].sort();
+  }, [students]);
+
+  const currentUid = auth.currentUser?.uid || '';
+  const myStudentClasses = useMemo(() => {
+    if (!currentUserInfo) return [];
+    const list = Array.isArray(currentUserInfo.trainingClasses)
+      ? currentUserInfo.trainingClasses
+      : currentUserInfo.trainingClass
+      ? [currentUserInfo.trainingClass]
+      : [];
+    return list.map((c) => String(c).trim());
+  }, [currentUserInfo]);
+
+  // 篩選屬於目前學員（或教練全部）的戰術功課
+  const visibleAssignments = useMemo(() => {
+    if (role === 'admin') return assignments;
+    return assignments.filter(
+      (a) => a.targetType === 'all' || (a.targetClass && myStudentClasses.includes(a.targetClass))
+    );
+  }, [assignments, role, myStudentClasses]);
+
+  const handleAssignCurrentPattern = async () => {
+    if (!db || !appId || !activePattern) return;
+    setIsAssigning(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments'), {
+        patternId: activePattern.id,
+        patternTitle: activePattern.title,
+        targetType: assignTargetClass === 'ALL' ? 'all' : 'class',
+        targetClass: assignTargetClass === 'ALL' ? '' : assignTargetClass,
+        note: assignNote.trim() || '請觀看 3D 動畫並記住跑位節奏，下次練球實際演練。',
+        completions: {},
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+      toast.success(`已指派「${activePattern.title}」給${assignTargetClass === 'ALL' ? '全體隊員' : assignTargetClass}！`);
+      setAssignNote('');
+      setAssignBoxOpen(false);
+    } catch (err) {
+      console.error('Assign tactical homework failed:', err);
+      toast.error('指派失敗，請檢查網絡連線。');
+    } finally {
+      setIsAssigning(false);
+    }
+  };
+
+  const handleToggleLearned = async (assignment) => {
+    if (!db || !appId || !currentUid) return;
+    const alreadyDone = Boolean(assignment.completions?.[currentUid]);
+    try {
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments', assignment.id);
+      await updateDoc(ref, {
+        [`completions.${currentUid}`]: alreadyDone
+          ? null
+          : {
+              studentId: currentUserInfo?.id || '',
+              studentName: currentUserInfo?.name || '學員',
+              completedAtMs: Date.now(),
+            },
+      });
+      if (!alreadyDone) {
+        toast.success('太棒了！已回報教練「學會這套戰術」！');
+      }
+    } catch (err) {
+      console.error('Toggle learned failed:', err);
+      toast.error('更新學習狀態失敗，請稍後再試。');
+    }
+  };
+
+  const handleDeleteAssignment = async (assignment) => {
+    const ok = await confirmDialog({
+      title: '移除戰術功課',
+      message: `確定要移除「${assignment.patternTitle}」的指派功課嗎？`,
+      confirmText: '確定移除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments', assignment.id));
+      toast.success('已移除該項功課。');
+    } catch {
+      toast.error('移除失敗。');
+    }
+  };
 
   const allPatterns = useMemo(
     () => [...customPatterns, ...PSA_PRO_PATTERNS],
@@ -293,8 +409,8 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <PageHeader
-        title="PSA 戰術動畫學院"
-        subtitle="10 套職業球路動畫（支援左手鏡像與慢動作定格）＋ WSF 裁判判罰實戰模擬器"
+        title="戰術動畫學院"
+        subtitle="3D 職業球路動畫教學、教練指派戰術功課與 WSF 規則練習"
         icon={PlayCircle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -342,6 +458,102 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
           </div>
         }
       />
+
+      {/* ===== 實用教學核心：教練指派的戰術功課卡片（學員可一鍵觀看並標記「已學會」，教練即時看完成人數） ===== */}
+      {academyMode === 'library' && visibleAssignments.length > 0 && (
+        <div className="bg-white rounded-2xl border border-blue-200/80 p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <ClipboardCheck size={16} className="text-blue-600" />
+              {role === 'admin' ? `已指派戰術功課 (${visibleAssignments.length})` : `教練指派的戰術功課 (${visibleAssignments.length})`}
+            </h3>
+            <span className="text-[11px] font-bold text-slate-400">
+              {role === 'admin' ? '即時追蹤學員完成進度' : '看完動畫後點「已學會」回報教練'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {visibleAssignments.slice(0, 4).map((a) => {
+              const completedList = Object.values(a.completions || {}).filter(Boolean);
+              const isLearnedByMe = Boolean(currentUid && a.completions?.[currentUid]);
+              const targetStudentsCount =
+                a.targetType === 'all'
+                  ? students.length
+                  : students.filter((s) => {
+                      const cls = Array.isArray(s.trainingClasses) ? s.trainingClasses : s.trainingClass ? [s.trainingClass] : [];
+                      return cls.includes(a.targetClass);
+                    }).length;
+              return (
+                <div
+                  key={a.id}
+                  className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 transition-all ${
+                    isLearnedByMe
+                      ? 'bg-emerald-50/60 border-emerald-200'
+                      : 'bg-slate-50/70 border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                          {a.targetType === 'all' ? '全體隊員' : a.targetClass}
+                        </span>
+                        {role === 'admin' && (
+                          <span className="text-[10px] font-bold text-emerald-700">
+                            已完成 {completedList.length} / {Math.max(targetStudentsCount, completedList.length)} 人
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-black text-slate-900 truncate">{a.patternTitle}</div>
+                      {a.note && <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{a.note}</p>}
+                      {role === 'admin' && completedList.length > 0 && (
+                        <p className="text-[10px] text-emerald-700 font-semibold mt-1 truncate">
+                          已學會：{completedList.map((c) => c.studentName).join('、')}
+                        </p>
+                      )}
+                    </div>
+                    {role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteAssignment(a)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg shrink-0"
+                        title="移除此功課"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory('ALL');
+                        setActivePatternId(a.patternId);
+                      }}
+                      className="flex-1 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-black text-slate-700 transition-colors"
+                    >
+                      觀看動畫
+                    </button>
+                    {role === 'student' && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLearned(a)}
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 transition-all ${
+                          isLearnedByMe
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-blue-600 hover:bg-blue-700 text-white'
+                        }`}
+                      >
+                        <CheckCircle2 size={13} />
+                        {isLearnedByMe ? '已學會' : '標記已學會'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {academyMode === 'ai_duel' ? (
         <SquashAiDuelArena />
@@ -821,27 +1033,71 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
                 </p>
               </div>
 
-              {/* 學員真實比賽落點熱區疊加選擇器 */}
-              <div className="shrink-0">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1 mb-1">
-                  <Flame size={11} className="text-orange-500" /> 實戰熱區疊加
-                </label>
-                <select
-                  value={heatmapPlayer}
-                  onChange={(e) => setHeatmapPlayer(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
-                >
-                  <option value="">關閉熱區疊加</option>
-                  {heatmapPlayerNames.length === 0 ? (
-                    <option value="" disabled>尚無實戰落點紀錄</option>
-                  ) : (
-                    heatmapPlayerNames.map((name) => (
-                      <option key={name} value={name}>{name} 的落點熱區</option>
-                    ))
-                  )}
-                </select>
+              {/* 教練一鍵指派功課 ＋ 熱區疊加 */}
+              <div className="shrink-0 flex flex-wrap items-center gap-2">
+                {role === 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setAssignBoxOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all ${
+                      assignBoxOpen
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+                    }`}
+                  >
+                    <Send size={13} /> 指派為功課
+                  </button>
+                )}
+                {heatmapPlayerNames.length > 0 && (
+                  <select
+                    value={heatmapPlayer}
+                    onChange={(e) => setHeatmapPlayer(e.target.value)}
+                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                    title="疊加學員真實比賽落點熱區"
+                  >
+                    <option value="">不疊加熱區</option>
+                    {heatmapPlayerNames.map((name) => (
+                      <option key={name} value={name}>{name} 落點熱區</option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
+
+            {/* 教練 3 秒指派戰術功課面板 */}
+            {role === 'admin' && assignBoxOpen && (
+              <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 space-y-2.5 animate-in fade-in">
+                <div className="text-xs font-black text-blue-900">指派「{activePattern.title}」給學員自學</div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <select
+                    value={assignTargetClass}
+                    onChange={(e) => setAssignTargetClass(e.target.value)}
+                    className="px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs font-bold text-slate-700 outline-none"
+                  >
+                    <option value="ALL">全體隊員</option>
+                    {availableClasses.map((cls) => (
+                      <option key={cls} value={cls}>僅限：{cls}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={assignNote}
+                    onChange={(e) => setAssignNote(e.target.value)}
+                    placeholder="給學員的一句話重點（選填）"
+                    className="flex-1 px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs font-medium outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={isAssigning}
+                    onClick={handleAssignCurrentPattern}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
+                  >
+                    {isAssigning ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                    立即指派
+                  </button>
+                </div>
+              </div>
+            )}
 
             <SquashTacticsSimulator
               pattern={activePattern}

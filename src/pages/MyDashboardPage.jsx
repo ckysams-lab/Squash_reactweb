@@ -1,11 +1,11 @@
 // src/pages/MyDashboardPage.jsx (Version 3.0 - Athlete Home Hub: 1-Tap RSVP, Home Practice Streak, FIFA Card & Match Feed)
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, MapPin,
-    CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell
+    CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell, ClipboardCheck
 } from 'lucide-react';
-import { doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
 import KidQuestBoard from '../components/KidQuestBoard';
 import { ACHIEVEMENT_DATA } from '../constants/data';
@@ -72,6 +72,36 @@ export default function MyDashboardPage({
 
     const [isUpdatingRsvp, setIsUpdatingRsvp] = useState(false);
     const [savingDrillId, setSavingDrillId] = useState(null);
+    const [tacticalHomework, setTacticalHomework] = useState([]);
+
+    useEffect(() => {
+        if (!db || !appId || !currentUid) return undefined;
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments');
+        const unsub = onSnapshot(
+            colRef,
+            (snap) => {
+                const list = snap.docs
+                    .map((d) => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+                setTacticalHomework(list);
+            },
+            () => {}
+        );
+        return () => unsub();
+    }, [appId, currentUid]);
+
+    const pendingTacticalHomework = useMemo(() => {
+        const myClasses = Array.isArray(activeStudent?.trainingClasses)
+            ? activeStudent.trainingClasses
+            : activeStudent?.trainingClass
+            ? [activeStudent.trainingClass]
+            : [];
+        return tacticalHomework.filter(
+            (a) =>
+                (a.targetType === 'all' || (a.targetClass && myClasses.includes(a.targetClass))) &&
+                !a.completions?.[currentUid]
+        );
+    }, [tacticalHomework, activeStudent, currentUid]);
 
     const handleQuickTrainingRsvp = async (status) => {
         if (!nextSchedule || !currentUid) return;
@@ -269,6 +299,33 @@ export default function MyDashboardPage({
                         className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shrink-0 transition-colors self-start sm:self-center"
                     >
                         立即修改密碼
+                    </button>
+                </div>
+            )}
+
+            {/* 教練指派的待學戰術功課提醒（有未完成功課才出現，乾淨不打擾） */}
+            {pendingTacticalHomework.length > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                    <div className="flex items-start gap-3">
+                        <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+                            <ClipboardCheck size={18} />
+                        </div>
+                        <div>
+                            <h4 className="text-sm font-black text-blue-950">
+                                教練指派了 {pendingTacticalHomework.length} 項戰術功課等你學習
+                            </h4>
+                            <p className="text-xs font-medium text-blue-700 mt-0.5">
+                                最新：{pendingTacticalHomework[0].patternTitle}
+                                {pendingTacticalHomework[0].note ? ` — ${pendingTacticalHomework[0].note}` : ''}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/tactics')}
+                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black shrink-0 flex items-center gap-1 self-start sm:self-center"
+                    >
+                        前往學習 <ChevronRight size={14} />
                     </button>
                 </div>
             )}
