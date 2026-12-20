@@ -17,7 +17,7 @@ import {
   chooseAiReply,
   gradeDuelPerformance,
 } from '../features/tactics/aiEngine';
-import { computeBallZ } from '../features/tactics/projection3d';
+import { computeBallZ, buildDense3DBallTrail } from '../features/tactics/projection3d';
 import SquashCourt3DCanvas from './SquashCourt3DCanvas';
 
 const TARGET_WIN_SCORE = 5;
@@ -349,11 +349,7 @@ export default function SquashAiDuelArena() {
   const aimPreview3D = useMemo(() => {
     if (phase !== 'player_turn' || !hoverPt) return [];
     const wps = buildAutoBallWaypoints(p1Pos, hoverPt, selectedShot);
-    return wps.map((p, i, arr) => ({
-      x: p.x,
-      y: p.y,
-      z: computeBallZ(selectedShot, i / Math.max(1, arr.length - 1)),
-    }));
+    return buildDense3DBallTrail(wps, selectedShot, 1, samplePolyline, 24);
   }, [phase, hoverPt, p1Pos, selectedShot]);
 
   const isPsa = courtSkin === 'psa';
@@ -364,13 +360,9 @@ export default function SquashAiDuelArena() {
   const finalGrade = gradeDuelPerformance({ playerScore, aiScore, ...matchStats });
 
   const activeShotType = animSpec?.shotType || selectedShot;
-  const ballZ = animSpec ? computeBallZ(activeShotType, animT) : 8;
+  const ballZ = animSpec ? computeBallZ(activeShotType, animT, animSpec.ballPath) : 8;
   const ballTrail3D = animSpec
-    ? (ballSample.trail || []).map((pt, i, arr) => ({
-        x: pt.x,
-        y: pt.y,
-        z: computeBallZ(activeShotType, (i / Math.max(1, arr.length - 1)) * animT),
-      }))
+    ? buildDense3DBallTrail(animSpec.ballPath, activeShotType, animT, samplePolyline, 28)
     : [];
 
   return (

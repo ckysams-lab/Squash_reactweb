@@ -17,30 +17,54 @@ export const SHOT_STYLE_META = {
 };
 
 /**
- * 依起點、目標落點與球路類型，自動計算包含前牆／側牆反彈點的真實壁球飛行路徑
+ * 依嚴格物理「鏡像反射定理（入射角＝反射角）」計算前牆與側牆的真實反彈路徑
+ * - 單牆球路：將落點對前牆 (y = 2) 做鏡像反射，求直線交點作為精準前牆撞擊點
+ * - 二牆 Boast：對前牆與側牆做雙重鏡像反射，求出嚴格符合入射角＝反射角的側牆與前牆撞擊點
  */
 export function buildAutoBallWaypoints(from, to, shotType = 'drive') {
+  const WALL_Y = 2;
   const start = { x: Number(from?.x ?? 50), y: Number(from?.y ?? 85) };
   const end = { x: Number(to?.x ?? 12), y: Number(to?.y ?? 135) };
 
   if (shotType === 'boast') {
-    // 2-Wall Boast：先打向同側或對側牆，再彈前牆，最後落向前場對角
+    // 2-Wall Boast 雙鏡像反射：先撞起點同側牆 (sideWallX)，再反彈前牆 (WALL_Y)，落至 end
     const sideWallX = start.x < 50 ? 2 : 98;
-    const sideWallY = Math.max(22, Math.min(120, start.y - 26));
-    const frontWallX = start.x < 50 ? Math.min(82, Math.max(55, end.x)) : Math.max(18, Math.min(45, end.x));
-    return [start, { x: sideWallX, y: sideWallY }, { x: frontWallX, y: 2 }, end];
+    // 1) 將 end 對前牆 (y = WALL_Y) 鏡像 -> e1
+    const e1 = { x: end.x, y: 2 * WALL_Y - end.y };
+    // 2) 將 e1 對側牆 (x = sideWallX) 鏡像 -> e2
+    const e2 = { x: 2 * sideWallX - e1.x, y: e1.y };
+
+    const dx = e2.x - start.x;
+    const dy = e2.y - start.y;
+    let sideWallY = Math.max(18, Math.min(132, start.y - 24));
+    if (Math.abs(dx) > 0.001) {
+      const tSide = (sideWallX - start.x) / dx;
+      if (tSide > 0 && tSide < 1) {
+        sideWallY = Math.max(14, Math.min(138, Math.round(start.y + dy * tSide)));
+      }
+    }
+
+    // 3) 由側牆撞擊點連向 e1，求與前牆 (y = WALL_Y) 交點
+    const fdx = e1.x - sideWallX;
+    const fdy = e1.y - sideWallY;
+    let frontWallX = start.x < 50 ? 64 : 36;
+    if (Math.abs(fdy) > 0.001) {
+      const tFront = (WALL_Y - sideWallY) / fdy;
+      if (tFront > 0 && tFront < 1) {
+        frontWallX = Math.max(8, Math.min(92, Math.round(sideWallX + fdx * tFront)));
+      }
+    }
+
+    return [start, { x: sideWallX, y: sideWallY }, { x: frontWallX, y: WALL_Y }, end];
   }
 
-  // 直線 / 斜線 / 放短 / 高吊 / 截擊：擊向前牆 (y = 2) 後反彈至落點
-  let frontX;
-  if (shotType === 'drive' || shotType === 'drop') {
-    frontX = (start.x + end.x) / 2;
-  } else {
-    // 斜線與高吊：前牆擊球點偏中線，產生對角折射
-    frontX = start.x * 0.35 + end.x * 0.65;
-  }
-  frontX = Math.max(6, Math.min(94, Math.round(frontX)));
-  return [start, { x: frontX, y: 2 }, end];
+  // 單前牆反射（直線 / 斜線 / 放短 / 高吊 / 截擊 / 絕殺）：
+  // 嚴格鏡像反射公式：frontX = (x1 * dy2 + x2 * dy1) / (dy1 + dy2)
+  const dy1 = Math.max(1, start.y - WALL_Y);
+  const dy2 = Math.max(1, end.y - WALL_Y);
+  const rawFrontX = (start.x * dy2 + end.x * dy1) / (dy1 + dy2);
+  const frontX = Math.max(5, Math.min(95, Math.round(rawFrontX)));
+  return [start, { x: frontX, y: WALL_Y }, end];
 }
 
 /**

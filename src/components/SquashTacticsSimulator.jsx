@@ -12,6 +12,7 @@ import {
   SHORT_LINE_Y,
   T_POINT,
   SHOT_STYLE_META,
+  samplePolyline,
   interpolateRallyFrame,
   computeTDominance,
   mirrorPatternHorizontal,
@@ -20,6 +21,7 @@ import {
   VIEW3D_W,
   VIEW3D_H,
   computeBallZ,
+  buildDense3DBallTrail,
 } from '../features/tactics/projection3d';
 import SquashCourt3DCanvas from './SquashCourt3DCanvas';
 import { exportPatternToVideo } from '../features/tactics/videoExport';
@@ -298,12 +300,10 @@ export default function SquashTacticsSimulator({
   // ===== 世界級 Three.js WebGL 真 3D 玻璃壁球場（含球評畫筆疊層） =====
   const render3DCourtWebGL = (fullscreenView = false) => {
     const physicsShotType = frame.step?.outcome === 'error' ? 'tin' : frame.step?.shotType;
-    const ballZ = computeBallZ(physicsShotType, progress);
+    const stepPath = frame.step?.ballPath || null;
+    const ballZ = computeBallZ(physicsShotType, progress, stepPath);
     const trail3D = !quizAwaiting
-      ? (frame.ball.trail || []).map((pt, i, arr) => {
-          const frac = (i / Math.max(1, arr.length - 1)) * progress;
-          return { x: pt.x, y: pt.y, z: computeBallZ(physicsShotType, frac) };
-        })
+      ? buildDense3DBallTrail(stepPath, physicsShotType, progress, samplePolyline, 28)
       : [];
 
     const mappedHeatmaps = heatmapZones.map((hz) => ({

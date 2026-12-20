@@ -581,13 +581,20 @@ export default function SquashCourt3DCanvas({
       }
       quizMeshes.length = 0;
 
-      // 1. 3D 球路發光軌跡管
+      // 1. 3D 球路發光軌跡管（使用分段 LineCurve3 構成 CurvePath，確保前牆／側牆反彈角銳利不穿牆！）
       if (Array.isArray(st.ballTrail) && st.ballTrail.length >= 2) {
         const pts = st.ballTrail.map((pt) => wsfToWorld(pt.x, pt.y, pt.z ?? 12));
-        const curve = new THREE.CatmullRomCurve3(pts);
-        const tubeGeo = new THREE.TubeGeometry(curve, Math.max(12, pts.length * 6), 0.042, 8, false);
-        const tubeMat = new THREE.MeshBasicMaterial({ color: st.trailColor || '#38bdf8', transparent: true, opacity: 0.92 });
-        dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+        const curvePath = new THREE.CurvePath();
+        for (let i = 0; i < pts.length - 1; i += 1) {
+          if (pts[i].distanceTo(pts[i + 1]) > 0.005) {
+            curvePath.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+          }
+        }
+        if (curvePath.curves.length > 0) {
+          const tubeGeo = new THREE.TubeGeometry(curvePath, Math.max(24, curvePath.curves.length * 3), 0.04, 8, false);
+          const tubeMat = new THREE.MeshBasicMaterial({ color: st.trailColor || '#38bdf8', transparent: true, opacity: 0.92 });
+          dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+        }
       }
 
       // 2. 3D 瞄準預覽虛線
