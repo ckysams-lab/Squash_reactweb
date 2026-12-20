@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
-  Scale, CheckCircle2, XCircle, Trophy, RotateCcw
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card } from '../components/ui.jsx';
@@ -16,6 +16,7 @@ import {
   T_POINT,
   buildAutoBallWaypoints,
 } from '../features/tactics/patterns';
+import { buildPlayerHeatmap } from '../features/tactics/projection3d';
 
 const MASTERY_STORAGE_KEY = 'squash_pro_tactics_mastered_v1';
 
@@ -29,7 +30,7 @@ function loadMasteredIds() {
   }
 }
 
-export default function TacticalAcademyPage({ role, db, appId }) {
+export default function TacticalAcademyPage({ role, db, appId, students = [], tacticalShots = [] }) {
   const { toast, confirmDialog } = useFeedback();
 
   const [customPatterns, setCustomPatterns] = useState([]);
@@ -37,6 +38,24 @@ export default function TacticalAcademyPage({ role, db, appId }) {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [activePatternId, setActivePatternId] = useState(PSA_PRO_PATTERNS[0].id);
   const [masteredIds, setMasteredIds] = useState(() => loadMasteredIds());
+  const [heatmapPlayer, setHeatmapPlayer] = useState('');
+
+  // 有真實落點紀錄的學員名單（供疊加 2D/3D 實戰熱區）
+  const heatmapPlayerNames = useMemo(() => {
+    const names = new Set();
+    (tacticalShots || []).forEach((s) => {
+      if (s?.player) names.add(String(s.player).trim());
+    });
+    (students || []).forEach((st) => {
+      if (st?.name && names.has(st.name)) return;
+    });
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [tacticalShots, students]);
+
+  const activeHeatmapZones = useMemo(
+    () => (heatmapPlayer ? buildPlayerHeatmap(tacticalShots, heatmapPlayer) : []),
+    [tacticalShots, heatmapPlayer]
+  );
 
   // WSF 裁判判罰模擬器狀態
   const [refIdx, setRefIdx] = useState(0);
@@ -702,20 +721,47 @@ export default function TacticalAcademyPage({ role, db, appId }) {
 
           {/* 右側：60fps 動態戰術播放器 */}
           <Card className="lg:col-span-7 space-y-4">
-            <div className="border-b border-slate-100 pb-4">
-              <div className="flex items-center gap-2 mb-1">
-                <Sparkles size={15} className="text-blue-600" />
-                <span className="text-xs font-black text-blue-600 uppercase tracking-wider">
-                  {activePattern.category} · {activePattern.enTitle}
-                </span>
+            <div className="border-b border-slate-100 pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <Sparkles size={15} className="text-blue-600" />
+                  <span className="text-xs font-black text-blue-600 uppercase tracking-wider">
+                    {activePattern.category} · {activePattern.enTitle}
+                  </span>
+                </div>
+                <h3 className="text-xl font-black text-slate-900">{activePattern.title}</h3>
+                <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
+                  {activePattern.summary}
+                </p>
               </div>
-              <h3 className="text-xl font-black text-slate-900">{activePattern.title}</h3>
-              <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
-                {activePattern.summary}
-              </p>
+
+              {/* 學員真實比賽落點熱區疊加選擇器 */}
+              <div className="shrink-0">
+                <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1 mb-1">
+                  <Flame size={11} className="text-orange-500" /> 實戰熱區疊加
+                </label>
+                <select
+                  value={heatmapPlayer}
+                  onChange={(e) => setHeatmapPlayer(e.target.value)}
+                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                >
+                  <option value="">關閉熱區疊加</option>
+                  {heatmapPlayerNames.length === 0 ? (
+                    <option value="" disabled>尚無實戰落點紀錄</option>
+                  ) : (
+                    heatmapPlayerNames.map((name) => (
+                      <option key={name} value={name}>{name} 的落點熱區</option>
+                    ))
+                  )}
+                </select>
+              </div>
             </div>
 
-            <SquashTacticsSimulator pattern={activePattern} onQuizSolved={handleQuizSolved} />
+            <SquashTacticsSimulator
+              pattern={activePattern}
+              onQuizSolved={handleQuizSolved}
+              heatmapZones={activeHeatmapZones}
+            />
           </Card>
         </div>
       )}
