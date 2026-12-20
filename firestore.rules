@@ -181,6 +181,14 @@ service cloud.firestore {
         allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnCompletionUpdate());
       }
 
+      // 5c. AI 揮拍動作分析紀錄：成員可讀；教練可建立與刪除；學員僅可儲存屬於自己 studentId 的自練紀錄
+      match /swing_analyses/{analysisId} {
+        allow read: if isMemberOf(appId);
+        allow create: if isAdminOf(appId)
+          || (isStudentOf(appId) && request.resource.data.studentId is string && isStudentOwner(appId, request.resource.data.studentId));
+        allow update, delete: if isAdminOf(appId);
+      }
+
       // 6. 球員成長日誌：僅教練可建立/刪除；學生僅可回覆屬於自己的日誌
       match /player_journals/{journalId} {
         allow read: if isMemberOf(appId);

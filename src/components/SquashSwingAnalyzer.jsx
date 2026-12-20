@@ -1,11 +1,13 @@
 // src/components/SquashSwingAnalyzer.jsx — AI 壁球揮拍動作分析室（Google MediaPipe Pose 本地端 33 點骨架追蹤）
 // 支援：上傳揮拍影片（0.25x/0.5x/1x 慢動作＋逐幀微調）、即時手機鏡頭、4 大壁球生物力學指標與截圖匯出
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Camera, Upload, Play, Pause, RotateCcw, Download, Loader2,
-  CheckCircle2, AlertTriangle, XCircle, FlipHorizontal2, Video, Activity, SkipBack, SkipForward
+  CheckCircle2, AlertTriangle, XCircle, FlipHorizontal2, Video, Activity, SkipBack, SkipForward,
+  Save, TrendingUp, Zap, Trash2, User
 } from 'lucide-react';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
   POSE_CONNECTIONS,
@@ -39,7 +41,13 @@ const STATUS_UI = {
   },
 };
 
-export default function SquashSwingAnalyzer() {
+export default function SquashSwingAnalyzer({
+  role = 'admin',
+  currentUserInfo = null,
+  students = [],
+  db = null,
+  appId = '',
+}) {
   const { toast } = useFeedback();
 
   const [sourceMode, setSourceMode] = useState('video'); // 'video' | 'camera'
@@ -54,6 +62,15 @@ export default function SquashSwingAnalyzer() {
   const [engineErrorMsg, setEngineErrorMsg] = useState('');
   const [liveMetrics, setLiveMetrics] = useState(null);
   const [sessionReport, setSessionReport] = useState(() => summarizeSwingSession([]));
+  const [peakSnapshotUrl, setPeakSnapshotUrl] = useState('');
+
+  // 雲端學員檔案綁定與歷史進步紀錄
+  const [selectedStudentId, setSelectedStudentId] = useState(() =>
+    role === 'student' ? currentUserInfo?.id || '' : ''
+  );
+  const [coachNote, setCoachNote] = useState('');
+  const [isSavingRecord, setIsSavingRecord] = useState(false);
+  const [historyRecords, setHistoryRecords] = useState([]);
 
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -65,8 +82,43 @@ export default function SquashSwingAnalyzer() {
   const prevWristRef = useRef(null);
   const wristTrailRef = useRef([]);
   const sessionFramesRef = useRef([]);
+  const peakSpeedRef = useRef(0);
   const handednessRef = useRef(handedness);
   handednessRef.current = handedness;
+
+  useEffect(() => {
+    if (role === 'student' && currentUserInfo?.id) {
+      setSelectedStudentId(currentUserInfo.id);
+    }
+  }, [role, currentUserInfo?.id]);
+
+  // 訂閱雲端揮拍分析歷史紀錄
+  useEffect(() => {
+    if (!db || !appId) return undefined;
+    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'swing_analyses');
+    const unsub = onSnapshot(
+      colRef,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        setHistoryRecords(list);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [db, appId]);
+
+  const studentHistory = useMemo(() => {
+    if (!selectedStudentId) return [];
+    return historyRecords.filter((r) => r.studentId === selectedStudentId);
+  }, [historyRecords, selectedStudentId]);
+
+  const latestSavedRecord = studentHistory[0] || null;
+  const scoreDelta =
+    latestSavedRecord && sessionReport.frameCount > 0
+      ? sessionReport.score - (Number(latestSavedRecord.score) || 0)
+      : null;
 
   // 1. 初始化 Google MediaPipe PoseLandmarker（瀏覽器端本地推論）
   useEffect(() => {
@@ -260,6 +312,23 @@ export default function SquashSwingAnalyzer() {
         }
       }
       drawOverlay(landmarks, metrics);
+
+      // ⚡ 自動捕捉「擊球最高峰瞬間」定格縮圖（免手動拉進度條找擊球瞬間！）
+      if (metrics && metrics.wristSpeed >= 2.2 && metrics.wristSpeed > peakSpeedRef.current + 0.15) {
+        peakSpeedRef.current = metrics.wristSpeed;
+        const overlay = canvasRef.current;
+        if (video.videoWidth > 0 && overlay) {
+          const thumbW = 480;
+          const thumbH = Math.round((video.videoHeight / video.videoWidth) * thumbW);
+          const off = document.createElement('canvas');
+          off.width = thumbW;
+          off.height = thumbH;
+          const octx = off.getContext('2d');
+          octx.drawImage(video, 0, 0, thumbW, thumbH);
+          octx.drawImage(overlay, 0, 0, thumbW, thumbH);
+          setPeakSnapshotUrl(off.toDataURL('image/jpeg', 0.82));
+        }
+      }
     } catch {
       // 忽略偶發跳幀錯誤
     }
@@ -297,11 +366,63 @@ export default function SquashSwingAnalyzer() {
     prevWristRef.current = null;
     wristTrailRef.current = [];
     sessionFramesRef.current = [];
+    peakSpeedRef.current = 0;
+    setPeakSnapshotUrl('');
     setLiveMetrics(null);
     setSessionReport(summarizeSwingSession([]));
     if (canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    }
+  };
+
+  const handleSaveSwingRecord = async () => {
+    if (!db || !appId) return;
+    if (!selectedStudentId) {
+      toast.warning('請先選擇要存檔的學員！');
+      return;
+    }
+    if (sessionReport.frameCount === 0) {
+      toast.warning('請先播放影片或開啟鏡頭偵測至少一次揮拍再存檔。');
+      return;
+    }
+    const targetStudent =
+      students.find((s) => s.id === selectedStudentId) ||
+      (currentUserInfo?.id === selectedStudentId ? currentUserInfo : null);
+
+    setIsSavingRecord(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'swing_analyses'), {
+        studentId: selectedStudentId,
+        studentName: targetStudent?.name || '學員',
+        handedness,
+        score: sessionReport.score,
+        grade: sessionReport.grade,
+        bestSideOnDeg: sessionReport.bestSideOnDeg,
+        deepestKneeDeg: sessionReport.deepestKneeDeg,
+        peakWristSpeed: sessionReport.peakWristSpeed,
+        bestPrepRatio: sessionReport.bestPrepRatio,
+        note: coachNote.trim() || sessionReport.tips[0] || '',
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+      });
+      toast.success(`已將本次 AI 揮拍診斷（${sessionReport.grade} 級 · ${sessionReport.score} 分）存檔至 ${targetStudent?.name || '學員'} 檔案！`);
+      setCoachNote('');
+    } catch (err) {
+      console.error('Save swing analysis failed:', err);
+      toast.error('儲存失敗，請確認 Firestore 規則已更新並檢查網絡連線。');
+    } finally {
+      setIsSavingRecord(false);
+    }
+  };
+
+  const handleDeleteRecord = async (recordId) => {
+    if (!db || !appId || role !== 'admin') return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'swing_analyses', recordId));
+      toast.success('已刪除該筆揮拍紀錄。');
+    } catch {
+      toast.error('刪除失敗。');
     }
   };
 
@@ -631,10 +752,25 @@ export default function SquashSwingAnalyzer() {
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <div className="text-[11px] font-black uppercase tracking-wider text-blue-600">AI 揮拍生物力學診斷</div>
-              <div className="text-lg font-black text-slate-900 mt-0.5">
-                動作評級：<span className="text-blue-600">{sessionReport.grade}</span>
+              <div className="text-lg font-black text-slate-900 mt-0.5 flex items-center gap-2 flex-wrap">
+                <span>
+                  動作評級：<span className="text-blue-600">{sessionReport.grade}</span>
+                </span>
                 {sessionReport.frameCount > 0 && (
-                  <span className="text-xs font-bold text-slate-400 ml-2">({sessionReport.score} / 100 分)</span>
+                  <span className="text-xs font-bold text-slate-400">({sessionReport.score} / 100 分)</span>
+                )}
+                {scoreDelta !== null && (
+                  <span
+                    className={`text-[11px] font-black px-2 py-0.5 rounded-full ${
+                      scoreDelta > 0
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : scoreDelta < 0
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {scoreDelta > 0 ? `比上次 +${scoreDelta} 分` : scoreDelta < 0 ? `較上次 ${scoreDelta} 分` : '與上次持平'}
+                  </span>
                 )}
               </div>
             </div>
@@ -672,6 +808,109 @@ export default function SquashSwingAnalyzer() {
               </div>
             ))}
           </div>
+
+          {/* ⚡ 自動捕捉擊球最高峰瞬間定格 */}
+          {peakSnapshotUrl && (
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-amber-700 flex items-center gap-1">
+                  <Zap size={13} className="text-amber-500" /> 自動捕捉擊球瞬間（峰值揮速 {sessionReport.peakWristSpeed}）
+                </span>
+                <a
+                  href={peakSnapshotUrl}
+                  download={`peak_impact_${new Date().toISOString().slice(0, 10)}.jpg`}
+                  className="text-[11px] font-black text-blue-600 hover:underline flex items-center gap-1"
+                >
+                  <Download size={11} /> 下載定格
+                </a>
+              </div>
+              <img
+                src={peakSnapshotUrl}
+                alt="Peak swing impact frame"
+                className="w-full rounded-xl border border-slate-200 object-contain max-h-48 bg-slate-950"
+              />
+            </div>
+          )}
+
+          {/* 💾 雲端存檔至學員檔案 ＋ 歷史進步紀錄 */}
+          {db && appId && (
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                <TrendingUp size={14} className="text-blue-600" /> 儲存至學員檔案・追蹤動作進步
+              </div>
+              {role === 'admin' && (
+                <div className="relative">
+                  <User size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <select
+                    value={selectedStudentId}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                  >
+                    <option value="">選擇學員...</option>
+                    {[...students]
+                      .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+                      .map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} {s.class ? `(${s.class})` : ''}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={coachNote}
+                  onChange={(e) => setCoachNote(e.target.value)}
+                  placeholder="教練／自練備註（選填）"
+                  className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  disabled={isSavingRecord || sessionReport.frameCount === 0 || !selectedStudentId}
+                  onClick={handleSaveSwingRecord}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40 shrink-0"
+                >
+                  {isSavingRecord ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                  存檔
+                </button>
+              </div>
+
+              {studentHistory.length > 0 && (
+                <div className="space-y-1.5 pt-1 max-h-40 overflow-y-auto">
+                  {studentHistory.slice(0, 5).map((r) => (
+                    <div key={r.id} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 font-black text-slate-800">
+                          <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[10px]">{r.grade} 級</span>
+                          <span>{r.score} 分</span>
+                          <span className="text-slate-400 font-normal">
+                            · 側身 {r.bestSideOnDeg}° · 膝角 {r.deepestKneeDeg}°
+                          </span>
+                        </div>
+                        {r.note && <p className="text-[10px] text-slate-500 truncate mt-0.5">{r.note}</p>}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {r.createdAtMs ? new Date(r.createdAtMs).toISOString().slice(5, 10) : ''}
+                        </span>
+                        {role === 'admin' && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRecord(r.id)}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                            title="刪除此筆紀錄"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

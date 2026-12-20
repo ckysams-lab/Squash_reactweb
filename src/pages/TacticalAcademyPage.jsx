@@ -575,7 +575,13 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
             </div>
           }
         >
-          <SquashSwingAnalyzer />
+          <SquashSwingAnalyzer
+            role={role}
+            currentUserInfo={currentUserInfo}
+            students={students}
+            db={db}
+            appId={appId}
+          />
         </Suspense>
       ) : academyMode === 'ai_duel' ? (
         <SquashAiDuelArena />
