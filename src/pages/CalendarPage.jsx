@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Calendar as CalendarIcon, Clock, MapPin, Upload, Filter, ChevronDown,
-    Trash2, User, CheckCircle2, AlertCircle, X
+    Trash2, User, CheckCircle2, AlertCircle, X, Copy
 } from 'lucide-react';
 import { Calendar, momentLocalizer } from 'react-big-calendar';
 import moment from 'moment';
@@ -109,6 +109,72 @@ export default function CalendarPage({
     const attendingList = activeRsvpEntries.filter((r) => r.status === 'attending');
     const excusedList = activeRsvpEntries.filter((r) => r.status === 'excused');
 
+    const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+    const formatWeekday = (dateStr) => {
+        if (!dateStr) return '';
+        const d = new Date(`${dateStr}T00:00:00`);
+        return Number.isNaN(d.getTime()) ? '' : WEEKDAY_ZH[d.getDay()];
+    };
+
+    const copyTextToClipboard = async (text, successMsg) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            toast.success(successMsg);
+        } catch {
+            toast.error('瀏覽器無法自動複製，請確認網站權限後重試。');
+        }
+    };
+
+    const handleCopyWeeklyWhatsApp = () => {
+        const now = new Date();
+        const startStr = now.toISOString().slice(0, 10);
+        const endDate = new Date(now.getTime() + 7 * 86400000);
+        const endStr = endDate.toISOString().slice(0, 10);
+
+        const upcoming = schedules
+            .filter((s) => {
+                if (!s.date || s.date < startStr || s.date > endStr) return false;
+                if (selectedClassFilter && selectedClassFilter !== 'ALL') {
+                    return s.trainingClass === selectedClassFilter;
+                }
+                return true;
+            })
+            .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+
+        if (upcoming.length === 0) {
+            toast.info('未來 7 天內暫無符合條件的訓練日程。');
+            return;
+        }
+
+        const scopeLabel = selectedClassFilter && selectedClassFilter !== 'ALL' ? `（${selectedClassFilter}）` : '';
+        const lines = [
+            `📅 壁球隊訓練時間表${scopeLabel}`,
+            `（${startStr} 至 ${endStr}）`,
+            '',
+            ...upcoming.map((s) => {
+                const wd = formatWeekday(s.date);
+                return `• ${s.date} (${wd}) ${s.time || '時間待定'}｜${s.trainingClass || '壁球訓練'}\n  📍 ${s.location || '學校壁球場'}`;
+            }),
+            '',
+            '提醒：請準時出席，自備壁球拍、護目鏡、無痕運動鞋及足夠飲用水。如需請假請提前於系統通知教練。',
+        ];
+        copyTextToClipboard(lines.join('\n'), `已複製未來 7 天課表（共 ${upcoming.length} 堂），可直接貼到 WhatsApp！`);
+    };
+
+    const handleCopySingleScheduleWhatsApp = (s) => {
+        if (!s) return;
+        const wd = formatWeekday(s.date);
+        const lines = [
+            `📣 壁球訓練提醒：${s.trainingClass || '壁球訓練'}`,
+            `🗓 日期：${s.date} (${wd})`,
+            `⏰ 時間：${s.time || '時間待定'}`,
+            `📍 地點：${s.location || '學校壁球場'}`,
+            '',
+            '請準時出席並帶齊裝備，如需請假請提前於系統申請。',
+        ];
+        copyTextToClipboard(lines.join('\n'), '已複製此堂訓練通知，可直接貼到 WhatsApp 群組！');
+    };
+
     return (
         <div className="space-y-6 sm:space-y-8 animate-in slide-in-from-bottom-10 duration-500 font-bold">
             <PageHeader 
@@ -135,9 +201,17 @@ export default function CalendarPage({
                 </div>
 
                 {role === 'admin' && (
-                    <div className="flex w-full lg:w-auto flex-col sm:flex-row gap-3 sm:gap-4">
+                    <div className="flex w-full lg:w-auto flex-col sm:flex-row gap-3 sm:gap-3">
+                        <button
+                            type="button"
+                            onClick={handleCopyWeeklyWhatsApp}
+                            className="bg-emerald-600 text-white px-5 py-3.5 sm:py-4 rounded-2xl hover:bg-emerald-700 shadow-sm flex items-center justify-center gap-2 transition-all font-bold text-sm active:scale-95"
+                            title="一鍵複製未來 7 天課表文字，直接貼到 WhatsApp 家長群"
+                        >
+                            <Copy size={16}/> 複製本週 WhatsApp 課表
+                        </button>
                         <TemplateDownloader type="schedule" />
-                        <label className="bg-slate-800 text-white px-6 sm:px-8 py-3.5 sm:py-4 rounded-2xl cursor-pointer hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold active:scale-95">
+                        <label className="bg-slate-800 text-white px-6 sm:px-7 py-3.5 sm:py-4 rounded-2xl cursor-pointer hover:bg-slate-700 shadow-lg flex items-center justify-center gap-2 transition-all font-bold text-sm active:scale-95">
                             <Upload size={18}/> 批量匯入日程
                             <input type="file" className="hidden" accept=".csv" onChange={handleCSVImportSchedules}/>
                         </label>
@@ -265,22 +339,29 @@ export default function CalendarPage({
                         )}
 
                         {role === 'admin' && (
-                            <div className="pt-4 border-t border-slate-100 flex gap-3">
+                            <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-2.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleCopySingleScheduleWhatsApp(activeSchedule)}
+                                    className="flex-1 py-3 bg-emerald-50 text-emerald-700 font-black rounded-2xl hover:bg-emerald-600 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
+                                >
+                                    <Copy size={15}/> 複製通知
+                                </button>
                                 <button
                                     onClick={() => {
                                         deleteItem('schedules', activeSchedule.id);
                                         setSelectedScheduleId(null);
                                     }}
-                                    className="flex-1 py-3.5 bg-rose-50 text-rose-600 font-black rounded-2xl hover:bg-rose-500 hover:text-white transition-all text-sm flex items-center justify-center gap-2"
+                                    className="py-3 px-4 bg-rose-50 text-rose-600 font-black rounded-2xl hover:bg-rose-500 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
                                 >
-                                    <Trash2 size={17}/> 刪除此課程
+                                    <Trash2 size={15}/> 刪除
                                 </button>
                                 <button
                                     onClick={() => {
                                         setSelectedScheduleId(null);
                                         navigate('/admin/attendance');
                                     }}
-                                    className="flex-1 py-3.5 bg-blue-600 text-white font-black rounded-2xl hover:bg-blue-700 transition-all shadow-md text-sm"
+                                    className="flex-1 py-3 bg-blue-600 text-white font-black rounded-2xl hover:bg-blue-700 transition-all shadow-md text-xs sm:text-sm"
                                 >
                                     前往點名
                                 </button>

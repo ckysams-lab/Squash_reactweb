@@ -4,7 +4,7 @@ import {
   ClipboardCheck, Clock, Star, MapPin, Info, Save,
   Loader2, FileBarChart, Download, Filter, CheckCircle2,
   LayoutGrid, List, Search, CheckSquare, RotateCcw, Calendar as CalendarIcon, AlertCircle, Trash2,
-  WifiOff, CloudUpload
+  WifiOff, CloudUpload, Copy
 } from 'lucide-react';
 import { collection, doc, writeBatch, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { sanitizeCsvCell } from '../utils/helpers';
@@ -341,6 +341,49 @@ export default function AttendancePage({
     toast.success(`已匯出「${targetClass}」點名總表（v=出席, L=遲到, E=請假）！`);
   };
 
+  const handleCopyAttendanceWhatsApp = async () => {
+    const classStudents = students
+      .filter((s) => attendanceClassFilter === 'ALL' || isStudentInTrainingClass(s, attendanceClassFilter))
+      .sort((a, b) => (a.class || '').localeCompare(b.class || '') || (a.classNo || '').localeCompare(b.classNo || ''));
+
+    if (classStudents.length === 0) {
+      toast.info('目前班別篩選下沒有學員可產生點名總結。');
+      return;
+    }
+
+    const presentNames = [];
+    const lateNames = [];
+    const excusedNames = [];
+    const absentNames = [];
+
+    classStudents.forEach((s) => {
+      const st = pendingMap[s.id] || existingLogByStudent[s.id]?.status || '';
+      const label = s.class ? `${s.name}(${s.class})` : s.name;
+      if (st === 'present') presentNames.push(label);
+      else if (st === 'late') lateNames.push(label);
+      else if (st === 'excused') excusedNames.push(label);
+      else absentNames.push(label);
+    });
+
+    const lines = [
+      `📋 壁球隊點名總結｜${effectiveTrainingClass}`,
+      `🗓 日期：${selectedDate}｜📍 ${effectiveLocation}`,
+      `👥 應到 ${classStudents.length} 人｜實到 ${presentNames.length + lateNames.length} 人（出席 ${presentNames.length}、遲到 ${lateNames.length}、請假 ${excusedNames.length}、未到 ${absentNames.length}）`,
+      '',
+    ];
+    if (presentNames.length > 0) lines.push(`✅ 出席 (${presentNames.length})：${presentNames.join('、')}`);
+    if (lateNames.length > 0) lines.push(`⏰ 遲到 (${lateNames.length})：${lateNames.join('、')}`);
+    if (excusedNames.length > 0) lines.push(`📝 請假 (${excusedNames.length})：${excusedNames.join('、')}`);
+    if (absentNames.length > 0) lines.push(`❌ 未到 (${absentNames.length})：${absentNames.join('、')}`);
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      toast.success('已複製今日點名總結，可直接貼到 WhatsApp 群組！');
+    } catch {
+      toast.error('瀏覽器無法自動複製，請確認網站權限後重試。');
+    }
+  };
+
   const pendingCount = Object.keys(pendingMap).length;
 
   return (
@@ -498,6 +541,13 @@ export default function AttendancePage({
               <RotateCcw size={15} /> 清空待存
             </button>
           )}
+          <button
+            onClick={handleCopyAttendanceWhatsApp}
+            className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+            title="一鍵複製今日出席／遲到／請假／未到名單，直接貼到 WhatsApp"
+          >
+            <Copy size={15} /> 複製 WhatsApp 總結
+          </button>
           <button
             onClick={handleExportMatrixCSV}
             className="flex-1 sm:flex-none px-5 py-2.5 bg-emerald-500 text-white hover:bg-emerald-600 rounded-xl text-xs font-black shadow-md shadow-emerald-100 transition-all flex items-center justify-center gap-1.5"
