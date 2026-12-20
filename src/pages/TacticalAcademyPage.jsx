@@ -1,15 +1,17 @@
 // src/pages/TacticalAcademyPage.jsx — PSA 動態戰術動畫學院 ＋ 教練自訂戰術動畫編排室
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
-  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send, Activity
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { auth } from '../firebase';
 import { PageHeader, Card } from '../components/ui.jsx';
 import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
 import SquashAiDuelArena from '../components/SquashAiDuelArena';
+
+const SquashSwingAnalyzer = lazy(() => import('../components/SquashSwingAnalyzer'));
 import { useFeedback } from '../context/FeedbackContext';
 import {
   PSA_PRO_PATTERNS,
@@ -442,6 +444,15 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               >
                 <Scale size={14} /> WSF 裁判模擬器
               </button>
+              <button
+                type="button"
+                onClick={() => setAcademyMode('swing')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                  academyMode === 'swing' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Activity size={14} /> AI 揮拍分析
+              </button>
             </div>
             {role === 'admin' && (
               <button
@@ -555,7 +566,18 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
         </div>
       )}
 
-      {academyMode === 'ai_duel' ? (
+      {academyMode === 'swing' ? (
+        <Suspense
+          fallback={
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-slate-500 text-xs font-bold flex flex-col items-center gap-2">
+              <Loader2 size={22} className="animate-spin text-blue-600" />
+              正在載入 AI 揮拍動作分析室...
+            </div>
+          }
+        >
+          <SquashSwingAnalyzer />
+        </Suspense>
+      ) : academyMode === 'ai_duel' ? (
         <SquashAiDuelArena />
       ) : academyMode === 'referee' ? (
         /* ===== WSF 裁判判罰動畫模擬器（Let / Stroke / No Let 大挑戰） ===== */
