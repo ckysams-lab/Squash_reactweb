@@ -482,6 +482,11 @@ export default function SquashAiDuelArena() {
                   : null
               }
               openZone={phase === 'player_turn' && tDom.openZone && tDom.openZone.targetOf === 1 ? tDom.openZone : null}
+              hitter={animSpec?.hitter ?? 1}
+              shotType={activeShotType}
+              progress={animSpec ? animT : 0}
+              outcome={animSpec?.evalRes?.outcome === 'error' ? 'error' : animSpec?.evalRes?.outcome === 'winner' ? 'winner' : 'normal'}
+              isPlaying={phase === 'anim_player' || phase === 'anim_ai'}
               interactive={phase === 'player_turn'}
               onFloorHover={(pt) => {
                 if (phase === 'player_turn') setHoverPt(pt);

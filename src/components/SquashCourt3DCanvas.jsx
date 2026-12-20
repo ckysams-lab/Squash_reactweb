@@ -3,8 +3,16 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Camera, RotateCcw, Move3d } from 'lucide-react';
+import { Camera, RotateCcw, Volume2, VolumeX, Gauge } from 'lucide-react';
 import { COURT_W, COURT_H, SHORT_LINE_Y, T_POINT } from '../features/tactics/patterns';
+import {
+  playRacketStrike,
+  playWallImpact,
+  playFloorBounce,
+  playTinClank,
+  playWinnerChime,
+  estimateShotSpeedKmh,
+} from '../features/tactics/squashAudio';
 
 // WSF 真實公尺尺寸（X: -3.2..+3.2, Z: 0..9.75 前牆在 Z=0, Y: 0..4.57 高度）
 const W_M = 6.4;
@@ -21,6 +29,7 @@ export const CAMERA_PRESETS = [
   { id: 'eagle', label: '高空鷹眼', theta: 0, phi: 1.05, radius: 13.0, targetZ: 4.8 },
   { id: 'side', label: '側牆看高度', theta: 0.92, phi: 0.34, radius: 13.2, targetZ: 4.4 },
   { id: 'tpoint', label: 'T 點視角', theta: 0, phi: 0.22, radius: 8.8, targetZ: 3.6 },
+  { id: 'follow', label: '🎬 跟球', theta: 0, phi: 0.34, radius: 10.6, targetZ: 4.5 },
 ];
 
 // WSF 邏輯座標 (x: 0..100, y: 0..152, z: 0..68) -> Three.js 世界座標 (m)
@@ -133,6 +142,7 @@ function createAthleteMesh(primaryHex) {
   racket.position.set(0.26, 0.82, -0.15);
   racket.rotation.set(-0.55, 0, -0.35);
   group.add(racket);
+  group.userData.racket = racket;
 
   return group;
 }
@@ -151,6 +161,11 @@ export default function SquashCourt3DCanvas({
   conflictPoint = null, // { x, y }
   heatmapZones = [], // [{ x, y, winners, errors, total }]
   quizOptions = [], // [{ id, x, y, ... }]
+  hitter = 1,
+  shotType = 'drive',
+  progress = 0,
+  outcome = 'normal',
+  isPlaying = false,
   interactive = false,
   onFloorClick = null,
   onFloorHover = null,
@@ -159,13 +174,55 @@ export default function SquashCourt3DCanvas({
 }) {
   const containerRef = useRef(null);
   const [cameraPreset, setCameraPreset] = useState('broadcast');
+  const [soundOn, setSoundOn] = useState(false); // 預設靜音，一鍵開啟擬真場館音效
   const [webglError, setWebglError] = useState(false);
+
+  // 記錄每一拍已觸發的音效事件，避免同拍重複播放
+  const audioFlagsRef = useRef({ lastProgress: 1, struck: false, wallHit: false, bounced: false, won: false });
+
+  useEffect(() => {
+    if (!soundOn || !isPlaying) return;
+    const f = audioFlagsRef.current;
+    // 新一拍開始（progress 歸零重跑）
+    if (progress < f.lastProgress - 0.15) {
+      f.struck = false;
+      f.wallHit = false;
+      f.bounced = false;
+      f.won = false;
+    }
+    f.lastProgress = progress;
+
+    if (!f.struck && progress >= 0.02 && progress < 0.25) {
+      f.struck = true;
+      playRacketStrike(shotType);
+    }
+
+    const hasWallPoint = Array.isArray(ballTrail) && ballTrail.some((pt) => pt.y <= 4.5);
+    if (!f.wallHit && hasWallPoint) {
+      f.wallHit = true;
+      if (outcome === 'error') playTinClank();
+      else playWallImpact(shotType);
+    }
+
+    const wallIdx = Array.isArray(ballTrail) ? ballTrail.findIndex((pt) => pt.y <= 4.5) : -1;
+    const hasFloorBounce = wallIdx >= 0 && ballTrail.slice(wallIdx + 1).some((pt) => (pt.z ?? 10) <= 1.2);
+    if (!f.bounced && hasFloorBounce) {
+      f.bounced = true;
+      playFloorBounce();
+    }
+
+    if (!f.won && outcome === 'winner' && progress >= 0.72) {
+      f.won = true;
+      playWinnerChime();
+    }
+  }, [progress, isPlaying, soundOn, shotType, outcome, ballTrail]);
 
   // 保存最新 props 供 60fps render loop 與 pointer raycasting 讀取，避免重開 WebGL Context
   const stateRef = useRef({});
   stateRef.current = {
     p1, p2, ball, ballTrail, trailColor, aimPreview, aimColor,
     hoverPoint, openZone, conflictPoint, heatmapZones, quizOptions,
+    hitter, shotType, progress, outcome, cameraPreset,
     interactive, onFloorClick, onFloorHover, onQuizOptionClick,
   };
 
@@ -516,8 +573,17 @@ export default function SquashCourt3DCanvas({
       const tNow = clock.getElapsedTime();
       const st = stateRef.current;
 
-      // 鏡頭平滑阻尼插值
+      // 更新 3D 壁球與陰影（先算 bW 供跟球運鏡與球員面向使用）
+      const bW = wsfToWorld(st.ball?.x ?? 50, st.ball?.y ?? 85, st.ball?.z ?? 10);
+      ballMesh.position.copy(bW);
+      ballShadowMesh.position.set(bW.x, 0.02, bW.z);
+
+      // 鏡頭平滑阻尼插值（支援第 5 機位：🎬 跟球電影運鏡）
       const c = camRef.current;
+      if (st.cameraPreset === 'follow' && !c.dragging && st.ball) {
+        c.goalTheta = Math.max(-0.52, Math.min(0.52, bW.x * 0.14));
+        c.goalTargetZ = Math.max(2.6, Math.min(6.4, bW.z * 0.52 + 1.8));
+      }
       c.theta += (c.goalTheta - c.theta) * 0.12;
       c.phi += (c.goalPhi - c.phi) * 0.12;
       c.radius += (c.goalRadius - c.radius) * 0.12;
@@ -528,18 +594,35 @@ export default function SquashCourt3DCanvas({
         Math.max(1.2, Math.sin(c.phi) * c.radius + 1.0),
         c.targetZ + Math.cos(c.theta) * Math.cos(c.phi) * c.radius
       );
-      camera.lookAt(0, 1.05, c.targetZ - 0.6);
+      const lookX = st.cameraPreset === 'follow' && st.ball ? bW.x * 0.35 : 0;
+      camera.lookAt(lookX, 1.05, c.targetZ - 0.6);
 
-      // 更新兩名 3D 球員位置與面向（面向前牆）
+      // 更新兩名 3D 球員位置、動態面向來球轉身＋擊球揮拍動畫
       const p1W = wsfToWorld(st.p1?.x ?? 24, st.p1?.y ?? 112, 0);
       const p2W = wsfToWorld(st.p2?.x ?? 52, st.p2?.y ?? 84, 0);
       p1Mesh.position.set(p1W.x, 0, p1W.z);
       p2Mesh.position.set(p2W.x, 0, p2W.z);
 
-      // 更新 3D 壁球與陰影
-      const bW = wsfToWorld(st.ball?.x ?? 50, st.ball?.y ?? 85, st.ball?.z ?? 10);
-      ballMesh.position.copy(bW);
-      ballShadowMesh.position.set(bW.x, 0.02, bW.z);
+      // 面向目標（優先看球，柔和轉身）
+      const aim1X = bW.x - p1W.x;
+      const aim1Z = Math.min(-0.6, bW.z - p1W.z);
+      const aim2X = bW.x - p2W.x;
+      const aim2Z = Math.min(-0.6, bW.z - p2W.z);
+      p1Mesh.rotation.y = Math.atan2(aim1X, -aim1Z) * 0.55;
+      p2Mesh.rotation.y = Math.atan2(aim2X, -aim2Z) * 0.55;
+
+      // 3D 壁球拍擊球瞬間揮拍動畫（progress 0..0.24）
+      const swingPhase = st.progress > 0 && st.progress < 0.24 ? Math.sin((st.progress / 0.24) * Math.PI) : 0;
+      const p1Racket = p1Mesh.userData.racket;
+      const p2Racket = p2Mesh.userData.racket;
+      if (p1Racket) {
+        const s1 = st.hitter === 1 ? swingPhase : 0;
+        p1Racket.rotation.set(-0.55 - s1 * 1.15, s1 * 0.55, -0.35 + s1 * 0.65);
+      }
+      if (p2Racket) {
+        const s2 = st.hitter === 2 ? swingPhase : 0;
+        p2Racket.rotation.set(-0.55 - s2 * 1.15, s2 * 0.55, -0.35 + s2 * 0.65);
+      }
 
       // 更新空檔雷達
       if (st.openZone) {
@@ -594,6 +677,45 @@ export default function SquashCourt3DCanvas({
           const tubeGeo = new THREE.TubeGeometry(curvePath, Math.max(24, curvePath.curves.length * 3), 0.04, 8, false);
           const tubeMat = new THREE.MeshBasicMaterial({ color: st.trailColor || '#38bdf8', transparent: true, opacity: 0.92 });
           dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+        }
+
+        // 1b. 鷹眼級「前牆撞擊點光環」＋「第一彈點地板光環」
+        const wallIdx = st.ballTrail.findIndex((pt) => pt.y <= 4.5);
+        if (wallIdx >= 0) {
+          const wp = wsfToWorld(st.ballTrail[wallIdx].x, 0.5, st.ballTrail[wallIdx].z ?? 18);
+          const pulse = 1 + Math.sin(tNow * 8) * 0.14;
+          const wallRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.14, 0.24, 24),
+            new THREE.MeshBasicMaterial({
+              color: st.outcome === 'error' ? '#f43f5e' : '#38bdf8',
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.9,
+            })
+          );
+          wallRing.position.set(wp.x, Math.max(0.18, wp.y), 0.04);
+          wallRing.scale.set(pulse, pulse, 1);
+          dynamicGroup.add(wallRing);
+
+          // 尋找撞牆後的第一地板彈跳點 (z <= 1.2)
+          const postWall = st.ballTrail.slice(wallIdx + 1);
+          const bouncePt = postWall.find((pt) => (pt.z ?? 10) <= 1.2);
+          if (bouncePt) {
+            const bp = wsfToWorld(bouncePt.x, bouncePt.y, 0);
+            const isDeepOrTight = bouncePt.y > 112 || bouncePt.x < 16 || bouncePt.x > 84 || bouncePt.y < 38;
+            const bounceRing = new THREE.Mesh(
+              new THREE.RingGeometry(0.18, 0.3, 24),
+              new THREE.MeshBasicMaterial({
+                color: st.outcome === 'winner' ? '#fbbf24' : isDeepOrTight ? '#10b981' : '#f59e0b',
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.85,
+              })
+            );
+            bounceRing.rotation.x = -Math.PI / 2;
+            bounceRing.position.set(bp.x, 0.032, bp.z);
+            dynamicGroup.add(bounceRing);
+          }
         }
       }
 
@@ -705,9 +827,29 @@ export default function SquashCourt3DCanvas({
         </button>
       </div>
 
-      {/* 右上角：360° 互動提示 */}
-      <div className="hidden sm:flex absolute top-2.5 right-2.5 items-center gap-1 bg-slate-950/75 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[10px] font-bold text-slate-300 pointer-events-none">
-        <Move3d size={12} className="text-amber-400" /> 拖曳 360° 旋轉 · 滾輪縮放
+      {/* 右上角：SquashTV 球速／高度即時遙測 ＋ 場館音效開關 */}
+      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+        {ball && (
+          <div className="hidden sm:flex items-center gap-2 bg-slate-950/80 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/10 text-[10px] font-mono font-bold text-slate-200 pointer-events-none">
+            <Gauge size={11} className="text-emerald-400" />
+            <span className="tabular-nums text-sky-300">{(((ball.z ?? 0) / 68) * H_FRONT_M).toFixed(2)}m</span>
+            <span className="text-slate-600">|</span>
+            <span className="tabular-nums text-amber-300">{estimateShotSpeedKmh(outcome === 'error' ? 'tin' : shotType)} km/h</span>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setSoundOn((s) => !s)}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl text-[10px] font-black border backdrop-blur-md transition-all ${
+            soundOn
+              ? 'bg-emerald-500/90 text-slate-950 border-emerald-300'
+              : 'bg-slate-950/80 text-slate-300 border-white/10 hover:text-white'
+          }`}
+          title={soundOn ? '關閉場館擊球音效' : '開啟擬真壁球場館音效（擊球／撞牆／Tin）'}
+        >
+          {soundOn ? <Volume2 size={12} /> : <VolumeX size={12} />}
+          <span className="hidden md:inline">{soundOn ? '音效 ON' : '音效'}</span>
+        </button>
       </div>
     </div>
   );

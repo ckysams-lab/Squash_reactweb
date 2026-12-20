@@ -331,6 +331,11 @@ export default function SquashTacticsSimulator({
           conflictPoint={mappedConflict}
           heatmapZones={mappedHeatmaps}
           quizOptions={quizAwaiting ? effectivePattern?.quiz?.options || [] : []}
+          hitter={frame.step?.hitter ?? 1}
+          shotType={physicsShotType || 'drive'}
+          progress={progress}
+          outcome={frame.step?.outcome || 'normal'}
+          isPlaying={isPlaying && !quizAwaiting}
           interactive={interactive && !drawEnabled}
           onFloorClick={onCourtClick}
           onQuizOptionClick={handleChooseQuizOption}
