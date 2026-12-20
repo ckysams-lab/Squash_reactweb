@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2
+  Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card } from '../components/ui.jsx';
@@ -10,18 +11,54 @@ import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
 import { useFeedback } from '../context/FeedbackContext';
 import {
   PSA_PRO_PATTERNS,
+  WSF_REFEREE_SCENARIOS,
   SHOT_STYLE_META,
   T_POINT,
   buildAutoBallWaypoints,
 } from '../features/tactics/patterns';
 
+const MASTERY_STORAGE_KEY = 'squash_pro_tactics_mastered_v1';
+
+function loadMasteredIds() {
+  try {
+    const raw = localStorage.getItem(MASTERY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function TacticalAcademyPage({ role, db, appId }) {
   const { toast, confirmDialog } = useFeedback();
 
   const [customPatterns, setCustomPatterns] = useState([]);
+  const [academyMode, setAcademyMode] = useState('library'); // 'library' | 'referee' | 'builder'
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [activePatternId, setActivePatternId] = useState(PSA_PRO_PATTERNS[0].id);
-  const [isBuilderOpen, setIsBuilderOpen] = useState(false);
+  const [masteredIds, setMasteredIds] = useState(() => loadMasteredIds());
+
+  // WSF 裁判判罰模擬器狀態
+  const [refIdx, setRefIdx] = useState(0);
+  const [refAnswers, setRefAnswers] = useState({}); // { [scenarioId]: 'yes_let' | 'stroke' | 'no_let' }
+
+  const activeRefScenario = WSF_REFEREE_SCENARIOS[refIdx] || WSF_REFEREE_SCENARIOS[0];
+  const refCorrectCount = WSF_REFEREE_SCENARIOS.filter((sc) => refAnswers[sc.id] === sc.correctCall).length;
+  const refAnsweredCount = Object.keys(refAnswers).length;
+
+  const handleQuizSolved = (patternId, isCorrect) => {
+    if (!isCorrect) return;
+    setMasteredIds((prev) => {
+      if (prev.includes(patternId)) return prev;
+      const next = [...prev, patternId];
+      try {
+        localStorage.setItem(MASTERY_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // 教練自訂動畫編排狀態
   const [draftTitle, setDraftTitle] = useState('');
@@ -154,7 +191,7 @@ export default function TacticalAcademyPage({ role, db, appId }) {
       setDraftTitle('');
       setDraftSummary('');
       setDraftSteps([]);
-      setIsBuilderOpen(false);
+      setAcademyMode('library');
       setActivePatternId(ref.id);
     } catch (err) {
       console.error('Save custom pattern failed:', err);
@@ -187,27 +224,191 @@ export default function TacticalAcademyPage({ role, db, appId }) {
     <div className="space-y-6 animate-in fade-in duration-500">
       <PageHeader
         title="PSA 戰術動畫學院"
-        subtitle="60fps 動態壁球球路模擬、T 點跑位拆解與職業經典戰術庫"
+        subtitle="10 套職業球路動畫（支援左手鏡像與慢動作定格）＋ WSF 裁判判罰實戰模擬器"
         icon={PlayCircle}
         actions={
-          role === 'admin' ? (
-            <button
-              type="button"
-              onClick={() => setIsBuilderOpen((v) => !v)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black shadow-sm transition-all active:scale-95 ${
-                isBuilderOpen
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-blue-600 hover:bg-blue-700 text-white'
-              }`}
-            >
-              {isBuilderOpen ? <BookOpen size={16} /> : <Plus size={16} />}
-              {isBuilderOpen ? '返回職業球路庫' : '教練自訂戰術動畫'}
-            </button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setAcademyMode('library')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                  academyMode === 'library' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <BookOpen size={14} /> 職業球路庫 ({allPatterns.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAcademyMode('referee')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                  academyMode === 'referee' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Scale size={14} /> WSF 裁判模擬器
+              </button>
+            </div>
+            {role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => setAcademyMode((m) => (m === 'builder' ? 'library' : 'builder'))}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 ${
+                  academyMode === 'builder' ? 'bg-slate-900 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
+              >
+                <Plus size={14} />
+                {academyMode === 'builder' ? '返回球路庫' : '自訂戰術'}
+              </button>
+            )}
+          </div>
         }
       />
 
-      {isBuilderOpen && role === 'admin' ? (
+      {academyMode === 'referee' ? (
+        /* ===== WSF 裁判判罰動畫模擬器（Let / Stroke / No Let 大挑戰） ===== */
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <Card className="lg:col-span-7 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <span className="text-[11px] font-black text-amber-600 uppercase tracking-wider">
+                  {activeRefScenario.ruleRef} · 第 {refIdx + 1} / {WSF_REFEREE_SCENARIOS.length} 題
+                </span>
+                <h3 className="text-lg font-black text-slate-900 mt-0.5">{activeRefScenario.title}</h3>
+              </div>
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black flex items-center gap-1.5">
+                <Trophy size={14} className="text-amber-400" />
+                裁判 IQ：{refCorrectCount} / {WSF_REFEREE_SCENARIOS.length}
+              </div>
+            </div>
+
+            <SquashTacticsSimulator
+              pattern={activeRefScenario}
+              conflictPoint={activeRefScenario.conflictPoint}
+            />
+          </Card>
+
+          <Card className="lg:col-span-5 space-y-5">
+            <div className="space-y-2">
+              <div className="text-xs font-black text-slate-500 uppercase tracking-wider">實戰衝突情境描述</div>
+              <p className="text-sm font-bold text-slate-800 leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+                {activeRefScenario.question}
+              </p>
+            </div>
+
+            {/* 三大官方判決按鈕 */}
+            <div className="space-y-2.5">
+              <div className="text-xs font-black text-slate-500 uppercase tracking-wider">你是主裁判，請下達判決：</div>
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { id: 'yes_let', label: 'Yes Let', sub: '重打', style: 'hover:border-blue-500 hover:bg-blue-50' },
+                  { id: 'stroke', label: 'Stroke', sub: '判藍方得分', style: 'hover:border-emerald-500 hover:bg-emerald-50' },
+                  { id: 'no_let', label: 'No Let', sub: '不重打', style: 'hover:border-rose-500 hover:bg-rose-50' },
+                ].map((choice) => {
+                  const picked = refAnswers[activeRefScenario.id];
+                  const isSelected = picked === choice.id;
+                  const isRightChoice = activeRefScenario.correctCall === choice.id;
+                  let btnClass = `bg-white border-slate-200 text-slate-800 ${choice.style}`;
+                  if (picked) {
+                    if (isRightChoice) btnClass = 'bg-emerald-600 border-emerald-600 text-white shadow-sm';
+                    else if (isSelected) btnClass = 'bg-rose-600 border-rose-600 text-white';
+                    else btnClass = 'bg-slate-50 border-slate-200 text-slate-400 opacity-60';
+                  }
+                  return (
+                    <button
+                      key={choice.id}
+                      type="button"
+                      disabled={Boolean(picked)}
+                      onClick={() => setRefAnswers((prev) => ({ ...prev, [activeRefScenario.id]: choice.id }))}
+                      className={`p-3.5 rounded-2xl border-2 text-center transition-all active:scale-95 ${btnClass}`}
+                    >
+                      <div className="text-sm font-black">{choice.label}</div>
+                      <div className="text-[10px] font-bold opacity-80 mt-0.5">{choice.sub}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 判決揭曉與 WSF Rule 8 條文解說 */}
+            {refAnswers[activeRefScenario.id] && (
+              <div
+                className={`p-4 rounded-2xl border-2 space-y-2 animate-in fade-in ${
+                  refAnswers[activeRefScenario.id] === activeRefScenario.correctCall
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                    : 'bg-rose-50 border-rose-300 text-rose-950'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-black">
+                  {refAnswers[activeRefScenario.id] === activeRefScenario.correctCall ? (
+                    <>
+                      <CheckCircle2 size={18} className="text-emerald-600" /> 判罰精準！符合 {activeRefScenario.ruleRef}
+                    </>
+                  ) : (
+                    <>
+                      <XCircle size={18} className="text-rose-600" />
+                      正確判決：{activeRefScenario.correctCall === 'yes_let' ? 'Yes Let' : activeRefScenario.correctCall === 'stroke' ? 'Stroke' : 'No Let'}
+                    </>
+                  )}
+                </div>
+                <p className="text-xs font-medium leading-relaxed">{activeRefScenario.explanation}</p>
+              </div>
+            )}
+
+            {/* 題目切換與完賽稱號 */}
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex gap-1.5">
+                  {WSF_REFEREE_SCENARIOS.map((sc, i) => {
+                    const ans = refAnswers[sc.id];
+                    const ok = ans && ans === sc.correctCall;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => setRefIdx(i)}
+                        className={`w-8 h-8 rounded-lg text-xs font-black border transition-all ${
+                          i === refIdx
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : ok
+                            ? 'bg-emerald-100 text-emerald-700 border-emerald-300'
+                            : ans
+                            ? 'bg-rose-100 text-rose-700 border-rose-300'
+                            : 'bg-white text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        {i + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefAnswers({});
+                    setRefIdx(0);
+                  }}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-700 flex items-center gap-1"
+                >
+                  <RotateCcw size={13} /> 重測
+                </button>
+              </div>
+
+              {refAnsweredCount === WSF_REFEREE_SCENARIOS.length && (
+                <div className="p-4 rounded-2xl bg-slate-900 text-white text-center space-y-1">
+                  <div className="text-[10px] font-mono uppercase tracking-widest text-amber-400">WSF REFEREE CERTIFICATION</div>
+                  <div className="text-base font-black">
+                    {refCorrectCount >= 5
+                      ? '🏅 獲得稱號：WSF 國際金章小裁判！'
+                      : refCorrectCount >= 3
+                      ? '🎖️ 獲得稱號：校隊認證執法裁判'
+                      : '📘 建議重播衝突動畫，再挑戰一次！'}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      ) : academyMode === 'builder' && role === 'admin' ? (
         /* ===== 教練自訂戰術動畫編排室 ===== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <Card className="lg:col-span-6">
@@ -370,7 +571,7 @@ export default function TacticalAcademyPage({ role, db, appId }) {
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setIsBuilderOpen(false)}
+                onClick={() => setAcademyMode('library')}
                 className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200"
               >
                 取消
@@ -390,8 +591,32 @@ export default function TacticalAcademyPage({ role, db, appId }) {
       ) : (
         /* ===== PSA 職業經典球路庫 + 動態播放器 ===== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* 左側：球路清單 */}
+          {/* 左側：通關進度條 + 球路清單 */}
           <div className="lg:col-span-5 space-y-4">
+            {/* 戰術測驗通關進度條 */}
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-black">
+                <span className="text-slate-700 flex items-center gap-1.5">
+                  <Trophy size={14} className="text-amber-500" /> 職業戰術決策通關進度
+                </span>
+                <span className="text-blue-600 tabular-nums">
+                  {masteredIds.filter((id) => PSA_PRO_PATTERNS.some((p) => p.id === id)).length} / {PSA_PRO_PATTERNS.length} 套
+                </span>
+              </div>
+              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-blue-500 to-emerald-500 transition-all duration-500"
+                  style={{
+                    width: `${Math.round(
+                      (masteredIds.filter((id) => PSA_PRO_PATTERNS.some((p) => p.id === id)).length /
+                        PSA_PRO_PATTERNS.length) *
+                        100
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-1.5">
               {categories.map((cat) => (
                 <button
@@ -439,6 +664,11 @@ export default function TacticalAcademyPage({ role, db, appId }) {
                           <span className={`text-[10px] font-bold ${selected ? 'text-slate-400' : 'text-slate-400'}`}>
                             {p.steps?.length || 0} 拍 · {p.level}
                           </span>
+                          {masteredIds.includes(p.id) && (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500">
+                              ✓ 已通關
+                            </span>
+                          )}
                         </div>
                         <h4 className="text-sm sm:text-base font-black truncate">{p.title}</h4>
                         <p className={`text-[11px] font-mono mt-0.5 ${selected ? 'text-slate-400' : 'text-slate-400'}`}>
@@ -485,7 +715,7 @@ export default function TacticalAcademyPage({ role, db, appId }) {
               </p>
             </div>
 
-            <SquashTacticsSimulator pattern={activePattern} />
+            <SquashTacticsSimulator pattern={activePattern} onQuizSolved={handleQuizSolved} />
           </Card>
         </div>
       )}

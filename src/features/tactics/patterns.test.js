@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   PSA_PRO_PATTERNS,
+  WSF_REFEREE_SCENARIOS,
   buildAutoBallWaypoints,
   samplePolyline,
   interpolateRallyFrame,
   computeTDominance,
+  mirrorPatternHorizontal,
 } from './patterns';
 
 describe('PSA Tactics Pattern Engine', () => {
-  it('provides 6+ authentic PSA pro patterns with valid steps and quiz scenarios', () => {
-    expect(PSA_PRO_PATTERNS.length).toBeGreaterThanOrEqual(6);
+  it('provides 10 authentic PSA pro patterns with valid steps and quiz scenarios', () => {
+    expect(PSA_PRO_PATTERNS.length).toBeGreaterThanOrEqual(10);
     PSA_PRO_PATTERNS.forEach((p) => {
       expect(p.steps.length).toBeGreaterThanOrEqual(2);
       p.steps.forEach((s) => {
@@ -17,6 +19,18 @@ describe('PSA Tactics Pattern Engine', () => {
       });
       expect(p.quiz).toBeDefined();
       expect(p.quiz.options.filter((o) => o.isCorrect)).toHaveLength(1);
+    });
+  });
+
+  it('mirrors patterns horizontally for left-handed training and includes 6 WSF referee scenarios', () => {
+    const orig = PSA_PRO_PATTERNS[0];
+    const mirrored = mirrorPatternHorizontal(orig);
+    expect(mirrored.initialP1.x).toBe(100 - orig.initialP1.x);
+    expect(mirrored.steps[0].p1End.x).toBe(100 - orig.steps[0].p1End.x);
+
+    expect(WSF_REFEREE_SCENARIOS).toHaveLength(6);
+    WSF_REFEREE_SCENARIOS.forEach((sc) => {
+      expect(['yes_let', 'stroke', 'no_let']).toContain(sc.correctCall);
     });
   });
 

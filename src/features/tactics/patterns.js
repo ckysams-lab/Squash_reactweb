@@ -344,6 +344,338 @@ export const PSA_PRO_PATTERNS = [
       },
     ],
   },
+  {
+    id: 'psa-attacking-boast',
+    title: '三牆進攻側牆突襲',
+    enTitle: 'Attacking 2-Wall Boast Surprise',
+    category: '進階欺騙',
+    level: '進階～校隊主力',
+    summary: '當對手重心被壓在後場防深直線時，在中場突然擊出貼前牆的進攻型側牆球（Attacking Boast），瞬間打亂對手腳步。',
+    initialP1: { x: 78, y: 92 },
+    initialP2: { x: 52, y: 98 },
+    quiz: {
+      stepIndex: 1,
+      question: '紅方重心退得太深（接近後場中線）提防你的正手深直線，此時最出其不意的突襲球路是？',
+      options: [
+        { id: 'A', x: 14, y: 30, label: '進攻側牆球打向前左', isCorrect: true, feedback: '神來一筆！紅方重心太靠後，進攻側牆球從右牆彈前牆落到前左死角，徹底打穿防線！' },
+        { id: 'B', x: 88, y: 136, label: '正手深直線', isCorrect: false, feedback: '紅方已經退後專等你的深直線，這球正中對方下懷。' },
+        { id: 'C', x: 50, y: 112, label: '打向後中路', isCorrect: false, feedback: '直接打到紅方拍前，失去主動權。' },
+      ],
+    },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drive',
+        shotName: '紅方正手深直線偏短',
+        ballPath: [{ x: 84, y: 130 }, { x: 86, y: 2 }, { x: 78, y: 92 }],
+        p1End: { x: 78, y: 92 },
+        p2End: { x: 52, y: 102 },
+        tip: '紅方回球深度不夠且習慣性退得太靠後，前場完全放空。',
+      },
+      {
+        hitter: 1,
+        shotType: 'boast',
+        shotName: '中場進攻型側牆球（Attacking Boast）',
+        ballPath: [{ x: 78, y: 92 }, { x: 98, y: 62 }, { x: 24, y: 2 }, { x: 14, y: 30 }],
+        p1End: { x: 48, y: 74 },
+        p2End: { x: 30, y: 68 },
+        tip: '藍方利用右側牆折射前牆，球低平落向前左角，紅方從後場衝刺根本來不及！',
+      },
+    ],
+  },
+  {
+    id: 'psa-fh-channel-bh-drop',
+    title: '正手通道壓迫 → 反手截擊放短',
+    enTitle: 'Forehand Channel → BH Volley Drop',
+    category: '基礎進攻',
+    level: '初階～中階',
+    summary: '先在正手右側連打兩拍深球拉開空間，趁對手回球偏斜線過中路時，直接反手截擊前左短球得分。',
+    initialP1: { x: 82, y: 110 },
+    initialP2: { x: 50, y: 84 },
+    quiz: {
+      stepIndex: 2,
+      question: '你用正手深直線把紅方壓死在後右角，紅方勉強打出偏中路的斜線球，你人在 T 點該怎麼處理？',
+      options: [
+        { id: 'A', x: 12, y: 26, label: '反手截擊前左短球', isCorrect: true, feedback: '教科書級別！紅方遠在後右角，對角前左角是全場最遠的空檔，一拍截擊放短直接拿分！' },
+        { id: 'B', x: 86, y: 134, label: '再打回後右', isCorrect: false, feedback: '紅方人就在後右，打回去等於放過大好空檔。' },
+        { id: 'C', x: 50, y: 88, label: '輕推中場', isCorrect: false, feedback: '送球給對手輕鬆重整站位。' },
+      ],
+    },
+    steps: [
+      {
+        hitter: 1,
+        shotType: 'drive',
+        shotName: '正手貼右牆深直線',
+        ballPath: [{ x: 82, y: 110 }, { x: 90, y: 2 }, { x: 89, y: 140 }],
+        p1End: { x: 50, y: 84 },
+        p2End: { x: 86, y: 138 },
+        tip: '藍方打出高品質正手貼牆深球，把紅方徹底釘在後右角並迅速搶回 T 點。',
+      },
+      {
+        hitter: 2,
+        shotType: 'crosscourt',
+        shotName: '紅方斜線回球過於偏中',
+        ballPath: [{ x: 86, y: 138 }, { x: 56, y: 2 }, { x: 44, y: 76 }],
+        p1End: { x: 44, y: 76 },
+        p2End: { x: 72, y: 118 },
+        tip: '紅方斜線角度不夠寬，球直接飛經藍方反手截擊區！',
+      },
+      {
+        hitter: 1,
+        shotType: 'drop',
+        shotName: '反手截擊前左角致勝短球',
+        ballPath: [{ x: 44, y: 76 }, { x: 11, y: 2 }, { x: 12, y: 26 }],
+        p1End: { x: 46, y: 66 },
+        p2End: { x: 48, y: 84 },
+        tip: '藍方高點截擊對角前左放短，利用最大對角線距離直接得分！',
+      },
+    ],
+  },
+  {
+    id: 'psa-return-aggressive-drive',
+    title: '接發球反手截擊搶攻',
+    enTitle: 'Aggressive Volley Return of Serve',
+    category: '發球搶攻',
+    level: '中階～進階',
+    summary: '接發球不要等球彈後牆！提前一步反手截擊把球直接壓回發球方身後，開局第一拍就奪取主動權。',
+    initialP1: { x: 24, y: 118 },
+    initialP2: { x: 82, y: 98 },
+    quiz: {
+      stepIndex: 1,
+      question: '紅方發球高度偏平、沒擦到左牆，你提前上前截擊接發球，最佳落點是？',
+      options: [
+        { id: 'A', x: 10, y: 140, label: '反手貼牆深直線', isCorrect: true, feedback: '太棒了！截擊貼左牆深直線直接打在紅方剛移向 T 點的逆向腳步上，瞬間奪回主導權！' },
+        { id: 'B', x: 50, y: 85, label: '回球到 T 點中路', isCorrect: false, feedback: '紅方發完球正好移到 T 點，打中路等於直接餵給對方攻擊。' },
+        { id: 'C', x: 80, y: 98, label: '平打回紅方右側', isCorrect: false, feedback: '球路經過中路容易被紅方正手直接截擊。' },
+      ],
+    },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'crosscourt',
+        shotName: '紅方發球偏平落於中左',
+        ballPath: [{ x: 82, y: 98 }, { x: 48, y: 2 }, { x: 24, y: 106 }],
+        p1End: { x: 24, y: 106 },
+        p2End: { x: 54, y: 84 },
+        tip: '紅方發球速度偏快但未貼牆，給了接發球方提前上前截擊的空間。',
+      },
+      {
+        hitter: 1,
+        shotType: 'volley',
+        shotName: '提前截擊反手貼牆深直線',
+        ballPath: [{ x: 24, y: 106 }, { x: 10, y: 2 }, { x: 10, y: 140 }],
+        p1End: { x: 48, y: 84 },
+        p2End: { x: 22, y: 132 },
+        tip: '藍方不等球落地直接反手截擊壓深直線，一拍把發球方逼進後左死角！',
+      },
+    ],
+  },
+  {
+    id: 'psa-defensive-crosscourt-reset',
+    title: '十字高吊防禦回 T 演練',
+    enTitle: 'Defensive Cross-Court Reset',
+    category: '防守反擊',
+    level: '初階～中階',
+    summary: '被動救球時切忌硬拚低平球！透過高弧度對角深球拖慢節奏，為自己爭取完整回到 T 點的黃金 1.5 秒。',
+    initialP1: { x: 16, y: 36 },
+    initialP2: { x: 48, y: 74 },
+    quiz: {
+      stepIndex: 1,
+      question: '你全力撲救前左短球時重心極低，紅方正守在 T 點等截擊，最聰明的防守球路是？',
+      options: [
+        { id: 'A', x: 88, y: 140, label: '高弧度挑高後右對角', isCorrect: true, feedback: '滿分防守！高吊球越過紅方球拍高度落至後右角，讓你從容跑回 T 點重啟攻防！' },
+        { id: 'B', x: 14, y: 30, label: '低重心勉強反放短', isCorrect: false, feedback: '重心不穩極易下網失誤，就算過網也會被 T 點的紅方輕鬆反殺。' },
+        { id: 'C', x: 48, y: 72, label: '用力平抽過中場', isCorrect: false, feedback: '平抽球會直接飛到紅方拍前被一拍截擊絕殺！' },
+      ],
+    },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drop',
+        shotName: '紅方前左放短施壓',
+        ballPath: [{ x: 48, y: 74 }, { x: 12, y: 2 }, { x: 14, y: 32 }],
+        p1End: { x: 14, y: 32 },
+        p2End: { x: 48, y: 72 },
+        tip: '紅方放短把藍方拉到最前左角，自己穩穩守住中場 T 點。',
+      },
+      {
+        hitter: 1,
+        shotType: 'lob',
+        shotName: '高弧度越頂對角挑高球',
+        ballPath: [{ x: 14, y: 32 }, { x: 64, y: 2 }, { x: 88, y: 140 }],
+        p1End: { x: 50, y: 85 },
+        p2End: { x: 82, y: 136 },
+        tip: '藍方穩住拍面打出高弧度越頂斜線，球緩慢飛向後右深角，藍方輕鬆奪回 T 點！',
+      },
+    ],
+  },
+];
+
+/**
+ * 將任意戰術球路左右鏡像翻轉（支援左手持拍／正反手互換訓練）
+ */
+export function mirrorPatternHorizontal(pattern) {
+  if (!pattern) return pattern;
+  const flipPt = (pt) => (pt ? { ...pt, x: COURT_W - pt.x } : pt);
+  return {
+    ...pattern,
+    id: `${pattern.id}-mirror`,
+    initialP1: flipPt(pattern.initialP1),
+    initialP2: flipPt(pattern.initialP2),
+    steps: (pattern.steps || []).map((s) => ({
+      ...s,
+      ballPath: (s.ballPath || []).map(flipPt),
+      p1End: flipPt(s.p1End),
+      p2End: flipPt(s.p2End),
+    })),
+    quiz: pattern.quiz
+      ? {
+          ...pattern.quiz,
+          options: (pattern.quiz.options || []).map((o) => ({
+            ...o,
+            x: COURT_W - o.x,
+          })),
+        }
+      : undefined,
+  };
+}
+
+/**
+ * 6 題動態 WSF Rule 8 裁判判罰模擬情境（Let / Stroke / No Let）
+ */
+export const WSF_REFEREE_SCENARIOS = [
+  {
+    id: 'ref-1-loose-middle',
+    title: '情境 1：鬆球回彈中路，對手擋住前牆直線',
+    ruleRef: 'WSF Rule 8.11.2',
+    correctCall: 'stroke',
+    conflictPoint: { x: 44, y: 78 },
+    question: '紅方打出一記偏中路的鬆球，未及時清開前牆線路；藍方已到位準備擊球，若揮拍將直接打中正前方的紅方！請問裁判該判？',
+    explanation: '紅方站在藍方直擊前牆的有效擊球線路上（Front Wall Line），若藍方擊球會直接打中紅方，依 WSF Rule 8.11.2 應直接判藍方得分（Stroke to Blue）！',
+    initialP1: { x: 52, y: 86 },
+    initialP2: { x: 26, y: 112 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'crosscourt',
+        shotName: '紅方回球偏中路且未清開線路',
+        ballPath: [{ x: 26, y: 112 }, { x: 40, y: 2 }, { x: 46, y: 82 }],
+        p1End: { x: 46, y: 84 },
+        p2End: { x: 44, y: 64 },
+        tip: '藍方已就位，紅方正好擋在藍方與前牆之間！',
+      },
+    ],
+  },
+  {
+    id: 'ref-2-genuine-effort-let',
+    title: '情境 2：對手盡力清球但輕微阻擋跑動路線',
+    ruleRef: 'WSF Rule 8.6.5',
+    correctCall: 'yes_let',
+    conflictPoint: { x: 32, y: 72 },
+    question: '紅方在前左放短後已盡力往中路清開，但藍方從後場衝刺救球時路線仍被輕微擦擋；藍方若未受阻能救到球，但尚未到達直接致勝位置。該判？',
+    explanation: '紅方已作最大努力清球，藍方也具備合理救球能力但距離前牆仍遠、未達必勝位置，依 WSF Rule 8.6.5 應判重打（Yes Let）！',
+    initialP1: { x: 48, y: 118 },
+    initialP2: { x: 20, y: 42 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drop',
+        shotName: '紅方前左放短並積極往右側清開',
+        ballPath: [{ x: 20, y: 42 }, { x: 14, y: 2 }, { x: 16, y: 34 }],
+        p1End: { x: 30, y: 74 },
+        p2End: { x: 34, y: 66 },
+        tip: '雙方在衝刺路徑上發生輕微交會阻擋，紅方已積極讓位。',
+      },
+    ],
+  },
+  {
+    id: 'ref-3-unreachable-fishing',
+    title: '情境 3：對手打出極貼牆絕殺短球，根本救不到',
+    ruleRef: 'WSF Rule 8.8.1',
+    correctCall: 'no_let',
+    conflictPoint: { x: 76, y: 30 },
+    question: '紅方打出極品前右貼牆短球（Nick），藍方遠在後左角慢半拍起動，紅方雖稍微站在中線旁但完全不影響藍方（球已快兩次落地）。藍方舉手要 Let，該判？',
+    explanation: '即使沒有任何干擾，藍方也無法在二次落地前完成有效回球（Too good / Unreachable），依 WSF Rule 8.8.1 必須果斷判不重打（No Let）！',
+    initialP1: { x: 16, y: 138 },
+    initialP2: { x: 52, y: 76 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drop',
+        shotName: '紅方前右死角絕殺短球',
+        ballPath: [{ x: 52, y: 76 }, { x: 90, y: 2 }, { x: 92, y: 24 }],
+        p1End: { x: 40, y: 98 },
+        p2End: { x: 56, y: 78 },
+        tip: '球已極低貼右牆落地，藍方距離過遠無法完成合理回球。',
+      },
+    ],
+  },
+  {
+    id: 'ref-4-swing-prevented',
+    title: '情境 4：對手緊貼身側，完全阻礙正常揮拍空間',
+    ruleRef: 'WSF Rule 8.9.1',
+    correctCall: 'stroke',
+    conflictPoint: { x: 26, y: 92 },
+    question: '紅方在左通道擊球後留在原地未清開，藍方準備正常正手／反手揮拍時，發現紅方身體就在自己球拍引拍與揮拍範圍內，為免傷人停止揮拍。該判？',
+    explanation: '擊球方有權享有合理且安全的揮拍空間（Reasonable Swing）。若對手未能清開導致擊球方無法安全揮拍，依 WSF Rule 8.9.1 應直接判 Stroke！',
+    initialP1: { x: 34, y: 96 },
+    initialP2: { x: 22, y: 88 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drive',
+        shotName: '紅方左路擊球後原地未退開',
+        ballPath: [{ x: 22, y: 88 }, { x: 18, y: 2 }, { x: 24, y: 94 }],
+        p1End: { x: 26, y: 94 },
+        p2End: { x: 22, y: 84 },
+        tip: '紅方緊貼在藍方揮拍半徑內，藍方無法安全揮拍！',
+      },
+    ],
+  },
+  {
+    id: 'ref-5-turning-safety',
+    title: '情境 5：球繞過身後，擊球方轉身（Turning）擊球',
+    ruleRef: 'WSF Rule 8.13.1',
+    correctCall: 'yes_let',
+    conflictPoint: { x: 36, y: 124 },
+    question: '紅方打出斜線球擦右側牆繞到藍方身後，藍方選擇轉身（Turning）面對來球後，發現紅方正站在前方不敢擊球並主動停拍要球。該判？',
+    explanation: '在壁球安全規則中，轉身擊球（Turning）時擊球方必須承擔極高安全責任；只要主動停拍避免打中對手，依 WSF Rule 8.13.1 一律判重打（Yes Let，而非 Stroke）！',
+    initialP1: { x: 44, y: 112 },
+    initialP2: { x: 52, y: 78 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'crosscourt',
+        shotName: '紅方大斜線繞過藍方身後',
+        ballPath: [{ x: 52, y: 78 }, { x: 74, y: 2 }, { x: 32, y: 126 }],
+        p1End: { x: 36, y: 124 },
+        p2End: { x: 48, y: 82 },
+        tip: '藍方轉身追球後主動停拍確保安全，避免發生危險擊中！',
+      },
+    ],
+  },
+  {
+    id: 'ref-6-wrong-foot-self',
+    title: '情境 6：吃晃失位後繞遠路，刻意尋求身體接觸',
+    ruleRef: 'WSF Rule 8.8.2',
+    correctCall: 'no_let',
+    conflictPoint: { x: 56, y: 88 },
+    question: '藍方被紅方假動作騙向右側，回頭再衝向左側球路時其實已有清晰直達路線，卻故意貼著紅方身體跑並舉手要求 Let。請問裁判該判？',
+    explanation: '擊球方必須盡最大努力沿合理路線救球，不可在有清晰空間時「主動製造身體接觸（Creating Interference）」。依 WSF Rule 8.8.2 應判 No Let！',
+    initialP1: { x: 74, y: 86 },
+    initialP2: { x: 48, y: 84 },
+    steps: [
+      {
+        hitter: 2,
+        shotType: 'drive',
+        shotName: '紅方假動作反推左路直線',
+        ballPath: [{ x: 48, y: 84 }, { x: 16, y: 2 }, { x: 18, y: 118 }],
+        p1End: { x: 56, y: 88 },
+        p2End: { x: 52, y: 82 },
+        tip: '左路有清晰直達路徑，但藍方吃晃失位後刻意往對手身上靠。',
+      },
+    ],
+  },
 ];
 
 /**

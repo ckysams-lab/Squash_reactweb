@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Play, Pause, RotateCcw, SkipBack, SkipForward, Repeat, Sparkles, Crosshair,
-  Radar, Brain, Maximize2, Minimize2, CheckCircle2, XCircle
+  Radar, Brain, Maximize2, Minimize2, CheckCircle2, XCircle, FlipHorizontal2
 } from 'lucide-react';
 import {
   COURT_W,
@@ -13,6 +13,7 @@ import {
   SHOT_STYLE_META,
   interpolateRallyFrame,
   computeTDominance,
+  mirrorPatternHorizontal,
 } from '../features/tactics/patterns';
 
 const STEP_DURATION_MS = 1900;
@@ -22,6 +23,8 @@ export default function SquashTacticsSimulator({
   interactive = false,
   interactiveHint = '點擊球場任意位置設定此拍「目標落點」',
   onCourtClick = null,
+  onQuizSolved = null,
+  conflictPoint = null,
   compact = false,
 }) {
   const [stepIdx, setStepIdx] = useState(0);
@@ -31,7 +34,13 @@ export default function SquashTacticsSimulator({
   const [speed, setSpeed] = useState(1.0);
   const [courtSkin, setCourtSkin] = useState('psa'); // 'psa' | 'wood'
   const [showRadar, setShowRadar] = useState(true);
+  const [isMirrored, setIsMirrored] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const effectivePattern = useMemo(
+    () => (isMirrored && !interactive ? mirrorPatternHorizontal(pattern) : pattern),
+    [pattern, isMirrored, interactive]
+  );
 
   // #1 互動式「下一拍你打哪裡？」決策測驗狀態
   const [quizMode, setQuizMode] = useState(false);
@@ -42,8 +51,8 @@ export default function SquashTacticsSimulator({
   const lastTsRef = useRef(null);
   const svgRef = useRef(null);
 
-  const steps = pattern?.steps || [];
-  const hasQuiz = Boolean(pattern?.quiz && !interactive);
+  const steps = effectivePattern?.steps || [];
+  const hasQuiz = Boolean(effectivePattern?.quiz && !interactive);
 
   // 切換球路時重置狀態
   useEffect(() => {
@@ -99,7 +108,7 @@ export default function SquashTacticsSimulator({
           const nextStep = stepIdx + 1;
           if (nextStep < steps.length) {
             // 若開啟決策測驗且即將進入關鍵拍，自動暫停讓學員作答！
-            if (quizMode && hasQuiz && nextStep === pattern.quiz.stepIndex && !quizAnswer) {
+            if (quizMode && hasQuiz && nextStep === effectivePattern.quiz.stepIndex && !quizAnswer) {
               setStepIdx(nextStep);
               setIsPlaying(false);
               setQuizAwaiting(true);
@@ -125,11 +134,11 @@ export default function SquashTacticsSimulator({
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, speed, loop, steps.length, stepIdx, quizMode, hasQuiz, quizAwaiting, quizAnswer, pattern?.quiz?.stepIndex]);
+  }, [isPlaying, speed, loop, steps.length, stepIdx, quizMode, hasQuiz, quizAwaiting, quizAnswer, effectivePattern?.quiz?.stepIndex]);
 
   const frame = useMemo(
-    () => interpolateRallyFrame(pattern, stepIdx, progress),
-    [pattern, stepIdx, progress]
+    () => interpolateRallyFrame(effectivePattern, stepIdx, progress),
+    [effectivePattern, stepIdx, progress]
   );
 
   // #2 即時計算 T 點控制率與對手失位暴露的最大空檔
@@ -166,6 +175,9 @@ export default function SquashTacticsSimulator({
     setQuizAwaiting(false);
     setProgress(0);
     setIsPlaying(true);
+    if (onQuizSolved && pattern?.id) {
+      onQuizSolved(pattern.id, Boolean(opt.isCorrect));
+    }
   };
 
   const fullPathStr = (frame.step?.ballPath || []).map((p) => `${p.x},${p.y}`).join(' ');
@@ -227,6 +239,22 @@ export default function SquashTacticsSimulator({
             >
               <Radar size={12} /> 空檔雷達
             </button>
+            {!interactive && (
+              <button
+                type="button"
+                onClick={() => setIsMirrored((m) => !m)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
+                  isMirrored
+                    ? 'bg-indigo-600 text-white border-indigo-500'
+                    : fullscreenView
+                    ? 'bg-slate-800 text-slate-200 border-slate-700'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                }`}
+                title="左右鏡像翻轉（支援左手持拍／正反手互換訓練）"
+              >
+                <FlipHorizontal2 size={12} /> {isMirrored ? '左手鏡像' : '右手'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCourtSkin((s) => (s === 'psa' ? 'wood' : 'psa'))}
@@ -381,8 +409,19 @@ export default function SquashTacticsSimulator({
                 <circle key={i} cx={bp.x} cy={bp.y} r="2.2" fill="none" stroke={activeShotMeta.color} strokeWidth="0.9" opacity="0.85" />
               ))}
 
+              {/* WSF 裁判模擬器：衝突干擾警示圈 */}
+              {conflictPoint && progress > 0.6 && (
+                <g transform={`translate(${isMirrored ? COURT_W - conflictPoint.x : conflictPoint.x}, ${conflictPoint.y})`}>
+                  <circle r="13" fill="rgba(244, 63, 94, 0.25)" />
+                  <circle r="9" fill="none" stroke="#f43f5e" strokeWidth="1.2" strokeDasharray="2 2" />
+                  <text y="-10.5" textAnchor="middle" fontSize="3.8" fontWeight="900" fill="#fda4af">
+                    干擾衝突點
+                  </text>
+                </g>
+              )}
+
               {/* #1 測驗模式：球場上的 A / B / C 可點擊目標落點 */}
-              {quizAwaiting && pattern?.quiz?.options?.map((opt) => (
+              {quizAwaiting && effectivePattern?.quiz?.options?.map((opt) => (
                 <g
                   key={opt.id}
                   transform={`translate(${opt.x}, ${opt.y})`}
@@ -576,6 +615,26 @@ export default function SquashTacticsSimulator({
                   <Repeat size={14} />
                 </button>
               </div>
+            </div>
+
+            {/* 單拍慢動作定格拖曳時間軸（Scrub Slider） */}
+            <div className="flex items-center gap-2.5">
+              <span className="text-[10px] font-mono text-slate-400 w-10 shrink-0">定格軸</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={Math.round(progress * 100)}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setProgress(Number(e.target.value) / 100);
+                }}
+                className="flex-1 h-1.5 accent-amber-400 cursor-pointer"
+                aria-label="拖曳調整本拍動畫定格進度"
+              />
+              <span className="text-[10px] font-mono text-amber-300 w-9 text-right tabular-nums">
+                {Math.round(progress * 100)}%
+              </span>
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
