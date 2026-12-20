@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
-  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card } from '../components/ui.jsx';
 import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
+import SquashAiDuelArena from '../components/SquashAiDuelArena';
 import { useFeedback } from '../context/FeedbackContext';
 import {
   PSA_PRO_PATTERNS,
@@ -259,6 +260,15 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
               </button>
               <button
                 type="button"
+                onClick={() => setAcademyMode('ai_duel')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                  academyMode === 'ai_duel' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Bot size={14} /> 人機戰術對弈
+              </button>
+              <button
+                type="button"
                 onClick={() => setAcademyMode('referee')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
                   academyMode === 'referee' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
@@ -283,7 +293,9 @@ export default function TacticalAcademyPage({ role, db, appId, students = [], ta
         }
       />
 
-      {academyMode === 'referee' ? (
+      {academyMode === 'ai_duel' ? (
+        <SquashAiDuelArena />
+      ) : academyMode === 'referee' ? (
         /* ===== WSF 裁判判罰動畫模擬器（Let / Stroke / No Let 大挑戰） ===== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <Card className="lg:col-span-7 space-y-4">
