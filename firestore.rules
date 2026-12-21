@@ -129,11 +129,11 @@ service cloud.firestore {
     // - 各球會總教練僅可讀取自己的登記資料，完全看不到其他球會
     match /platform_tenants/{tenantId} {
       allow read: if isSuperAdmin()
-        || (isSignedIn() && (resource == null || resource.data.get('ownerEmail', '').lower() == authEmail()));
+        || (isSignedIn() && (resource == null || resource.data.ownerEmail == authEmail()));
       allow create: if isSignedIn()
         && !exists(/databases/$(database)/documents/platform_tenants/$(tenantId))
-        && request.resource.data.get('ownerEmail', '').lower() == authEmail()
-        && request.resource.data.get('tenantId', '') == tenantId;
+        && request.resource.data.ownerEmail == authEmail()
+        && request.resource.data.tenantId == tenantId;
       allow update, delete: if isSuperAdmin();
     }
 

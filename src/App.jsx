@@ -1255,6 +1255,7 @@ function MainApp() {
       <AppShell
         role={role}
         appId={appId}
+        userEmail={user?.email || ''}
         isSuperAdmin={isSuperAdmin}
         permissions={permissions}
         staffProfile={staffProfile}

@@ -11,11 +11,11 @@ import { resolveBranding } from '../features/rbac/model';
 
 const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
 
-export function SchoolLogo({ size = 28, className = '', systemConfig, appId = '' }) {
+export function SchoolLogo({ size = 28, className = '', systemConfig, appId = '', isBcklasUser = false }) {
   const [error, setError] = useState(false);
   const effectiveTenant = appId || systemConfig?.tenantId || '';
-  const isOtherClub = Boolean(effectiveTenant && effectiveTenant !== 'bcklas-squash-core-v1');
-  const logoUrl = systemConfig?.schoolLogo || (isOtherClub ? null : DEFAULT_LOGO_URL);
+  const isBcklasTenant = effectiveTenant === 'bcklas-squash-core-v1' && isBcklasUser;
+  const logoUrl = systemConfig?.schoolLogo || (isBcklasTenant ? DEFAULT_LOGO_URL : null);
 
   if (error || !logoUrl) return <ShieldCheck className={className} size={size} />;
   return (
@@ -93,6 +93,7 @@ const ROUTE_TITLES = {
 export default function AppShell({
   role,
   appId = '',
+  userEmail = '',
   isSuperAdmin = false,
   permissions = {},
   staffProfile = null,
@@ -115,7 +116,12 @@ export default function AppShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const branding = resolveBranding({ ...systemConfig, tenantId: appId || systemConfig?.tenantId });
+  const normEmail = String(userEmail || '').toLowerCase();
+  const isBcklasUser = normEmail.endsWith('@bcklas.edu.hk') || normEmail.endsWith('@bcklas.squash');
+  const branding = resolveBranding({
+    ...systemConfig,
+    tenantId: isBcklasUser ? (appId || systemConfig?.tenantId) : (appId && appId !== 'bcklas-squash-core-v1' ? appId : 'external-club'),
+  });
   const pageTitle = viewingStudent ? '球員個人檔案' : (ROUTE_TITLES[location.pathname] || branding.systemTitle);
 
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
@@ -186,7 +192,7 @@ export default function AppShell({
           <div className="flex items-center justify-between gap-2.5 px-2 pb-4 mb-3 border-b" style={{ borderColor: 'var(--theme-border)' }}>
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
-                <SchoolLogo size={24} systemConfig={systemConfig} appId={appId} />
+                <SchoolLogo size={24} systemConfig={systemConfig} appId={appId} isBcklasUser={isBcklasUser} />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-bold tracking-tight truncate">{branding.clubName}</h2>
