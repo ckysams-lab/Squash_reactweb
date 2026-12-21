@@ -1,7 +1,7 @@
 // public/sw.js — SQUASH PRO PWA Service Worker v3
 // 支援：1) 地下室離線冷啟動（預快取 app shell + 動態更新） 2) 靜態資源 Cache-First 3) OS 推播通知點擊導向
 
-const CACHE_NAME = 'squash-pro-pwa-v4';
+const CACHE_NAME = 'squash-pro-pwa-v3';
 const APP_SHELL_URLS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {

@@ -31,23 +31,9 @@ service cloud.firestore {
       ];
     }
 
-    // 平台總管（Super Admin）：僅平台創辦人可管理全部球會租戶註冊表
-    function isSuperAdmin() {
-      return isWhitelistedCoach();
-    }
-
-    // 學生帳號網域（預設校隊 *@bcklas.squash；其他獨立球會 *@<tenantId>.squash，彼此完全隔離）
-    function isStudentEmailFor(t) {
-      return (t == 'bcklas-squash-core-v1' && authEmail().matches('.*@bcklas\\.squash$'))
-        || authEmail().matches('.*@' + t + '\\.squash$');
-    }
-
-    // 查詢平台總表 platform_tenants/{t} 的球會創辦總教練 Email
-    function isRegisteredClubOwner(t) {
-      return isSignedIn() && authEmail() != ''
-        && exists(/databases/$(database)/documents/platform_tenants/$(t))
-        && get(/databases/$(database)/documents/platform_tenants/$(t)).data.get('ownerEmail', '').lower() == authEmail()
-        && get(/databases/$(database)/documents/platform_tenants/$(t)).data.get('plan', 'trial') != 'suspended';
+    // 學生帳號網域（*@bcklas.squash）
+    function isStudentEmail() {
+      return authEmail().matches('.*@bcklas\\.squash$');
     }
 
     function claimTenant() {
@@ -65,12 +51,11 @@ service cloud.firestore {
         : '';
     }
 
-    // 是否為該租戶的總教練（Owner：完整權限，含財務、系統設定與刪除學員；各球會間嚴格隔離）
+    // 是否為該租戶的總教練（Owner：完整權限，含財務、系統設定與刪除學員）
     function isOwnerOf(t) {
       return isSignedIn() && (
         (claimTenant() == t && claimRole() == 'admin')
         || (t == 'bcklas-squash-core-v1' && isWhitelistedCoach())
-        || isRegisteredClubOwner(t)
         || staffRoleOf(t) == 'owner'
       );
     }
@@ -88,11 +73,11 @@ service cloud.firestore {
       return isOwnerOf(t) || isAssistantOf(t);
     }
 
-    // 是否為該租戶的學生（嚴格比對該球會專屬網域或 Custom Claims，A 球會學生絕對無法存取 B 球會）
+    // 是否為該租戶的學生
     function isStudentOf(t) {
       return isSignedIn() && (
         (claimTenant() == t && claimRole() == 'student')
-        || isStudentEmailFor(t)
+        || (t == 'bcklas-squash-core-v1' && isStudentEmail())
       );
     }
 
@@ -121,20 +106,6 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completions'])
         && request.resource.data.completions is map
         && request.resource.data.completions.diff(resource.data.get('completions', {})).affectedKeys().hasOnly([request.auth.uid]);
-    }
-
-    // 多租戶球會註冊總表（platform_tenants）：
-    // - 新球會自助註冊可建立尚不存在的 tenantId（且 ownerEmail 必須等於自己登入的 Email）
-    // - 平台總管 Super Admin 可讀取、修改方案、停用或刪除任何球會
-    // - 各球會總教練僅可讀取自己的登記資料，完全看不到其他球會
-    match /platform_tenants/{tenantId} {
-      allow read: if isSuperAdmin()
-        || (isSignedIn() && (resource == null || resource.data.ownerEmail == authEmail()));
-      allow create: if isSignedIn()
-        && !exists(/databases/$(database)/documents/platform_tenants/$(tenantId))
-        && request.resource.data.ownerEmail == authEmail()
-        && request.resource.data.tenantId == tenantId;
-      allow update, delete: if isSuperAdmin();
     }
 
     match /artifacts/{appId}/public/data {

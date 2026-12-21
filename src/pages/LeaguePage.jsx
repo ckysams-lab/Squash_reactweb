@@ -1158,7 +1158,7 @@ export default function LeaguePage({
                           <Plus size={16} /> 單場友誼賽
                         </button>
                         <button onClick={() => {
-                            setDailyLeagueName(selectedTournament || '2025-2026 壁球聯賽');
+                            setDailyLeagueName(selectedTournament || '2025-2026正覺壁球聯賽');
                             setShowAddDailyLeague(true);
                         }} className="flex items-center gap-2 px-4 py-3 bg-blue-500 text-white rounded-xl text-sm font-black hover:bg-blue-600 transition-all shadow-md animate-in slide-in-from-bottom-2">
                           <Trophy size={16} /> 建立日常聯賽
@@ -1421,7 +1421,7 @@ export default function LeaguePage({
                       <div className="flex gap-4 flex-col md:flex-row">
                           <div className="flex-1">
                               <label className="text-xs font-black text-slate-400 block mb-2">聯賽名稱</label>
-                              <input type="text" placeholder="例如：2025-2026 壁球聯賽" value={dailyLeagueName} onChange={e=>setDailyLeagueName(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-blue-500" />
+                              <input type="text" placeholder="例如：2025-2026正覺壁球聯賽" value={dailyLeagueName} onChange={e=>setDailyLeagueName(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-blue-500" />
                           </div>
                           <div className="flex-1">
                               <label className="text-xs font-black text-slate-400 block mb-2">組別名稱</label>

@@ -34,11 +34,11 @@ export function normalizeClassNo(classNo) {
 /**
  * 依班別與班號建立標準學員登入信箱（供新建帳號與標準化比對）
  */
-export function buildStudentAuthEmail(classStr, classNo, domain = STUDENT_EMAIL_DOMAIN) {
+export function buildStudentAuthEmail(classStr, classNo) {
   const cls = String(classStr ?? '').trim().toLowerCase().replace(/\s+/g, '');
   const no = normalizeClassNo(classNo);
   if (!cls || !no) return '';
-  return `${cls}${no}@${domain || STUDENT_EMAIL_DOMAIN}`;
+  return `${cls}${no}@${STUDENT_EMAIL_DOMAIN}`;
 }
 
 /**

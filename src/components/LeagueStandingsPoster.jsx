@@ -35,7 +35,7 @@ const LeagueStandingsPoster = React.forwardRef(({ tournamentName, standings, upc
       {/* 頂部標題區 */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '4px solid #1e293b' /* bg-slate-800 */, paddingBottom: '20px' }}>
         <div>
-          <p style={{ fontSize: '24px', fontWeight: 'bold', color: '#64748b' /* text-slate-500 */, margin: 0 }}>壁球隊官方積分榜</p>
+          <p style={{ fontSize: '24px', fontWeight: 'bold', color: '#64748b' /* text-slate-500 */, margin: 0 }}>BCKLAS 壁球隊</p>
           <h1 style={{ fontSize: '48px', fontWeight: '900', color: '#1e293b' /* text-slate-800 */, margin: '5px 0' }}>{tournamentName}</h1>
           <p style={{ fontSize: '20px', fontWeight: 'bold', color: '#3b82f6' /* text-blue-500 */, margin: 0 }}>戰績排行榜</p>
         </div>

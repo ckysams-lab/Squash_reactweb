@@ -1,19 +1,16 @@
 // src/components/LoginScreen.jsx
 import React, { useState } from 'react';
-import { Lock, Mail, User, Hash, ArrowRight, Building2 } from 'lucide-react';
+import { Lock, Mail, User, Hash, ArrowRight } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
-import { DEFAULT_TENANT_ID } from '../features/platform/tenants';
-import ClubRegisterModal from './ClubRegisterModal';
 
-export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TENANT_ID, onSwitchTenant }) {
-    const branding = resolveBranding({ ...systemConfig, tenantId: 'platform-login' });
+export default function LoginScreen({ onLogin, systemConfig }) {
+    const branding = resolveBranding(systemConfig);
     const [loginTab, setLoginTab] = useState('student');
     const [loginEmail, setLoginEmail] = useState('');
     const [loginClass, setLoginClass] = useState('');
     const [loginClassNo, setLoginClassNo] = useState('');
     const [loginPassword, setLoginPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [showClubRegister, setShowClubRegister] = useState(false);
 
     const handleSubmit = (type, e) => {
         if (e) e.preventDefault();
@@ -31,20 +28,14 @@ export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TEN
     };
 
     const Logo = ({ size = 80 }) => {
-        const logoUrl = systemConfig?.schoolLogo || null;
-        if (!logoUrl) {
-            return (
-                <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-2xl border border-white/20">
-                    <Building2 size={44} className="text-white" />
-                </div>
-            );
-        }
+        const defaultLogoUrl = "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png";
+        const logoUrl = systemConfig?.schoolLogo || defaultLogoUrl;
         return (
             <div className="relative inline-block">
                 <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse"></div>
                 <img 
                     src={logoUrl} 
-                    alt="Club Logo" 
+                    alt="BCKLAS Logo" 
                     className="object-contain relative z-10 drop-shadow-2xl"
                     style={{ width: size * 2, height: size * 2 }}
                     crossOrigin="anonymous" 
@@ -123,31 +114,8 @@ export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TEN
                             </div>
                         )}
                     </form>
-
-                    {/* 多球會平台自助開通入口 */}
-                    <div className="mt-7 pt-5 border-t border-white/10 text-center space-y-2">
-                        {appId && appId !== DEFAULT_TENANT_ID && (
-                            <div className="text-[11px] font-mono text-sky-300">
-                                目前球會空間：{appId}
-                            </div>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => setShowClubRegister(true)}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white transition-colors"
-                        >
-                            <Building2 size={14} className="text-blue-400" />
-                            想為自己的學校／球會建立獨立空間？<span className="text-blue-400 underline">30 秒免費開通</span>
-                        </button>
-                    </div>
                 </div>
             </div>
-
-            <ClubRegisterModal
-                open={showClubRegister}
-                onClose={() => setShowClubRegister(false)}
-                onClubCreated={(newSlug) => onSwitchTenant?.(newSlug)}
-            />
         </div>
     );
 }

@@ -291,7 +291,7 @@ export default function ParentCenterPage({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {attendanceAlerts.map((item) => {
-              const followUpMsg = `各位家長您好，這裡是壁球校隊教練。留意到 ${item.student.name} (${item.student.class}) 最近已連續缺席 ${item.consecutiveAbsences} 堂訓練，特此致電／訊息關心同學近況。如有任何需要協助或請假安排，歡迎隨時回覆通知我們。謝謝！`;
+              const followUpMsg = `各位家長您好，這裡是正覺壁球校隊教練。留意到 ${item.student.name} (${item.student.class}) 最近已連續缺席 ${item.consecutiveAbsences} 堂訓練，特此致電／訊息關心同學近況。如有任何需要協助或請假安排，歡迎隨時回覆通知我們。謝謝！`;
               return (
                 <div
                   key={item.student.id}
@@ -355,7 +355,7 @@ export default function ParentCenterPage({
             <div className="flex items-center justify-between border-b-2 border-blue-600 pb-4">
               <div>
                 <p className="text-[11px] uppercase tracking-widest text-blue-600 font-black">
-                  SQUASH TEAM MANAGEMENT SYSTEM
+                  BCKLAS PRIMARY SCHOOL SQUASH TEAM
                 </p>
                 <h4 className="text-2xl font-black text-slate-800 mt-1">學生壁球校隊家長表現報告</h4>
               </div>

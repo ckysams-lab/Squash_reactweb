@@ -11,17 +11,15 @@ import { resolveBranding } from '../features/rbac/model';
 
 const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
 
-export function SchoolLogo({ size = 28, className = '', systemConfig, appId = '', isBcklasUser = false }) {
+export function SchoolLogo({ size = 28, className = '', systemConfig }) {
   const [error, setError] = useState(false);
-  const effectiveTenant = appId || systemConfig?.tenantId || '';
-  const isBcklasTenant = effectiveTenant === 'bcklas-squash-core-v1' && isBcklasUser;
-  const logoUrl = systemConfig?.schoolLogo || (isBcklasTenant ? DEFAULT_LOGO_URL : null);
+  const logoUrl = systemConfig?.schoolLogo || DEFAULT_LOGO_URL;
 
-  if (error || !logoUrl) return <ShieldCheck className={className} size={size} />;
+  if (error) return <ShieldCheck className={className} size={size} />;
   return (
     <img
       src={logoUrl}
-      alt="Club Logo"
+      alt="BCKLAS Logo"
       className={`object-contain ${className}`}
       style={{ width: size, height: size }}
       loading="eager"
@@ -84,7 +82,6 @@ const ROUTE_TITLES = {
   '/season-archives': '歷年賽季',
   '/admin/financial': '財務收支管理',
   '/admin/settings': '系統設定',
-  '/platform-admin': '平台總管後台',
   '/admin/monthly-stars': '每月之星管理',
   '/monthly-stars': '每月之星',
   '/assessments': '綜合能力評估',
@@ -92,9 +89,6 @@ const ROUTE_TITLES = {
 
 export default function AppShell({
   role,
-  appId = '',
-  userEmail = '',
-  isSuperAdmin = false,
   permissions = {},
   staffProfile = null,
   currentUserInfo,
@@ -116,12 +110,7 @@ export default function AppShell({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const normEmail = String(userEmail || '').toLowerCase();
-  const isBcklasUser = normEmail.endsWith('@bcklas.edu.hk') || normEmail.endsWith('@bcklas.squash');
-  const branding = resolveBranding({
-    ...systemConfig,
-    tenantId: isBcklasUser ? (appId || systemConfig?.tenantId) : (appId && appId !== 'bcklas-squash-core-v1' ? appId : 'external-club'),
-  });
+  const branding = resolveBranding(systemConfig);
   const pageTitle = viewingStudent ? '球員個人檔案' : (ROUTE_TITLES[location.pathname] || branding.systemTitle);
 
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
@@ -192,7 +181,7 @@ export default function AppShell({
           <div className="flex items-center justify-between gap-2.5 px-2 pb-4 mb-3 border-b" style={{ borderColor: 'var(--theme-border)' }}>
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0">
-                <SchoolLogo size={24} systemConfig={systemConfig} appId={appId} isBcklasUser={isBcklasUser} />
+                <SchoolLogo size={24} systemConfig={systemConfig} />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-bold tracking-tight truncate">{branding.clubName}</h2>
@@ -253,9 +242,6 @@ export default function AppShell({
                 )}
                 {permissions.canManageSettings !== false && (
                   <NavButton to="/admin/settings" icon={<Settings2 size={16} />} setSidebarOpen={setSidebarOpen}>系統設定</NavButton>
-                )}
-                {isSuperAdmin && (
-                  <NavButton to="/platform-admin" icon={<Crown size={16} />} setSidebarOpen={setSidebarOpen}>平台總管 (多球會)</NavButton>
                 )}
               </>
             )}

@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from
 import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
 import { Loader2, Trophy as TrophyIcon, X } from 'lucide-react';
 import {
-  collection, doc, getDoc, setDoc, onSnapshot, arrayUnion, arrayRemove,
+  collection, doc, setDoc, onSnapshot, arrayUnion, arrayRemove,
   addDoc, deleteDoc, serverTimestamp, updateDoc, writeBatch, increment
 } from 'firebase/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -58,7 +58,6 @@ const FinancialPage = lazy(() => import('./pages/FinancialPage'));
 const TrainingClassesPage = lazy(() => import('./pages/TrainingClassesPage'));
 const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const PlatformAdminPage = lazy(() => import('./pages/PlatformAdminPage'));
 const MyDashboardPage = lazy(() => import('./pages/MyDashboardPage'));
 const TacticalAcademyPage = lazy(() => import('./pages/TacticalAcademyPage'));
 
@@ -82,31 +81,16 @@ function MainApp() {
   const navigate = useNavigate();
 
   const {
-    user, role, appId, switchTenant, isSuperAdmin, currentUserInfo, setCurrentUserInfo,
-    loading, showLoginModal, handleLogin, handleLogout
-  } = useAuthSession({ toast, navigate });
-
-  const {
     students, competitions, monthlyStars, leagueMatches, attendanceLogs,
     schedules, awards, achievements,
     assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
     trainingClasses, schoolStudents
-  } = useFirebaseData(appId);
+  } = useFirebaseData();
 
-  // 同步學員個人檔案資訊（隨目前隔離租戶的 students 清單更新）
-  useEffect(() => {
-    if (role === 'student' && user?.email) {
-      const normalized = user.email.toLowerCase();
-      const matched = students.find((s) => s.authEmail?.toLowerCase() === normalized);
-      if (matched) {
-        setCurrentUserInfo(matched);
-      } else {
-        setCurrentUserInfo((prev) => prev || { name: '同學', authEmail: normalized });
-      }
-    } else if (role === 'admin') {
-      setCurrentUserInfo(null);
-    }
-  }, [role, user, students, setCurrentUserInfo]);
+  const {
+    user, role, appId, currentUserInfo, setCurrentUserInfo,
+    loading, showLoginModal, handleLogin, handleLogout
+  } = useAuthSession({ students, toast, navigate });
 
   const [liveMatches, setLiveMatches] = useState([]);
   const [seasonArchives, setSeasonArchives] = useState([]);
@@ -228,18 +212,14 @@ function MainApp() {
       link.rel = 'icon';
       link.href = logoUrl;
       document.getElementsByTagName('head')[0].appendChild(link);
-      document.title = systemConfig?.clubName ? `${systemConfig.clubName} 管理系統` : '壁球校隊管理系統';
+      document.title = 'BCKLAS 壁球校隊系統';
     } catch (e) {
       console.error('Favicon error', e);
     }
-  }, [systemConfig?.schoolLogo, systemConfig?.clubName]);
+  }, [systemConfig?.schoolLogo]);
 
   useEffect(() => {
-    // 切換租戶或登出時立即清空舊球會的設定、直播與歷年紀錄，並帶入 tenantId 避免新球會閃現主校隊名稱
-    setSystemConfig({ announcements: [], theme: 'default', schoolLogo: null, tenantId: appId });
-    setLiveMatches([]);
-    setSeasonArchives([]);
-    if (!user || !appId) return;
+    if (!user) return;
     try {
       const listeners = [];
       const systemConfigRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system');
@@ -247,26 +227,11 @@ function MainApp() {
       listeners.push(
         onSnapshot(
           systemConfigRef,
-          async (docSnap) => {
+          (docSnap) => {
             if (docSnap.exists()) {
-              const data = docSnap.data();
-              // 若新球會的 config/system 尚未填入 clubName，自動從 platform_tenants/{appId} 補回註冊名稱
-              if (!data.clubName && appId !== 'bcklas-squash-core-v1') {
-                try {
-                  const tSnap = await getDoc(doc(db, 'platform_tenants', appId));
-                  const regName = tSnap.exists() ? tSnap.data()?.clubName : '';
-                  if (regName) {
-                    setSystemConfig({ ...data, clubName: regName, clubSubtitle: data.clubSubtitle || 'SQUASH MANAGEMENT SYSTEM', tenantId: appId });
-                    setDoc(systemConfigRef, { clubName: regName, clubSubtitle: data.clubSubtitle || 'SQUASH MANAGEMENT SYSTEM', tenantId: appId }, { merge: true }).catch(() => {});
-                    return;
-                  }
-                } catch {
-                  // ignore
-                }
-              }
-              setSystemConfig({ ...data, tenantId: appId });
+              setSystemConfig(docSnap.data());
             } else if (role === 'admin') {
-              setDoc(systemConfigRef, { announcements: [], theme: 'default', schoolLogo: null, tenantId: appId }, { merge: true }).catch(() => {});
+              setDoc(systemConfigRef, { announcements: [], theme: 'default', schoolLogo: null });
             }
           },
           (e) => console.error('Config err', e)
@@ -1196,7 +1161,7 @@ function MainApp() {
 
   return (
     <>
-      {showLoginModal && <LoginScreen onLogin={handleLogin} systemConfig={systemConfig} appId={appId} onSwitchTenant={switchTenant} />}
+      {showLoginModal && <LoginScreen onLogin={handleLogin} systemConfig={systemConfig} />}
 
       {showAwardModal && studentToAward && (
         <div className="fixed inset-0 z-[400] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={() => setShowAwardModal(false)}>
@@ -1254,9 +1219,6 @@ function MainApp() {
 
       <AppShell
         role={role}
-        appId={appId}
-        userEmail={user?.email || ''}
-        isSuperAdmin={isSuperAdmin}
         permissions={permissions}
         staffProfile={staffProfile}
         currentUserInfo={currentUserInfo}
@@ -1412,7 +1374,6 @@ function MainApp() {
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/financial" element={role === 'admin' && permissions.canViewFinance ? <FinancialPage appId={appId} /> : <Navigate to="/dashboard" />} />
               <Route path="/admin/settings" element={role === 'admin' && permissions.canManageSettings ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/dashboard" />} />
-              <Route path="/platform-admin" element={isSuperAdmin ? <PlatformAdminPage db={db} activeAppId={appId} onSwitchTenant={switchTenant} /> : <Navigate to="/dashboard" />} />
             </Routes>
           )}
         </Suspense>

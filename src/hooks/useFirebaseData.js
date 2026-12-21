@@ -1,12 +1,13 @@
-// src/hooks/useFirebaseData.js (Version 3.0 - Strict Multi-Tenant Isolation by activeAppId)
+// src/hooks/useFirebaseData.js (Version 2.1 - Verified Claim Tenant + Safe Subscriptions)
 
 import { useState, useEffect } from 'react';
 import { db, auth } from '../firebase';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
+import { APP_ID } from '../config';
 import { log } from '../utils/logger';
 
-export const useFirebaseData = (activeAppId) => {
+export const useFirebaseData = () => {
     const [students, setStudents] = useState([]);
     const [competitions, setCompetitions] = useState([]);
     const [monthlyStars, setMonthlyStars] = useState([]);
@@ -34,23 +35,12 @@ export const useFirebaseData = (activeAppId) => {
             unsubscribes = [];
         };
 
-        const clearAllState = () => {
-            setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
-            setAttendanceLogs([]); setSchedules([]);
-            setAwards([]); setAchievements([]); setAssessments([]); setTacticalShots([]);
-            setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
-            setTrainingClasses([]); setSchoolStudents([]);
-        };
-
-        // 切換球會租戶瞬間立即清空記憶體內舊球會資料，杜絕跨球會殘留
-        clearAllState();
-
         const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
             clearSubscriptions();
 
-            if (currentUser && activeAppId) {
-                let currentAppId = activeAppId;
-                let isAdmin = !currentUser.email?.toLowerCase().endsWith('.squash');
+            if (currentUser) {
+                let currentAppId = APP_ID;
+                let isAdmin = !currentUser.email?.toLowerCase().endsWith('@bcklas.squash');
                 try {
                     const tokenResult = await currentUser.getIdTokenResult();
                     if (tokenResult?.claims?.tenantId) {
@@ -64,7 +54,7 @@ export const useFirebaseData = (activeAppId) => {
                 }
 
                 if (!active) return;
-                log(`✅ Hook: Auth confirmed, fetching isolated tenant data (${currentAppId}).`);
+                log('✅ Hook: Auth confirmed, fetching data.');
 
                 const getCollectionPath = (collectionName) =>
                     collection(db, 'artifacts', currentAppId, 'public', 'data', collectionName);
@@ -75,13 +65,7 @@ export const useFirebaseData = (activeAppId) => {
                         (snap) => {
                             setFunction(snap.docs.map(d => ({ id: d.id, ...d.data() })));
                         },
-                        (error) => {
-                            if (error?.code === 'permission-denied') {
-                                setFunction([]);
-                            } else {
-                                console.error(`Error fetching ${name}:`, error);
-                            }
-                        }
+                        (error) => console.error(`Error fetching ${name}:`, error)
                     );
                     unsubscribes.push(unsub);
                 };
@@ -108,7 +92,11 @@ export const useFirebaseData = (activeAppId) => {
                 }
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
-                clearAllState();
+                setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
+                setAttendanceLogs([]); setSchedules([]);
+                setAwards([]); setAchievements([]); setAssessments([]); setTacticalShots([]);
+                setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
+                setTrainingClasses([]); setSchoolStudents([]);
             }
         });
 
@@ -117,7 +105,7 @@ export const useFirebaseData = (activeAppId) => {
             unsubscribeAuth();
             clearSubscriptions();
         };
-    }, [activeAppId]);
+    }, []);
 
     return {
         students, competitions, monthlyStars, leagueMatches,
