@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
-  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send, Activity
+  Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send, Activity, Radar
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { auth } from '../firebase';
@@ -12,6 +12,7 @@ import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
 import SquashAiDuelArena from '../components/SquashAiDuelArena';
 
 const SquashSwingAnalyzer = lazy(() => import('../components/SquashSwingAnalyzer'));
+const MatchHawkEyeAnalyzer = lazy(() => import('../components/MatchHawkEyeAnalyzer'));
 import { useFeedback } from '../context/FeedbackContext';
 import {
   PSA_PRO_PATTERNS,
@@ -453,6 +454,15 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               >
                 <Activity size={14} /> AI 揮拍分析
               </button>
+              <button
+                type="button"
+                onClick={() => setAcademyMode('hawkeye')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                  academyMode === 'hawkeye' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Radar size={14} /> 鷹眼比賽分析
+              </button>
             </div>
             {role === 'admin' && (
               <button
@@ -566,7 +576,18 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
         </div>
       )}
 
-      {academyMode === 'swing' ? (
+      {academyMode === 'hawkeye' ? (
+        <Suspense
+          fallback={
+            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-slate-500 text-xs font-bold flex flex-col items-center gap-2">
+              <Loader2 size={22} className="animate-spin text-indigo-600" />
+              正在載入手機版 PSA 鷹眼比賽分析室...
+            </div>
+          }
+        >
+          <MatchHawkEyeAnalyzer />
+        </Suspense>
+      ) : academyMode === 'swing' ? (
         <Suspense
           fallback={
             <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-slate-500 text-xs font-bold flex flex-col items-center gap-2">
