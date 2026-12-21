@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from
 import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
 import { Loader2, Trophy as TrophyIcon, X } from 'lucide-react';
 import {
-  collection, doc, setDoc, onSnapshot, arrayUnion, arrayRemove,
+  collection, doc, getDoc, setDoc, onSnapshot, arrayUnion, arrayRemove,
   addDoc, deleteDoc, serverTimestamp, updateDoc, writeBatch, increment
 } from 'firebase/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -247,11 +247,26 @@ function MainApp() {
       listeners.push(
         onSnapshot(
           systemConfigRef,
-          (docSnap) => {
+          async (docSnap) => {
             if (docSnap.exists()) {
-              setSystemConfig(docSnap.data());
+              const data = docSnap.data();
+              // 若新球會的 config/system 尚未填入 clubName，自動從 platform_tenants/{appId} 補回註冊名稱
+              if (!data.clubName && appId !== 'bcklas-squash-core-v1') {
+                try {
+                  const tSnap = await getDoc(doc(db, 'platform_tenants', appId));
+                  const regName = tSnap.exists() ? tSnap.data()?.clubName : '';
+                  if (regName) {
+                    setSystemConfig({ ...data, clubName: regName, clubSubtitle: data.clubSubtitle || 'SQUASH MANAGEMENT SYSTEM', tenantId: appId });
+                    setDoc(systemConfigRef, { clubName: regName, clubSubtitle: data.clubSubtitle || 'SQUASH MANAGEMENT SYSTEM', tenantId: appId }, { merge: true }).catch(() => {});
+                    return;
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+              setSystemConfig({ ...data, tenantId: appId });
             } else if (role === 'admin') {
-              setDoc(systemConfigRef, { announcements: [], theme: 'default', schoolLogo: null });
+              setDoc(systemConfigRef, { announcements: [], theme: 'default', schoolLogo: null, tenantId: appId }, { merge: true }).catch(() => {});
             }
           },
           (e) => console.error('Config err', e)
@@ -1239,6 +1254,7 @@ function MainApp() {
 
       <AppShell
         role={role}
+        appId={appId}
         isSuperAdmin={isSuperAdmin}
         permissions={permissions}
         staffProfile={staffProfile}
