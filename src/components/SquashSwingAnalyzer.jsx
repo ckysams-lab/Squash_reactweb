@@ -11,13 +11,17 @@ import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
   POSE_CONNECTIONS,
+  SWING_SHOT_MODES,
+  smoothLandmarksEMA,
   analyzeSquashSwingFrame,
   summarizeSwingSession,
 } from '../features/swing/biomechanics';
 import { useFeedback } from '../context/FeedbackContext';
 
 const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
-const POSE_MODEL_URL =
+const POSE_MODEL_FULL_URL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+const POSE_MODEL_LITE_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
 const STATUS_UI = {
@@ -51,6 +55,7 @@ export default function SquashSwingAnalyzer({
   const { toast } = useFeedback();
 
   const [sourceMode, setSourceMode] = useState('video'); // 'video' | 'camera'
+  const [shotMode, setShotMode] = useState('fh'); // 'fh' | 'bh' | 'volley'
   const [handedness, setHandedness] = useState('right'); // 'right' | 'left'
   const [facingMode, setFacingMode] = useState('environment'); // 'user' | 'environment'
   const [playbackRate, setPlaybackRate] = useState(0.5);
@@ -80,11 +85,14 @@ export default function SquashSwingAnalyzer({
   const lastVideoTimeRef = useRef(-1);
   const lastTsRef = useRef(0);
   const prevWristRef = useRef(null);
+  const smoothedLandmarksRef = useRef(null);
   const wristTrailRef = useRef([]);
   const sessionFramesRef = useRef([]);
   const peakSpeedRef = useRef(0);
   const handednessRef = useRef(handedness);
+  const shotModeRef = useRef(shotMode);
   handednessRef.current = handedness;
+  shotModeRef.current = shotMode;
 
   useEffect(() => {
     if (role === 'student' && currentUserInfo?.id) {
@@ -120,21 +128,35 @@ export default function SquashSwingAnalyzer({
       ? sessionReport.score - (Number(latestSavedRecord.score) || 0)
       : null;
 
-  // 1. 初始化 Google MediaPipe PoseLandmarker（瀏覽器端本地推論）
+  // 1. 初始化 Google MediaPipe PoseLandmarker Full 高精度模型（不支援時自動降級 Lite / CPU）
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         setEngineStatus('loading');
         const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
-        const landmarker = await PoseLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: POSE_MODEL_URL,
-            delegate: 'GPU',
-          },
-          runningMode: 'VIDEO',
-          numPoses: 1,
-        });
+        let landmarker = null;
+        const attempts = [
+          { modelAssetPath: POSE_MODEL_FULL_URL, delegate: 'GPU' },
+          { modelAssetPath: POSE_MODEL_FULL_URL, delegate: 'CPU' },
+          { modelAssetPath: POSE_MODEL_LITE_URL, delegate: 'CPU' },
+        ];
+        for (const baseOptions of attempts) {
+          try {
+            landmarker = await PoseLandmarker.createFromOptions(vision, {
+              baseOptions,
+              runningMode: 'VIDEO',
+              numPoses: 1,
+              minPoseDetectionConfidence: 0.5,
+              minPosePresenceConfidence: 0.5,
+              minTrackingConfidence: 0.5,
+            });
+            break;
+          } catch {
+            // 嘗試下一個降級組合
+          }
+        }
+        if (!landmarker) throw new Error('All MediaPipe model attempts failed');
         if (cancelled) {
           landmarker.close();
           return;
@@ -142,29 +164,10 @@ export default function SquashSwingAnalyzer({
         landmarkerRef.current = landmarker;
         setEngineStatus('ready');
       } catch (err) {
-        // GPU delegate 不支援時自動降級為 CPU
-        try {
-          const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
-          const landmarker = await PoseLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: POSE_MODEL_URL,
-              delegate: 'CPU',
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-          });
-          if (cancelled) {
-            landmarker.close();
-            return;
-          }
-          landmarkerRef.current = landmarker;
-          setEngineStatus('ready');
-        } catch (cpuErr) {
-          console.error('MediaPipe Pose init failed:', err, cpuErr);
-          if (!cancelled) {
-            setEngineStatus('error');
-            setEngineErrorMsg('AI 骨架模型載入失敗，請確認網絡連線後重新整理頁面。');
-          }
+        console.error('MediaPipe Pose init failed:', err);
+        if (!cancelled) {
+          setEngineStatus('error');
+          setEngineErrorMsg('AI 骨架模型載入失敗，請確認網絡連線後重新整理頁面。');
         }
       }
     })();
@@ -216,6 +219,20 @@ export default function SquashSwingAnalyzer({
 
     const isRight = handednessRef.current !== 'left';
     const domWristIdx = isRight ? 16 : 15;
+
+    // 0. 繪製理想肩線水平參考虛線（讓學員一眼看清引拍與隨揮是否高過肩線）
+    if (metrics?.shoulderY) {
+      const sy = metrics.shoulderY * h;
+      ctx.save();
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, sy);
+      ctx.lineTo(w, sy);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 1. 持拍手腕加速軌跡（最近 16 幀）
     const trail = wristTrailRef.current;
@@ -291,14 +308,19 @@ export default function SquashSwingAnalyzer({
 
     try {
       const res = landmarker.detectForVideo(video, nowMs);
-      const landmarks = res?.landmarks?.[0];
-      if (!landmarks) {
+      const rawLandmarks = res?.landmarks?.[0];
+      if (!rawLandmarks) {
         drawOverlay(null, null);
         return;
       }
 
+      // 套用 EMA 濾波去抖動，提升高速揮拍角度與骨架穩定度
+      const landmarks = smoothLandmarksEMA(smoothedLandmarksRef.current, rawLandmarks, 0.55);
+      smoothedLandmarksRef.current = landmarks;
+
       const metrics = analyzeSquashSwingFrame(landmarks, {
         handedness: handednessRef.current,
+        shotMode: shotModeRef.current,
         prevWrist: prevWristRef.current,
         dtMs,
       });
@@ -308,7 +330,7 @@ export default function SquashSwingAnalyzer({
         sessionFramesRef.current = [...sessionFramesRef.current.slice(-240), metrics];
         setLiveMetrics(metrics);
         if (sessionFramesRef.current.length % 6 === 0 || sessionFramesRef.current.length === 1) {
-          setSessionReport(summarizeSwingSession(sessionFramesRef.current));
+          setSessionReport(summarizeSwingSession(sessionFramesRef.current, shotModeRef.current));
         }
       }
       drawOverlay(landmarks, metrics);
@@ -364,12 +386,13 @@ export default function SquashSwingAnalyzer({
 
   const resetAnalysis = () => {
     prevWristRef.current = null;
+    smoothedLandmarksRef.current = null;
     wristTrailRef.current = [];
     sessionFramesRef.current = [];
     peakSpeedRef.current = 0;
     setPeakSnapshotUrl('');
     setLiveMetrics(null);
-    setSessionReport(summarizeSwingSession([]));
+    setSessionReport(summarizeSwingSession([], shotModeRef.current));
     if (canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       ctx?.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
@@ -569,13 +592,32 @@ export default function SquashSwingAnalyzer({
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              {SWING_SHOT_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setShotMode(m.id);
+                    if (sessionFramesRef.current.length > 0) {
+                      setSessionReport(summarizeSwingSession(sessionFramesRef.current, m.id));
+                    }
+                  }}
+                  className={`px-2 py-1 rounded-md text-[11px] font-black transition-all ${
+                    shotMode === m.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => setHandedness((h) => (h === 'right' ? 'left' : 'right'))}
               className="px-2.5 py-1.5 rounded-lg text-[11px] font-black bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1"
             >
-              <FlipHorizontal2 size={12} /> {handedness === 'right' ? '右手持拍' : '左手持拍'}
+              <FlipHorizontal2 size={12} /> {handedness === 'right' ? '右手' : '左手'}
             </button>
             <button
               type="button"
@@ -783,20 +825,48 @@ export default function SquashSwingAnalyzer({
             </button>
           </div>
 
-          {sessionReport.frameCount > 0 && (
-            <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 p-3 rounded-2xl border border-slate-100">
-              <div>
-                <div className="text-[10px] font-bold text-slate-400">最大側身</div>
-                <div className="text-sm font-black text-slate-800">{sessionReport.bestSideOnDeg}°</div>
+          {sessionReport.frameCount > 0 && sessionReport.phases && (
+            <div className="space-y-2.5">
+              {/* 引拍 → 擊球 → 隨揮三階段拆解 */}
+              <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400">1. 引拍準備</div>
+                  <div className={`text-xs font-black mt-0.5 ${sessionReport.phases.prepOk ? 'text-emerald-600' : 'text-amber-600'}`}>
+                    {sessionReport.phases.prepText}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400">2. 擊球瞬間</div>
+                  <div className="text-xs font-black text-slate-800 mt-0.5">
+                    膝 {sessionReport.phases.impactKnee}° · 速 {sessionReport.phases.impactSpeed}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400">3. 隨揮收拍</div>
+                  <div className={`text-xs font-black mt-0.5 ${sessionReport.phases.followOk ? 'text-emerald-600' : 'text-amber-600'}`}>
+                    {sessionReport.phases.followText}
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-[10px] font-bold text-slate-400">最深膝角</div>
-                <div className="text-sm font-black text-slate-800">{sessionReport.deepestKneeDeg}°</div>
-              </div>
-              <div>
-                <div className="text-[10px] font-bold text-slate-400">峰值揮速</div>
-                <div className="text-sm font-black text-slate-800">{sessionReport.peakWristSpeed}</div>
-              </div>
+
+              {/* 手腕揮速加速波形迷你圖 */}
+              {sessionReport.speedCurve?.length >= 3 && (() => {
+                const maxV = Math.max(5, ...sessionReport.speedCurve);
+                const pts = sessionReport.speedCurve
+                  .map((v, i, arr) => `${((i / (arr.length - 1)) * 200).toFixed(1)},${(36 - (v / maxV) * 32).toFixed(1)}`)
+                  .join(' ');
+                return (
+                  <div className="px-3 py-2 rounded-xl bg-slate-950 text-white space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                      <span>手腕揮速加速曲線</span>
+                      <span className="text-amber-400 font-black">峰值 {sessionReport.peakWristSpeed}</span>
+                    </div>
+                    <svg viewBox="0 0 200 40" className="w-full h-9 overflow-visible">
+                      <polyline fill="none" stroke="#fbbf24" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" points={pts} />
+                    </svg>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

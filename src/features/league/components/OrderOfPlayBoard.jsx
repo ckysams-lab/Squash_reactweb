@@ -1,6 +1,6 @@
 // src/features/league/components/OrderOfPlayBoard.jsx — 專業球場時間表 (Order of Play + 撞場偵測 + 一鍵無衝突自動排場)
 import React, { useState } from 'react';
-import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio, AlertTriangle, Wand2, Loader2 } from 'lucide-react';
+import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio, AlertTriangle, Wand2, Loader2, CheckCircle2 } from 'lucide-react';
 import { buildOrderOfPlay, detectScheduleConflicts } from '../model';
 
 export function OrderOfPlayBoard({
@@ -11,6 +11,7 @@ export function OrderOfPlayBoard({
   onStartLive,
   onEditSchedule,
   onAutoSchedule,
+  onToggleCheckIn,
   isScheduling = false,
 }) {
   const courtColumns = buildOrderOfPlay(matches);
@@ -187,23 +188,58 @@ export function OrderOfPlayBoard({
                     )}
 
                     <div className="space-y-1.5">
-                      <div className={`flex items-center justify-between px-3 py-2 rounded-xl ${p1Win ? 'bg-emerald-50 font-black text-emerald-900' : 'bg-slate-50/80 text-slate-700 font-bold'}`}>
+                      {!isDone && m.p1CheckedIn && m.p2CheckedIn && (
+                        <div className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-black flex items-center gap-1">
+                          <CheckCircle2 size={12} /> 雙方已報到・可立即開打
+                        </div>
+                      )}
+                      <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl ${p1Win ? 'bg-emerald-50 font-black text-emerald-900' : 'bg-slate-50/80 text-slate-700 font-bold'}`}>
                         <span className="text-sm truncate flex items-center gap-1.5">
                           {m.player1Seed && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-black">#{m.player1Seed}</span>}
                           {m.player1Name || '待定'}
                         </span>
-                        <span className="font-mono font-black text-base">
-                          {live ? live.score1 ?? 0 : isDone ? m.score1 : '-'}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {role === 'admin' && !isDone && m.player1Id && onToggleCheckIn && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleCheckIn(m, 'player1')}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-all ${
+                                m.p1CheckedIn
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-slate-500 border-slate-200 hover:border-emerald-400'
+                              }`}
+                            >
+                              {m.p1CheckedIn ? '已報到 ✓' : '報到'}
+                            </button>
+                          )}
+                          <span className="font-mono font-black text-base">
+                            {live ? live.score1 ?? 0 : isDone ? m.score1 : '-'}
+                          </span>
+                        </div>
                       </div>
-                      <div className={`flex items-center justify-between px-3 py-2 rounded-xl ${p2Win ? 'bg-emerald-50 font-black text-emerald-900' : 'bg-slate-50/80 text-slate-700 font-bold'}`}>
+                      <div className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl ${p2Win ? 'bg-emerald-50 font-black text-emerald-900' : 'bg-slate-50/80 text-slate-700 font-bold'}`}>
                         <span className="text-sm truncate flex items-center gap-1.5">
                           {m.player2Seed && <span className="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-black">#{m.player2Seed}</span>}
                           {m.player2Name || '待定'}
                         </span>
-                        <span className="font-mono font-black text-base">
-                          {live ? live.score2 ?? 0 : isDone ? m.score2 : '-'}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {role === 'admin' && !isDone && m.player2Id && onToggleCheckIn && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleCheckIn(m, 'player2')}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-black border transition-all ${
+                                m.p2CheckedIn
+                                  ? 'bg-emerald-600 text-white border-emerald-600'
+                                  : 'bg-white text-slate-500 border-slate-200 hover:border-emerald-400'
+                              }`}
+                            >
+                              {m.p2CheckedIn ? '已報到 ✓' : '報到'}
+                            </button>
+                          )}
+                          <span className="font-mono font-black text-base">
+                            {live ? live.score2 ?? 0 : isDone ? m.score2 : '-'}
+                          </span>
+                        </div>
                       </div>
                     </div>
 

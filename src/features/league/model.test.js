@@ -4,6 +4,7 @@ import {
   computeTournamentStandings, computeTeamLineupResult, buildSeedOrder, bracketSizeFor,
   computeTournamentProgress, parseGameScoresSummary, buildHeadToHeadMatrix, buildOrderOfPlay, buildTournamentExportCsv,
   computeAllLeagueTables, detectScheduleConflicts, autoScheduleMatches, buildTournamentWhatsAppSummary,
+  buildKnockoutSeedsFromPools,
 } from './model';
 
 describe('addMins', () => {
@@ -180,5 +181,12 @@ describe('Pro tournament helpers', () => {
     const wa = buildTournamentWhatsAppSummary('校慶盃', rescheduled, {});
     expect(wa).toContain('校慶盃');
     expect(wa).toContain('接下來賽程');
+
+    // WSF 小組前 2 名交叉晉級測試
+    const seeds = buildKnockoutSeedsFromPools({
+      'Group A': [{ id: 'a1', name: 'A1', leaguePoints: 6, pointsDiff: 5 }, { id: 'a2', name: 'A2', leaguePoints: 3, pointsDiff: 1 }],
+      'Group B': [{ id: 'b1', name: 'B1', leaguePoints: 6, pointsDiff: 4 }, { id: 'b2', name: 'B2', leaguePoints: 3, pointsDiff: 0 }],
+    }, 2);
+    expect(seeds.map((s) => s.id)).toEqual(['a1', 'b1', 'a2', 'b2']);
   });
 });

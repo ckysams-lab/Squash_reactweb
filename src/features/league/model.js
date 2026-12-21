@@ -778,3 +778,34 @@ export const printOrderOfPlaySheet = (tournamentName, matches = []) => {
   win.document.close();
   return true;
 };
+
+/**
+ * 依 WSF 標準交叉規則，從小組積分榜自動產出淘汰賽種子名單（避免同組前兩名在首輪相撞）
+ * 例如 2 組各取前 2 名（A1, A2, B1, B2）→ 依種子順序回傳 [A1, B1, A2, B2]（經 buildSeedOrder(4) [1,4,3,2] 即成 A1 vs B2、B1 vs A2！）
+ */
+export const buildKnockoutSeedsFromPools = (standingsByGroup = {}, topNPerGroup = 2) => {
+  const groupKeys = Object.keys(standingsByGroup || {}).sort();
+  if (groupKeys.length === 0) return [];
+  const qualifiers = [];
+  for (let rankIdx = 0; rankIdx < topNPerGroup; rankIdx += 1) {
+    // 奇數排名（第 1 名）順向收集、偶數排名（第 2 名）同向收集後交由 buildSeedOrder 自動交叉對位
+    const rowAtRank = [];
+    groupKeys.forEach((g) => {
+      const p = standingsByGroup[g]?.[rankIdx];
+      if (p) {
+        rowAtRank.push({
+          id: p.id,
+          name: p.name,
+          pool: g,
+          poolRank: rankIdx + 1,
+          leaguePoints: p.leaguePoints || 0,
+          pointsDiff: p.pointsDiff || 0,
+        });
+      }
+    });
+    // 同名次內依積分與局差排種子高低
+    rowAtRank.sort((a, b) => b.leaguePoints - a.leaguePoints || b.pointsDiff - a.pointsDiff);
+    qualifiers.push(...rowAtRank);
+  }
+  return qualifiers;
+};

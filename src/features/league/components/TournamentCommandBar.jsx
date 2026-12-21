@@ -1,6 +1,6 @@
 // src/features/league/components/TournamentCommandBar.jsx — 專業賽事進度儀表板與篩選列
 import React from 'react';
-import { Search, Download, Radio, CheckCircle2, Clock, Swords, Copy, Printer, AlertTriangle } from 'lucide-react';
+import { Search, Download, Radio, CheckCircle2, Clock, Swords, Copy, Printer, AlertTriangle, Trophy } from 'lucide-react';
 import { computeTournamentProgress, detectScheduleConflicts } from '../model';
 
 export function TournamentCommandBar({
@@ -13,6 +13,7 @@ export function TournamentCommandBar({
   onExportCsv,
   onCopyWhatsApp,
   onPrintOrderOfPlay,
+  onAdvancePoolsToKnockout,
 }) {
   const progress = computeTournamentProgress(matches, liveMatches);
   const { conflictCount } = detectScheduleConflicts(matches);
@@ -96,6 +97,16 @@ export function TournamentCommandBar({
                   title="匯出完整賽果總表 CSV"
                 >
                   <Download size={12} /> CSV
+                </button>
+              )}
+              {onAdvancePoolsToKnockout && (
+                <button
+                  type="button"
+                  onClick={onAdvancePoolsToKnockout}
+                  className="w-full py-1.5 px-2.5 bg-amber-500 text-slate-950 rounded-xl text-[11px] font-black hover:bg-amber-400 transition-all flex items-center justify-center gap-1"
+                  title="依 WSF 交叉種子規則，將各小組前 2 名自動生成淘汰賽決賽籤表"
+                >
+                  <Trophy size={12} /> 小組前 2 名一鍵晉級淘汰賽
                 </button>
               )}
             </div>

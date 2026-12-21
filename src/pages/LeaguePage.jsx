@@ -25,7 +25,7 @@ import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
   groupMatchesBy, computeTournamentStandings, buildSeedOrder, bracketSizeFor,
   buildTournamentExportCsv, autoScheduleMatches, buildTournamentWhatsAppSummary,
-  printOrderOfPlaySheet,
+  printOrderOfPlaySheet, buildKnockoutSeedsFromPools,
 } from '../features/league/model';
 
 export default function LeaguePage({
@@ -898,6 +898,129 @@ export default function LeaguePage({
     }
   }, [db, appId, activeScopeMatches, toast]);
 
+  // 現場選手報到檢錄切換（p1CheckedIn / p2CheckedIn）
+  const handleToggleMatchCheckIn = useCallback(async (match, slot) => {
+    if (!db || !appId || !match?.id) return;
+    const field = slot === 'player1' ? 'p1CheckedIn' : 'p2CheckedIn';
+    const nextVal = !match[field];
+    try {
+      await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', match.id), {
+        [field]: nextVal,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('Check-in toggle failed:', err);
+      toast.error('更新報到狀態失敗。');
+    }
+  }, [db, appId, toast]);
+
+  // WSF 小組前 2 名一鍵交叉晉級淘汰賽籤表
+  const handleAdvancePoolsToKnockout = useCallback(async () => {
+    if (!db || !appId || !activeScopeMatches || activeScopeMatches.length === 0) return;
+    const standings = computeTournamentStandings(activeScopeMatches);
+    const qualifiers = buildKnockoutSeedsFromPools(standings, 2);
+    if (qualifiers.length < 2) {
+      toast.warning('至少需要 2 位已完賽的小組晉級選手才能建立淘汰賽籤表！');
+      return;
+    }
+
+    const baseName = selectedTournament || selectedBracket || '壁球聯賽';
+    const koName = `${baseName} — 決賽淘汰賽`;
+    const ok = await confirmDialog({
+      title: '小組前 2 名一鍵晉級淘汰賽',
+      message: `將依 WSF 交叉種子規則把 ${qualifiers.map((q, i) => `#${i + 1} ${q.name}`).join('、')} 送入「${koName}」，確定建立？`,
+      confirmText: '立即生成淘汰賽',
+    });
+    if (!ok) return;
+
+    setIsUpdatingMatch(true);
+    try {
+      const size = bracketSizeFor(qualifiers.length);
+      const seedOrder = buildSeedOrder(size);
+      const totalRounds = Math.log2(size);
+      const roundsIds = [];
+      for (let r = 1; r <= totalRounds; r += 1) {
+        const count = size / Math.pow(2, r);
+        roundsIds.push(Array.from({ length: count }, () => doc(collection(db, 'artifacts', appId, 'public', 'data', 'league_matches')).id));
+      }
+
+      const today = new Date().toISOString().split('T')[0];
+      const batch = writeBatch(db);
+      for (let r = 1; r <= totalRounds; r += 1) {
+        const ids = roundsIds[r - 1];
+        const roundLabel =
+          r === totalRounds ? '冠軍決賽 (Final)' : r === totalRounds - 1 ? '四強準決賽 (SF)' : r === totalRounds - 2 ? '八強賽 (QF)' : `第 ${r} 輪`;
+
+        ids.forEach((mId, idx) => {
+          const nextMatchId = r < totalRounds ? roundsIds[r][Math.floor(idx / 2)] : null;
+          const nextMatchSlot = r < totalRounds ? (idx % 2 === 0 ? 'player1' : 'player2') : null;
+
+          let p1 = null;
+          let p2 = null;
+          let p1Seed = null;
+          let p2Seed = null;
+          if (r === 1) {
+            const s1 = seedOrder[idx * 2];
+            const s2 = seedOrder[idx * 2 + 1];
+            p1 = qualifiers[s1 - 1] || { id: 'BYE', name: '輪空 (BYE)' };
+            p2 = qualifiers[s2 - 1] || { id: 'BYE', name: '輪空 (BYE)' };
+            p1Seed = p1.id !== 'BYE' ? s1 : null;
+            p2Seed = p2.id !== 'BYE' ? s2 : null;
+          }
+
+          const isBye = r === 1 && (p1?.id === 'BYE' || p2?.id === 'BYE');
+          const byeWinner = isBye ? (p1?.id !== 'BYE' ? p1 : p2) : null;
+
+          batch.set(doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', mId), {
+            tournamentName: koName,
+            groupName: roundLabel,
+            matchType: 'bracket',
+            round: r,
+            bracketMatchNumber: idx + 1,
+            date: today,
+            time: addMins('14:00', idx * 25),
+            venue: `Court ${(idx % 2) + 1}`,
+            player1Id: p1?.id || '',
+            player1Name: p1?.name || '待定',
+            player1Seed: p1Seed,
+            player2Id: p2?.id || '',
+            player2Name: p2?.name || '待定',
+            player2Seed: p2Seed,
+            score1: isBye && byeWinner?.id === p1?.id ? 3 : 0,
+            score2: isBye && byeWinner?.id === p2?.id ? 3 : 0,
+            status: isBye ? 'completed' : 'scheduled',
+            winnerId: byeWinner?.id || null,
+            nextMatchId,
+            nextMatchSlot,
+            cheers: [],
+            createdAt: serverTimestamp(),
+          });
+
+          if (isBye && byeWinner && nextMatchId) {
+            const nextRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_matches', nextMatchId);
+            batch.set(
+              nextRef,
+              nextMatchSlot === 'player1'
+                ? { player1Id: byeWinner.id, player1Name: byeWinner.name, player1Seed: p1Seed || p2Seed }
+                : { player2Id: byeWinner.id, player2Name: byeWinner.name, player2Seed: p1Seed || p2Seed },
+              { merge: true }
+            );
+          }
+        });
+      }
+
+      await batch.commit();
+      setSelectedBracket(koName);
+      setViewMode('bracket');
+      toast.success(`已成功生成「${koName}」淘汰賽籤表！`);
+    } catch (err) {
+      console.error('Advance pools to knockout failed:', err);
+      toast.error('生成淘汰賽籤表失敗，請檢查網絡連線。');
+    } finally {
+      setIsUpdatingMatch(false);
+    }
+  }, [db, appId, activeScopeMatches, selectedTournament, selectedBracket, confirmDialog, toast]);
+
   const openScoreOverrideModal = (match) => {
       if (!match) return;
       setMatchToOverride(match);
@@ -1066,6 +1189,7 @@ export default function LeaguePage({
           onExportCsv={handleExportTournamentCsv}
           onCopyWhatsApp={handleCopyWhatsAppSummary}
           onPrintOrderOfPlay={handlePrintOrderOfPlay}
+          onAdvancePoolsToKnockout={role === 'admin' && viewMode === 'league' ? handleAdvancePoolsToKnockout : null}
         />
       )}
 
@@ -1081,6 +1205,7 @@ export default function LeaguePage({
           }}
           onEditSchedule={handleEditLeagueMatch}
           onAutoSchedule={handleAutoScheduleMatches}
+          onToggleCheckIn={handleToggleMatchCheckIn}
           isScheduling={isUpdatingMatch}
         />
       ) : viewMode === 'bracket' ? (
