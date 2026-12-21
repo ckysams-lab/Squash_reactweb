@@ -1,13 +1,12 @@
-// src/hooks/useFirebaseData.js (Version 2.1 - Verified Claim Tenant + Safe Subscriptions)
+// src/hooks/useFirebaseData.js (Version 3.0 - Strict Multi-Tenant Isolation by activeAppId)
 
 import { useState, useEffect } from 'react';
 import { db, auth } from '../firebase';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import { APP_ID } from '../config';
 import { log } from '../utils/logger';
 
-export const useFirebaseData = () => {
+export const useFirebaseData = (activeAppId) => {
     const [students, setStudents] = useState([]);
     const [competitions, setCompetitions] = useState([]);
     const [monthlyStars, setMonthlyStars] = useState([]);
@@ -35,12 +34,23 @@ export const useFirebaseData = () => {
             unsubscribes = [];
         };
 
+        const clearAllState = () => {
+            setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
+            setAttendanceLogs([]); setSchedules([]);
+            setAwards([]); setAchievements([]); setAssessments([]); setTacticalShots([]);
+            setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
+            setTrainingClasses([]); setSchoolStudents([]);
+        };
+
+        // 切換球會租戶瞬間立即清空記憶體內舊球會資料，杜絕跨球會殘留
+        clearAllState();
+
         const unsubscribeAuth = onAuthStateChanged(auth, async (currentUser) => {
             clearSubscriptions();
 
-            if (currentUser) {
-                let currentAppId = APP_ID;
-                let isAdmin = !currentUser.email?.toLowerCase().endsWith('@bcklas.squash');
+            if (currentUser && activeAppId) {
+                let currentAppId = activeAppId;
+                let isAdmin = !currentUser.email?.toLowerCase().endsWith('.squash');
                 try {
                     const tokenResult = await currentUser.getIdTokenResult();
                     if (tokenResult?.claims?.tenantId) {
@@ -54,7 +64,7 @@ export const useFirebaseData = () => {
                 }
 
                 if (!active) return;
-                log('✅ Hook: Auth confirmed, fetching data.');
+                log(`✅ Hook: Auth confirmed, fetching isolated tenant data (${currentAppId}).`);
 
                 const getCollectionPath = (collectionName) =>
                     collection(db, 'artifacts', currentAppId, 'public', 'data', collectionName);
@@ -65,7 +75,13 @@ export const useFirebaseData = () => {
                         (snap) => {
                             setFunction(snap.docs.map(d => ({ id: d.id, ...d.data() })));
                         },
-                        (error) => console.error(`Error fetching ${name}:`, error)
+                        (error) => {
+                            if (error?.code === 'permission-denied') {
+                                setFunction([]);
+                            } else {
+                                console.error(`Error fetching ${name}:`, error);
+                            }
+                        }
                     );
                     unsubscribes.push(unsub);
                 };
@@ -92,11 +108,7 @@ export const useFirebaseData = () => {
                 }
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
-                setStudents([]); setCompetitions([]); setMonthlyStars([]); setLeagueMatches([]);
-                setAttendanceLogs([]); setSchedules([]);
-                setAwards([]); setAchievements([]); setAssessments([]); setTacticalShots([]);
-                setTrophies([]); setAlumni([]); setPlayerJournals([]); setFeedPosts([]);
-                setTrainingClasses([]); setSchoolStudents([]);
+                clearAllState();
             }
         });
 
@@ -105,7 +117,7 @@ export const useFirebaseData = () => {
             unsubscribeAuth();
             clearSubscriptions();
         };
-    }, []);
+    }, [activeAppId]);
 
     return {
         students, competitions, monthlyStars, leagueMatches,

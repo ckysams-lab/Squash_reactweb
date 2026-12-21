@@ -28,6 +28,9 @@ export default function ClubRegisterModal({ open, onClose, onClubCreated }) {
 
     setIsSubmitting(true);
     try {
+      // 0. 立即切換至新球會租戶 ID，確保建立帳號觸發 onAuthStateChanged 時絕對不會閃現舊球會資料！
+      onClubCreated?.(cleanSlug);
+
       // 1. 建立總教練 Firebase Auth 帳號
       const cred = await createUserWithEmailAndPassword(auth, normEmail, password);
       const ownerUid = cred.user.uid;

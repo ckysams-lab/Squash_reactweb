@@ -82,16 +82,31 @@ function MainApp() {
   const navigate = useNavigate();
 
   const {
+    user, role, appId, switchTenant, isSuperAdmin, currentUserInfo, setCurrentUserInfo,
+    loading, showLoginModal, handleLogin, handleLogout
+  } = useAuthSession({ toast, navigate });
+
+  const {
     students, competitions, monthlyStars, leagueMatches, attendanceLogs,
     schedules, awards, achievements,
     assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
     trainingClasses, schoolStudents
-  } = useFirebaseData();
+  } = useFirebaseData(appId);
 
-  const {
-    user, role, appId, switchTenant, isSuperAdmin, currentUserInfo, setCurrentUserInfo,
-    loading, showLoginModal, handleLogin, handleLogout
-  } = useAuthSession({ students, toast, navigate });
+  // 同步學員個人檔案資訊（隨目前隔離租戶的 students 清單更新）
+  useEffect(() => {
+    if (role === 'student' && user?.email) {
+      const normalized = user.email.toLowerCase();
+      const matched = students.find((s) => s.authEmail?.toLowerCase() === normalized);
+      if (matched) {
+        setCurrentUserInfo(matched);
+      } else {
+        setCurrentUserInfo((prev) => prev || { name: '同學', authEmail: normalized });
+      }
+    } else if (role === 'admin') {
+      setCurrentUserInfo(null);
+    }
+  }, [role, user, students, setCurrentUserInfo]);
 
   const [liveMatches, setLiveMatches] = useState([]);
   const [seasonArchives, setSeasonArchives] = useState([]);
@@ -213,14 +228,18 @@ function MainApp() {
       link.rel = 'icon';
       link.href = logoUrl;
       document.getElementsByTagName('head')[0].appendChild(link);
-      document.title = 'BCKLAS 壁球校隊系統';
+      document.title = systemConfig?.clubName ? `${systemConfig.clubName} 管理系統` : '壁球校隊管理系統';
     } catch (e) {
       console.error('Favicon error', e);
     }
-  }, [systemConfig?.schoolLogo]);
+  }, [systemConfig?.schoolLogo, systemConfig?.clubName]);
 
   useEffect(() => {
-    if (!user) return;
+    // 切換租戶或登出時立即清空舊球會的設定、直播與歷年紀錄，杜絕跨球會殘留
+    setSystemConfig({ announcements: [], theme: 'default', schoolLogo: null });
+    setLiveMatches([]);
+    setSeasonArchives([]);
+    if (!user || !appId) return;
     try {
       const listeners = [];
       const systemConfigRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'system');

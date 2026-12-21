@@ -1,6 +1,7 @@
 // src/hooks/useAuthSession.js — 集中管理 Firebase Auth 狀態、多租戶切換、Custom Claims 角色驗證與登入/登出流程
 import { useState, useEffect, useCallback } from 'react';
-import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
+import { collection, getDocs, query, where } from 'firebase/firestore';
+import { auth, db, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
 import { getCandidateStudentAuthEmails } from '../features/accounts/utils';
 import {
   DEFAULT_TENANT_ID,
@@ -36,6 +37,41 @@ export function useAuthSession({ students = [], toast, navigate }) {
 
   const isSuperAdmin = isSuperAdminEmail(user?.email);
 
+  // 依登入帳號自動鎖定所屬租戶（杜絕新球會教練或學員誤載入預設主校隊資料）
+  const resolveUserTenant = useCallback(async (u, claims = {}) => {
+    if (claims.tenantId) {
+      switchTenant(claims.tenantId);
+      return claims.tenantId;
+    }
+    const email = (u?.email || '').toLowerCase();
+    // 1. 學員帳號：從 *@<slug>.squash 直接解析所屬球會
+    if (email.endsWith('.squash')) {
+      const domain = email.split('@')[1] || '';
+      const slug = domain.replace(/\.squash$/, '');
+      const target = slug === 'bcklas' ? DEFAULT_TENANT_ID : slug;
+      if (target) {
+        switchTenant(target);
+        return target;
+      }
+    }
+    // 2. 非平台總管的教練帳號：自動反查 platform_tenants 找回自己擁有的球會 ID
+    if (email && !isSuperAdminEmail(email)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'platform_tenants'), where('ownerEmail', '==', email))
+        );
+        if (!snap.empty) {
+          const ownedId = snap.docs[0].id;
+          switchTenant(ownedId);
+          return ownedId;
+        }
+      } catch (err) {
+        console.warn('Lookup owned club failed:', err?.message || err);
+      }
+    }
+    return null;
+  }, [switchTenant]);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
       if (!u) {
@@ -50,7 +86,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
       try {
         const tokenResult = await u.getIdTokenResult();
         const claims = tokenResult?.claims || {};
-        if (claims.tenantId) setAppId(claims.tenantId);
+        await resolveUserTenant(u, claims);
 
         const resolvedRole =
           claims.role === 'admin' || claims.role === 'student'
@@ -72,7 +108,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
       }
     });
     return () => unsub();
-  }, []);
+  }, [resolveUserTenant]);
 
   useEffect(() => {
     if (role === 'student' && user?.email) {
@@ -108,7 +144,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
             toast.error('此帳號為學員帳號，請切換至「學員入口」登入。');
             return;
           }
-          if (tokenResult?.claims?.tenantId) setAppId(tokenResult.claims.tenantId);
+          await resolveUserTenant(cred.user, tokenResult?.claims || {});
           setRole('admin');
           setShowLoginModal(false);
           navigate('/competitions');
