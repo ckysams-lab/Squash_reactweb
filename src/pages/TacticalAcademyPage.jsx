@@ -94,7 +94,9 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
   const [draftSummary, setDraftSummary] = useState('');
   const [draftInitialP1, setDraftInitialP1] = useState({ x: 20, y: 118 });
   const [draftInitialP2, setDraftInitialP2] = useState({ x: 52, y: 84 });
-  const [clickTool, setClickTool] = useState('shot'); // 'shot' | 'p1_start' | 'p2_start'
+  const [clickTool, setClickTool] = useState('shot'); // 'shot' | 'p1_start' | 'p2_start' | 'draw_p1' | 'draw_p2'
+  const [draftP1Path, setDraftP1Path] = useState([]);
+  const [draftP2Path, setDraftP2Path] = useState([]);
   const [draftHitter, setDraftHitter] = useState(1);
   const [draftShotType, setDraftShotType] = useState('drive');
   const [draftOutcome, setDraftOutcome] = useState('normal'); // 'normal' | 'loose' | 'error' | 'winner'
@@ -314,8 +316,12 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
       };
     }
 
-    const nextP1End = draftHitter === 1 ? hitterEnd : oppEnd;
-    const nextP2End = draftHitter === 2 ? hitterEnd : oppEnd;
+    const nextP1End = draftP1Path.length >= 2
+      ? draftP1Path[draftP1Path.length - 1]
+      : (draftHitter === 1 ? hitterEnd : oppEnd);
+    const nextP2End = draftP2Path.length >= 2
+      ? draftP2Path[draftP2Path.length - 1]
+      : (draftHitter === 2 ? hitterEnd : oppEnd);
 
     const meta = SHOT_STYLE_META[draftShotType] || SHOT_STYLE_META.drive;
     const whoLabel = draftHitter === 1 ? '藍方' : '紅方';
@@ -344,13 +350,61 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
       ballPath,
       p1End: nextP1End,
       p2End: nextP2End,
+      ...(draftP1Path.length >= 2 ? { p1Path: draftP1Path } : {}),
+      ...(draftP2Path.length >= 2 ? { p2Path: draftP2Path } : {}),
       tip: draftTip.trim() || defaultTip,
     };
 
     setDraftSteps((prev) => [...prev, newStep]);
     setDraftHitter((h) => (h === 1 ? 2 : 1));
     setDraftOutcome('normal');
+    setDraftP1Path([]);
+    setDraftP2Path([]);
     setDraftTip('');
+  };
+
+  // 教練直接於 3D/2D 球場手繪完藍方 A 或紅方 B 的跑動路線
+  const handlePlayerPathDrawn = (who, pts) => {
+    if (who === 'p1') {
+      setDraftP1Path(pts);
+      toast.success(`已畫好藍方 A 跑動路線（${pts.length} 個路徑點）！可繼續畫紅方或點球場設落點。`);
+    } else if (who === 'p2') {
+      setDraftP2Path(pts);
+      toast.success(`已畫好紅方 B 跑動路線（${pts.length} 個路徑點）！可繼續畫藍方或點球場設落點。`);
+    }
+    setClickTool('shot');
+  };
+
+  // 將已畫好的雙人跑動路線直接加入一拍（純步法移動演練，不需點球）
+  const handleAddFootworkStep = () => {
+    if (draftP1Path.length < 2 && draftP2Path.length < 2) {
+      toast.warning('請先按「畫藍方路線」或「畫紅方路線」在球場拖曳畫出跑動路徑！');
+      return;
+    }
+    const prevStep = draftSteps.length > 0 ? draftSteps[draftSteps.length - 1] : null;
+    const curP1 = prevStep ? prevStep.p1End : draftInitialP1;
+    const curP2 = prevStep ? prevStep.p2End : draftInitialP2;
+    const nextP1End = draftP1Path.length >= 2 ? draftP1Path[draftP1Path.length - 1] : curP1;
+    const nextP2End = draftP2Path.length >= 2 ? draftP2Path[draftP2Path.length - 1] : curP2;
+    const ballPos = prevStep?.ballPath?.[prevStep.ballPath.length - 1] || T_POINT;
+
+    const newStep = {
+      hitter: draftHitter,
+      shotType: 'drive',
+      outcome: 'normal',
+      shotName: '自訂雙人跑動路線演練',
+      ballPath: [ballPos, ballPos],
+      p1End: nextP1End,
+      p2End: nextP2End,
+      ...(draftP1Path.length >= 2 ? { p1Path: draftP1Path } : {}),
+      ...(draftP2Path.length >= 2 ? { p2Path: draftP2Path } : {}),
+      tip: draftTip.trim() || '依教練手繪的真實移動弧線走位與回 T！',
+    };
+    setDraftSteps((prev) => [...prev, newStep]);
+    setDraftP1Path([]);
+    setDraftP2Path([]);
+    setDraftTip('');
+    toast.success('已將手繪雙人跑動路線加入動畫拍數！按播放即可看球員照路線跑動。');
   };
 
   const handleSaveCustomPattern = async () => {
@@ -757,12 +811,20 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
             <SquashTacticsSimulator
               pattern={builderPreviewPattern}
               interactive
+              pathDrawMode={clickTool === 'draw_p1' ? 'p1' : clickTool === 'draw_p2' ? 'p2' : null}
+              onPlayerPathDrawn={handlePlayerPathDrawn}
+              previewP1Path={draftP1Path}
+              previewP2Path={draftP2Path}
               interactiveHint={
-                clickTool === 'p1_start'
+                clickTool === 'draw_p1'
+                  ? '✏️ 按住並拖曳球場，畫出「藍方 A」此拍的跑動路線！'
+                  : clickTool === 'draw_p2'
+                  ? '✏️ 按住並拖曳球場，畫出「紅方 B」此拍的跑動路線！'
+                  : clickTool === 'p1_start'
                   ? '點擊球場設定「藍方 A」初始站位'
                   : clickTool === 'p2_start'
                   ? '點擊球場設定「紅方 B」初始站位'
-                  : '點擊球場任意位置設定此拍「目標落點」'
+                  : '點擊球場任意位置設定此拍「目標落點」（將套用已畫好的跑動路線）'
               }
               onCourtClick={handleBuilderCourtClick}
             />
@@ -805,7 +867,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black text-slate-700">點擊球場模式（第 {draftSteps.length + 1} 拍）</span>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setClickTool('p1_start')}
@@ -813,7 +875,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       clickTool === 'p1_start' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
-                    設藍方起點
+                    藍起點
                   </button>
                   <button
                     type="button"
@@ -822,7 +884,25 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       clickTool === 'p2_start' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
-                    設紅方起點
+                    紅起點
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClickTool('draw_p1')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                      clickTool === 'draw_p1' ? 'bg-blue-600 text-white border-blue-600' : 'bg-blue-50 text-blue-700 border-blue-200'
+                    }`}
+                  >
+                    ✏️ 畫藍方路線
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClickTool('draw_p2')}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                      clickTool === 'draw_p2' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
+                    ✏️ 畫紅方路線
                   </button>
                   <button
                     type="button"
@@ -835,6 +915,35 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   </button>
                 </div>
               </div>
+
+              {/* 已手繪球員跑動路線預覽狀態條 */}
+              {(draftP1Path.length >= 2 || draftP2Path.length >= 2) && (
+                <div className="p-2.5 rounded-xl bg-white border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2 font-black">
+                    {draftP1Path.length >= 2 && <span className="text-blue-600">✓ 藍方路線 ({draftP1Path.length}點)</span>}
+                    {draftP2Path.length >= 2 && <span className="text-rose-600">✓ 紅方路線 ({draftP2Path.length}點)</span>}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleAddFootworkStep}
+                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black"
+                    >
+                      直接加入此跑動拍
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftP1Path([]);
+                        setDraftP2Path([]);
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 text-[10px] font-bold"
+                    >
+                      清除路線
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"

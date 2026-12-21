@@ -16,6 +16,7 @@ import {
   interpolateRallyFrame,
   computeTDominance,
   mirrorPatternHorizontal,
+  simplifyPlayerPath,
 } from '../features/tactics/patterns';
 import {
   VIEW3D_W,
@@ -40,6 +41,10 @@ export default function SquashTacticsSimulator({
   interactive = false,
   interactiveHint = '點擊球場任意位置設定此拍「目標落點」',
   onCourtClick = null,
+  pathDrawMode = null, // null | 'p1' | 'p2'（手繪藍／紅球員跑動路徑模式）
+  onPlayerPathDrawn = null,
+  previewP1Path = [],
+  previewP2Path = [],
   onQuizSolved = null,
   conflictPoint = null,
   heatmapZones = [],
@@ -64,6 +69,7 @@ export default function SquashTacticsSimulator({
   const [penColor, setPenColor] = useState('#fbbf24');
   const [strokes, setStrokes] = useState([]); // [{ color, points: [{x,y}], is3D }]
   const [activeStroke, setActiveStroke] = useState(null);
+  const [activePlayerDraw2D, setActivePlayerDraw2D] = useState(null); // [{x, y}] 2D 手繪球員跑動路線預覽
 
   // 影片錄製匯出狀態
   const [isExportingVideo, setIsExportingVideo] = useState(false);
@@ -192,6 +198,14 @@ export default function SquashTacticsSimulator({
   };
 
   const handlePointerDown = (e) => {
+    // 2D 模式下直接拖曳繪製藍／紅球員跑動路線
+    if (pathDrawMode && !use3D) {
+      const pt = getSvgPoint(e);
+      if (!pt) return;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setActivePlayerDraw2D([pt]);
+      return;
+    }
     if (drawEnabled) {
       const pt = getSvgPoint(e);
       if (!pt) return;
@@ -210,6 +224,12 @@ export default function SquashTacticsSimulator({
   };
 
   const handlePointerMove = (e) => {
+    if (pathDrawMode && !use3D && activePlayerDraw2D) {
+      const pt = getSvgPoint(e);
+      if (!pt) return;
+      setActivePlayerDraw2D((prev) => (prev ? [...prev, pt] : null));
+      return;
+    }
     if (!drawEnabled || !activeStroke) return;
     const pt = getSvgPoint(e);
     if (!pt) return;
@@ -217,6 +237,14 @@ export default function SquashTacticsSimulator({
   };
 
   const handlePointerUp = () => {
+    if (pathDrawMode && !use3D && activePlayerDraw2D) {
+      const simplified = simplifyPlayerPath(activePlayerDraw2D, 14);
+      setActivePlayerDraw2D(null);
+      if (simplified.length >= 2 && onPlayerPathDrawn) {
+        onPlayerPathDrawn(pathDrawMode, simplified);
+      }
+      return;
+    }
     if (!drawEnabled || !activeStroke) return;
     if (activeStroke.points.length > 1) {
       setStrokes((prev) => [...prev, activeStroke]);
@@ -332,6 +360,10 @@ export default function SquashTacticsSimulator({
           conflictPoint={mappedConflict}
           heatmapZones={mappedHeatmaps}
           quizOptions={quizAwaiting ? effectivePattern?.quiz?.options || [] : []}
+          p1Path={previewP1Path.length >= 2 ? previewP1Path : (frame.step?.p1Path || [])}
+          p2Path={previewP2Path.length >= 2 ? previewP2Path : (frame.step?.p2Path || [])}
+          pathDrawMode={!drawEnabled ? pathDrawMode : null}
+          onPlayerPathDrawn={onPlayerPathDrawn}
           hitter={frame.step?.hitter ?? 1}
           shotType={physicsShotType || 'drive'}
           progress={progress}
@@ -435,6 +467,46 @@ export default function SquashTacticsSimulator({
             <text x={tDom.openZone.x} y={tDom.openZone.y + 1.5} textAnchor="middle" fontSize="3.6" fontWeight="900" fill="#ecfdf5">空檔</text>
           </g>
         )}
+
+        {/* 2D 藍／紅球員自訂跑動路線（含手繪中預覽） */}
+        {(() => {
+          const p1Pts = activePlayerDraw2D && pathDrawMode === 'p1'
+            ? activePlayerDraw2D
+            : previewP1Path.length >= 2
+            ? previewP1Path
+            : (frame.step?.p1Path || []);
+          const p2Pts = activePlayerDraw2D && pathDrawMode === 'p2'
+            ? activePlayerDraw2D
+            : previewP2Path.length >= 2
+            ? previewP2Path
+            : (frame.step?.p2Path || []);
+          return (
+            <g>
+              {p1Pts.length >= 2 && (
+                <polyline
+                  points={p1Pts.map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill="none"
+                  stroke="#3b82f6"
+                  strokeWidth="1.6"
+                  strokeDasharray="3 2"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+              )}
+              {p2Pts.length >= 2 && (
+                <polyline
+                  points={p2Pts.map((p) => `${p.x},${p.y}`).join(' ')}
+                  fill="none"
+                  stroke="#f43f5e"
+                  strokeWidth="1.6"
+                  strokeDasharray="3 2"
+                  strokeLinecap="round"
+                  opacity="0.9"
+                />
+              )}
+            </g>
+          );
+        })()}
 
         {!quizAwaiting && fullPathStr && (
           <polyline points={fullPathStr} fill="none" stroke={activeShotMeta.color} strokeWidth="0.9" strokeDasharray="2.5 2.5" opacity="0.38" />

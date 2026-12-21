@@ -966,6 +966,8 @@ export function mirrorPatternHorizontal(pattern) {
       ballPath: (s.ballPath || []).map(flipPt),
       p1End: flipPt(s.p1End),
       p2End: flipPt(s.p2End),
+      ...(Array.isArray(s.p1Path) ? { p1Path: s.p1Path.map(flipPt) } : {}),
+      ...(Array.isArray(s.p2Path) ? { p2Path: s.p2Path.map(flipPt) } : {}),
     })),
     quiz: pattern.quiz
       ? {
@@ -1189,16 +1191,20 @@ export function interpolateRallyFrame(pattern, stepIndex = 0, t = 0) {
   const p1Start = prevStep ? prevStep.p1End : (pattern.initialP1 || { x: 44, y: 86 });
   const p2Start = prevStep ? prevStep.p2End : (pattern.initialP2 || { x: 56, y: 86 });
 
-  // 平滑緩動（Ease-In-Out）讓球員跑動自然不僵硬
+  // 平滑緩動（Ease-In-Out）讓球員跑動自然不僵硬；若教練有手繪自訂跑動路線 (p1Path / p2Path)，則嚴格沿著手繪路徑移動！
   const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  const p1 = {
-    x: lerp(p1Start.x, step.p1End.x, eased),
-    y: lerp(p1Start.y, step.p1End.y, eased),
-  };
-  const p2 = {
-    x: lerp(p2Start.x, step.p2End.x, eased),
-    y: lerp(p2Start.y, step.p2End.y, eased),
-  };
+  const p1Sample = Array.isArray(step.p1Path) && step.p1Path.length >= 2
+    ? samplePolyline(step.p1Path, eased)
+    : null;
+  const p2Sample = Array.isArray(step.p2Path) && step.p2Path.length >= 2
+    ? samplePolyline(step.p2Path, eased)
+    : null;
+  const p1 = p1Sample
+    ? { x: p1Sample.x, y: p1Sample.y }
+    : { x: lerp(p1Start.x, step.p1End.x, eased), y: lerp(p1Start.y, step.p1End.y, eased) };
+  const p2 = p2Sample
+    ? { x: p2Sample.x, y: p2Sample.y }
+    : { x: lerp(p2Start.x, step.p2End.x, eased), y: lerp(p2Start.y, step.p2End.y, eased) };
 
   const ballSample = samplePolyline(step.ballPath, t);
   const arcFactor = SHOT_STYLE_META[step.shotType]?.arc ?? 0.25;
@@ -1252,4 +1258,27 @@ export function computeTDominance(p1 = T_POINT, p2 = T_POINT) {
   }
 
   return { p1Pct, p2Pct, d1: Math.round(d1), d2: Math.round(d2), openZone };
+}
+
+/**
+ * 將教練手繪的原始跑動軌跡點抽稀平滑為 2..maxPoints 個標準 WSF 座標點（省空間且動畫絲滑）
+ */
+export function simplifyPlayerPath(rawPts = [], maxPoints = 14) {
+  if (!Array.isArray(rawPts) || rawPts.length === 0) return [];
+  const filtered = [];
+  rawPts.forEach((pt) => {
+    if (!pt) return;
+    const x = Math.max(4, Math.min(96, Math.round(pt.x)));
+    const y = Math.max(8, Math.min(148, Math.round(pt.y)));
+    if (filtered.length === 0 || Math.hypot(x - filtered[filtered.length - 1].x, y - filtered[filtered.length - 1].y) >= 3) {
+      filtered.push({ x, y });
+    }
+  });
+  if (filtered.length <= maxPoints) return filtered;
+  const out = [];
+  for (let i = 0; i < maxPoints; i += 1) {
+    const idx = Math.round((i / (maxPoints - 1)) * (filtered.length - 1));
+    out.push(filtered[idx]);
+  }
+  return out;
 }

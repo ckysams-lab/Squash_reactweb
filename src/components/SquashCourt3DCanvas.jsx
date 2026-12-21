@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { COURT_W, COURT_H, SHORT_LINE_Y, T_POINT } from '../features/tactics/patterns';
+import { COURT_W, COURT_H, SHORT_LINE_Y, T_POINT, simplifyPlayerPath } from '../features/tactics/patterns';
 import {
   playRacketStrike,
   playWallImpact,
@@ -158,6 +158,10 @@ export default function SquashCourt3DCanvas({
   conflictPoint = null, // { x, y }
   heatmapZones = [], // [{ x, y, winners, errors, total }]
   quizOptions = [], // [{ id, x, y, ... }]
+  p1Path = [], // [{ x, y }] 藍方自訂跑動路線
+  p2Path = [], // [{ x, y }] 紅方自訂跑動路線
+  pathDrawMode = null, // null | 'p1' | 'p2'（啟用時拖曳地板直接畫球員跑動路線，不轉鏡頭）
+  onPlayerPathDrawn = null,
   hitter = 1,
   shotType = 'drive',
   progress = 0,
@@ -216,9 +220,11 @@ export default function SquashCourt3DCanvas({
 
   // 保存最新 props 供 60fps render loop 與 pointer raycasting 讀取，避免重開 WebGL Context
   const stateRef = useRef({});
+  const drawingPathRef = useRef({ active: false, points: [] });
   stateRef.current = {
     p1, p2, ball, ballTrail, trailColor, aimPreview, aimColor,
     hoverPoint, openZone, conflictPoint, heatmapZones, quizOptions,
+    p1Path, p2Path, pathDrawMode, onPlayerPathDrawn,
     hitter, shotType, progress, outcome, cameraPreset,
     interactive, onFloorClick, onFloorHover, onQuizOptionClick,
   };
@@ -486,6 +492,17 @@ export default function SquashCourt3DCanvas({
     };
 
     const onPointerDown = (e) => {
+      const st = stateRef.current;
+      // 若正在「手繪藍／紅球員跑動路線」模式，直接射線偵測地板起點而不旋轉鏡頭
+      if (st.pathDrawMode) {
+        updateNdc(e);
+        raycaster.setFromCamera(pointerNdc, camera);
+        const fHits = raycaster.intersectObject(floorMesh);
+        if (fHits.length > 0) {
+          drawingPathRef.current = { active: true, points: [worldToWsf(fHits[0].point.x, fHits[0].point.z)] };
+        }
+        return;
+      }
       camRef.current.dragging = true;
       camRef.current.moved = false;
       camRef.current.lastX = e.clientX;
@@ -494,6 +511,20 @@ export default function SquashCourt3DCanvas({
 
     const onPointerMove = (e) => {
       const st = stateRef.current;
+      if (drawingPathRef.current.active && st.pathDrawMode) {
+        updateNdc(e);
+        raycaster.setFromCamera(pointerNdc, camera);
+        const fHits = raycaster.intersectObject(floorMesh);
+        if (fHits.length > 0) {
+          const pt = worldToWsf(fHits[0].point.x, fHits[0].point.z);
+          const pts = drawingPathRef.current.points;
+          const last = pts[pts.length - 1];
+          if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 2) {
+            pts.push(pt);
+          }
+        }
+        return;
+      }
       if (camRef.current.dragging) {
         const dx = e.clientX - camRef.current.lastX;
         const dy = e.clientY - camRef.current.lastY;
@@ -515,11 +546,20 @@ export default function SquashCourt3DCanvas({
     };
 
     const onPointerUp = (e) => {
+      const st = stateRef.current;
+      if (drawingPathRef.current.active && st.pathDrawMode) {
+        const raw = drawingPathRef.current.points;
+        drawingPathRef.current = { active: false, points: [] };
+        const simplified = simplifyPlayerPath(raw, 14);
+        if (simplified.length >= 2 && st.onPlayerPathDrawn) {
+          st.onPlayerPathDrawn(st.pathDrawMode, simplified);
+        }
+        return;
+      }
       const wasMoved = camRef.current.moved;
       camRef.current.dragging = false;
       if (wasMoved) return;
 
-      const st = stateRef.current;
       updateNdc(e);
       raycaster.setFromCamera(pointerNdc, camera);
 
@@ -724,6 +764,34 @@ export default function SquashCourt3DCanvas({
         dynamicGroup.add(new THREE.Line(lineGeo, lineMat));
       }
 
+      // 2b. 藍方 A / 紅方 B 自訂地板跑動路線光帶（含手繪中即時預覽）
+      const drawFloorRibbon = (ptsArr, hexColor) => {
+        if (!Array.isArray(ptsArr) || ptsArr.length < 2) return;
+        const wPts = ptsArr.map((pt) => wsfToWorld(pt.x, pt.y, 0.7));
+        const cp = new THREE.CurvePath();
+        for (let i = 0; i < wPts.length - 1; i += 1) {
+          if (wPts[i].distanceTo(wPts[i + 1]) > 0.01) {
+            cp.add(new THREE.LineCurve3(wPts[i], wPts[i + 1]));
+          }
+        }
+        if (cp.curves.length > 0) {
+          const geo = new THREE.TubeGeometry(cp, Math.max(16, cp.curves.length * 3), 0.032, 6, false);
+          const mat = new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.78 });
+          dynamicGroup.add(new THREE.Mesh(geo, mat));
+        }
+      };
+
+      const activeP1Path =
+        drawingPathRef.current.active && st.pathDrawMode === 'p1'
+          ? drawingPathRef.current.points
+          : st.p1Path;
+      const activeP2Path =
+        drawingPathRef.current.active && st.pathDrawMode === 'p2'
+          ? drawingPathRef.current.points
+          : st.p2Path;
+      drawFloorRibbon(activeP1Path, '#3b82f6');
+      drawFloorRibbon(activeP2Path, '#f43f5e');
+
       // 3. 3D 實戰熱區圓盤
       if (Array.isArray(st.heatmapZones) && st.heatmapZones.length > 0) {
         st.heatmapZones.forEach((hz) => {
@@ -794,7 +862,9 @@ export default function SquashCourt3DCanvas({
       {/* 3D WebGL 畫布容器 */}
       <div
         ref={containerRef}
-        className={`w-full ${heightClass} ${interactive ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
+        className={`w-full ${heightClass} ${
+          pathDrawMode || interactive ? 'cursor-crosshair touch-none' : 'cursor-grab active:cursor-grabbing'
+        }`}
       />
 
       {/* 左上角：3 個核心教學視角（簡潔不擋畫面） */}
