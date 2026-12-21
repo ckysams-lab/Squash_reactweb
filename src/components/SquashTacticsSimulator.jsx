@@ -17,6 +17,7 @@ import {
   computeTDominance,
   mirrorPatternHorizontal,
   simplifyPlayerPath,
+  getStepDurationMs,
 } from '../features/tactics/patterns';
 import {
   VIEW3D_W,
@@ -45,6 +46,7 @@ export default function SquashTacticsSimulator({
   onPlayerPathDrawn = null,
   previewP1Path = [],
   previewP2Path = [],
+  focusStepIdx = null,
   onQuizSolved = null,
   conflictPoint = null,
   heatmapZones = [],
@@ -103,6 +105,16 @@ export default function SquashTacticsSimulator({
     lastTsRef.current = null;
   }, [pattern?.id, steps.length, interactive]);
 
+  // 編排模式點擊特定拍數時，平滑預覽該拍（不影響正常播放）
+  useEffect(() => {
+    if (focusStepIdx === null || focusStepIdx === undefined) return;
+    if (focusStepIdx >= 0 && focusStepIdx < steps.length) {
+      setStepIdx(focusStepIdx);
+      setProgress(0.85);
+      setIsPlaying(false);
+    }
+  }, [focusStepIdx, steps.length]);
+
   useEffect(() => {
     if (!isFullscreen) return undefined;
     const onKey = (e) => {
@@ -137,10 +149,12 @@ export default function SquashTacticsSimulator({
       const dt = ts - lastTsRef.current;
       lastTsRef.current = ts;
 
-      const deltaProgress = (dt * speed) / STEP_DURATION_MS;
+      const currentStepDuration = getStepDurationMs(steps[stepIdx]) || STEP_DURATION_MS;
+      const deltaProgress = (dt * speed) / currentStepDuration;
       setProgress((prev) => {
         const next = prev + deltaProgress;
         if (next >= 1) {
+          const remainder = Math.min(0.25, next - 1);
           const nextStep = stepIdx + 1;
           if (nextStep < steps.length) {
             if (quizMode && hasQuiz && nextStep === effectivePattern.quiz.stepIndex && !quizAnswer) {
@@ -150,11 +164,11 @@ export default function SquashTacticsSimulator({
               return 0;
             }
             setStepIdx(nextStep);
-            return 0;
+            return remainder;
           }
           if (loop && !quizMode) {
             setStepIdx(0);
-            return 0;
+            return remainder;
           }
           setIsPlaying(false);
           return 1;

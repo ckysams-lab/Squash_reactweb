@@ -1171,7 +1171,88 @@ export function samplePolyline(points = [], t = 0) {
 }
 
 /**
+ * 依球種回傳真實比賽節奏的單拍毫秒數（快攻截擊快、高吊球慢，讓影片節奏自然不呆板）
+ */
+export function getStepDurationMs(step) {
+  if (!step) return 1650;
+  if (step.outcome === 'error') return 1200;
+  switch (step.shotType) {
+    case 'kill':
+      return 1300;
+    case 'volley':
+      return 1400;
+    case 'drop':
+      return 1550;
+    case 'drive':
+      return 1650;
+    case 'crosscourt':
+      return 1720;
+    case 'boast':
+      return 1850;
+    case 'lob':
+      return 2250;
+    default:
+      return 1650;
+  }
+}
+
+/**
+ * 將控制點折線以 Catmull-Rom 樣條曲線細分為絲滑弧線，消除手繪折角僵硬感
+ */
+export function buildSmoothCurvePoints(points = [], subdivisions = 4) {
+  if (!Array.isArray(points) || points.length <= 2) return points || [];
+  const out = [];
+  const n = points.length;
+  for (let i = 0; i < n - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(n - 1, i + 2)];
+    for (let s = 0; s < subdivisions; s += 1) {
+      const u = s / subdivisions;
+      const u2 = u * u;
+      const u3 = u2 * u;
+      const x =
+        0.5 *
+        (2 * p1.x +
+          (-p0.x + p2.x) * u +
+          (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 +
+          (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3);
+      const y =
+        0.5 *
+        (2 * p1.y +
+          (-p0.y + p2.y) * u +
+          (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 +
+          (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3);
+      out.push({
+        x: Math.max(4, Math.min(96, x)),
+        y: Math.max(8, Math.min(148, y)),
+      });
+    }
+  }
+  out.push(points[n - 1]);
+  return out;
+}
+
+/**
+ * 將手繪路徑自動銜接球員上一拍真實起點（避免換拍瞬移），並套用絲滑曲線取樣
+ */
+function samplePlayerMovement(startPt, endPt, customPath, t) {
+  if (Array.isArray(customPath) && customPath.length >= 2) {
+    const first = customPath[0];
+    const distFromStart = Math.hypot((first.x ?? 50) - startPt.x, (first.y ?? 85) - startPt.y);
+    const anchored = distFromStart > 3.5 ? [startPt, ...customPath] : customPath;
+    const smoothPts = anchored.length >= 3 ? buildSmoothCurvePoints(anchored, 4) : anchored;
+    const sampled = samplePolyline(smoothPts, t);
+    return { x: sampled.x, y: sampled.y };
+  }
+  return { x: lerp(startPt.x, endPt.x, t), y: lerp(startPt.y, endPt.y, t) };
+}
+
+/**
  * 計算動畫某一拍、某一進度 t (0..1) 下：球座標、球高度縮放（模擬高吊弧線）、雙方球員即時位置
+ * - 擊球方：短暫收拍隨揮 (0..0.10) 後順暢啟動回位，避免還沒打完就飄走
+ * - 接球方：短暫分腿反應 (0..0.08) 後加速衝刺到位迎球，帶動下一拍無縫銜接
  */
 export function interpolateRallyFrame(pattern, stepIndex = 0, t = 0) {
   const steps = pattern?.steps || [];
@@ -1191,25 +1272,27 @@ export function interpolateRallyFrame(pattern, stepIndex = 0, t = 0) {
   const p1Start = prevStep ? prevStep.p1End : (pattern.initialP1 || { x: 44, y: 86 });
   const p2Start = prevStep ? prevStep.p2End : (pattern.initialP2 || { x: 56, y: 86 });
 
-  // 平滑緩動（Ease-In-Out）讓球員跑動自然不僵硬；若教練有手繪自訂跑動路線 (p1Path / p2Path)，則嚴格沿著手繪路徑移動！
-  const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  const p1Sample = Array.isArray(step.p1Path) && step.p1Path.length >= 2
-    ? samplePolyline(step.p1Path, eased)
-    : null;
-  const p2Sample = Array.isArray(step.p2Path) && step.p2Path.length >= 2
-    ? samplePolyline(step.p2Path, eased)
-    : null;
-  const p1 = p1Sample
-    ? { x: p1Sample.x, y: p1Sample.y }
-    : { x: lerp(p1Start.x, step.p1End.x, eased), y: lerp(p1Start.y, step.p1End.y, eased) };
-  const p2 = p2Sample
-    ? { x: p2Sample.x, y: p2Sample.y }
-    : { x: lerp(p2Start.x, step.p2End.x, eased), y: lerp(p2Start.y, step.p2End.y, eased) };
+  const clampedT = Math.max(0, Math.min(1, t));
+  const smoothStep = (u) => u * u * (3 - 2 * u);
 
-  const ballSample = samplePolyline(step.ballPath, t);
+  // 擊球方：先完成 10% 隨揮動作，再流暢回位（到 96% 站穩）
+  const hitterRaw = Math.max(0, Math.min(1, (clampedT - 0.1) / 0.86));
+  const hitterProgress = smoothStep(hitterRaw);
+
+  // 接球方：0.07 秒反應分腿後加速啟動，於球抵達前平滑衝刺到位（保持連貫慣性不硬煞車）
+  const oppRaw = Math.max(0, Math.min(1, (clampedT - 0.07) / 0.93));
+  const oppProgress = 1 - Math.pow(1 - oppRaw, 2.2) * (1 - 0.25 * oppRaw);
+
+  const p1T = step.hitter === 1 ? hitterProgress : oppProgress;
+  const p2T = step.hitter === 2 ? hitterProgress : oppProgress;
+
+  const p1 = samplePlayerMovement(p1Start, step.p1End, step.p1Path, p1T);
+  const p2 = samplePlayerMovement(p2Start, step.p2End, step.p2Path, p2T);
+
+  const ballSample = samplePolyline(step.ballPath, clampedT);
   const arcFactor = SHOT_STYLE_META[step.shotType]?.arc ?? 0.25;
   // 拋物線視覺高度縮放（高吊球在中段明顯放大，模擬升空感）
-  const elevation = Math.sin(Math.PI * Math.max(0, Math.min(1, t))) * arcFactor;
+  const elevation = Math.sin(Math.PI * clampedT) * arcFactor;
   const scale = 1 + elevation * 0.9;
 
   return {

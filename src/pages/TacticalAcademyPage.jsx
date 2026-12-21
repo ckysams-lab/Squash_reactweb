@@ -102,6 +102,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
   const [draftOutcome, setDraftOutcome] = useState('normal'); // 'normal' | 'loose' | 'error' | 'winner'
   const [draftTip, setDraftTip] = useState('');
   const [draftSteps, setDraftSteps] = useState([]);
+  const [editingStepIdx, setEditingStepIdx] = useState(null); // 正在同步微調「後續跑位」的拍數索引（null = 最新一拍）
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   // 訂閱球隊自訂戰術庫
@@ -355,22 +356,67 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
       tip: draftTip.trim() || defaultTip,
     };
 
-    setDraftSteps((prev) => [...prev, newStep]);
+    setDraftSteps((prev) => {
+      const next = [...prev, newStep];
+      setEditingStepIdx(next.length - 1);
+      return next;
+    });
     setDraftHitter((h) => (h === 1 ? 2 : 1));
     setDraftOutcome('normal');
     setDraftP1Path([]);
     setDraftP2Path([]);
     setDraftTip('');
+    toast.success(`已新增第 ${draftSteps.length + 1} 拍！可直接手繪藍／紅方「後續跑位」同步綁定到此拍，或繼續點球場設下一拍。`);
   };
 
-  // 教練直接於 3D/2D 球場手繪完藍方 A 或紅方 B 的跑動路線
+  // 教練直接於 3D/2D 球場手繪完藍方 A 或紅方 B 的跑動路線：
+  // 若已有拍數，直接「同步綁定」至目前選取拍（預設最新一拍），讓擊球與後續跑位融為同一拍流暢播放！
   const handlePlayerPathDrawn = (who, pts) => {
+    const label = who === 'p1' ? '藍方 A' : '紅方 B';
+    if (draftSteps.length > 0) {
+      const targetIdx =
+        editingStepIdx !== null && editingStepIdx >= 0 && editingStepIdx < draftSteps.length
+          ? editingStepIdx
+          : draftSteps.length - 1;
+      const newEnd = pts[pts.length - 1];
+
+      setDraftSteps((prev) => {
+        const next = prev.map((step, i) => {
+          if (i !== targetIdx) return step;
+          return who === 'p1'
+            ? { ...step, p1Path: pts, p1End: newEnd }
+            : { ...step, p2Path: pts, p2End: newEnd };
+        });
+
+        // 若後面還有下一拍，且下一拍的擊球方正好是剛改完終點的球員，自動銜接下一拍球路起點避免瞬移
+        if (targetIdx + 1 < next.length) {
+          const following = next[targetIdx + 1];
+          const movedHitter = (who === 'p1' && following.hitter === 1) || (who === 'p2' && following.hitter === 2);
+          if (movedHitter && Array.isArray(following.ballPath) && following.ballPath.length >= 2) {
+            const targetPt = following.ballPath[following.ballPath.length - 1];
+            next[targetIdx + 1] = {
+              ...following,
+              ballPath:
+                following.outcome === 'error'
+                  ? [newEnd, following.ballPath[1], following.ballPath[2] || targetPt]
+                  : buildAutoBallWaypoints(newEnd, targetPt, following.shotType),
+            };
+          }
+        }
+        return next;
+      });
+      setEditingStepIdx(targetIdx);
+      setClickTool('shot');
+      toast.success(`已將${label}後續跑位同步綁定至第 ${targetIdx + 1} 拍（擊球與跑位將同步流暢播放）！`);
+      return;
+    }
+
     if (who === 'p1') {
       setDraftP1Path(pts);
-      toast.success(`已畫好藍方 A 跑動路線（${pts.length} 個路徑點）！可繼續畫紅方或點球場設落點。`);
+      toast.success(`已預繪藍方 A 跑動路線（${pts.length} 點），點球場設第 1 拍落點時會自動套用！`);
     } else if (who === 'p2') {
       setDraftP2Path(pts);
-      toast.success(`已畫好紅方 B 跑動路線（${pts.length} 個路徑點）！可繼續畫藍方或點球場設落點。`);
+      toast.success(`已預繪紅方 B 跑動路線（${pts.length} 點），點球場設第 1 拍落點時會自動套用！`);
     }
     setClickTool('shot');
   };
@@ -815,16 +861,21 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               onPlayerPathDrawn={handlePlayerPathDrawn}
               previewP1Path={draftP1Path}
               previewP2Path={draftP2Path}
+              focusStepIdx={editingStepIdx}
               interactiveHint={
                 clickTool === 'draw_p1'
-                  ? '✏️ 按住並拖曳球場，畫出「藍方 A」此拍的跑動路線！'
+                  ? draftSteps.length > 0
+                    ? `✏️ 按住拖曳球場，畫出第 ${(editingStepIdx ?? draftSteps.length - 1) + 1} 拍「藍方 A」擊球後的同步跑位！`
+                    : '✏️ 按住並拖曳球場，預繪第 1 拍「藍方 A」跑動路線！'
                   : clickTool === 'draw_p2'
-                  ? '✏️ 按住並拖曳球場，畫出「紅方 B」此拍的跑動路線！'
+                  ? draftSteps.length > 0
+                    ? `✏️ 按住拖曳球場，畫出第 ${(editingStepIdx ?? draftSteps.length - 1) + 1} 拍「紅方 B」擊球後的同步跑位！`
+                    : '✏️ 按住並拖曳球場，預繪第 1 拍「紅方 B」跑動路線！'
                   : clickTool === 'p1_start'
                   ? '點擊球場設定「藍方 A」初始站位'
                   : clickTool === 'p2_start'
                   ? '點擊球場設定「紅方 B」初始站位'
-                  : '點擊球場任意位置設定此拍「目標落點」（將套用已畫好的跑動路線）'
+                  : '點擊球場任意位置新增下一拍「目標落點」，再畫藍／紅方後續跑位即可同步流暢播放！'
               }
               onCourtClick={handleBuilderCourtClick}
             />
@@ -866,7 +917,13 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-700">點擊球場模式（第 {draftSteps.length + 1} 拍）</span>
+                <span className="text-xs font-black text-slate-700">
+                  {clickTool === 'draw_p1' || clickTool === 'draw_p2'
+                    ? draftSteps.length > 0
+                      ? `同步綁定後續跑位 → 第 ${(editingStepIdx ?? draftSteps.length - 1) + 1} 拍`
+                      : '預繪第 1 拍跑位路線'
+                    : `點擊球場模式（下一拍：第 ${draftSteps.length + 1} 拍）`}
+                </span>
                 <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
@@ -1022,7 +1079,13 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 {draftSteps.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setDraftSteps((prev) => prev.slice(0, -1))}
+                    onClick={() => {
+                      setDraftSteps((prev) => {
+                        const next = prev.slice(0, -1);
+                        setEditingStepIdx(next.length > 0 ? next.length - 1 : null);
+                        return next;
+                      });
+                    }}
                     className="text-amber-600 hover:text-amber-700 flex items-center gap-1"
                   >
                     <Undo2 size={13} /> 撤銷最後一拍
@@ -1030,15 +1093,41 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 )}
               </div>
               {draftSteps.length > 0 && (
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {draftSteps.map((s, idx) => (
-                    <div key={idx} className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex items-center justify-between">
-                      <span className="font-bold text-slate-800">
-                        #{idx + 1} {s.hitter === 1 ? '藍方 A' : '紅方 B'} · {s.shotName}
-                      </span>
-                      <span className="text-[10px] text-slate-400 truncate max-w-[45%]">{s.tip}</span>
-                    </div>
-                  ))}
+                <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                  {draftSteps.map((s, idx) => {
+                    const isSelected = (editingStepIdx ?? draftSteps.length - 1) === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setEditingStepIdx(idx)}
+                        className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 transition-all ${
+                          isSelected
+                            ? 'bg-blue-50/90 border-blue-400 ring-1 ring-blue-200'
+                            : 'bg-slate-50 border-slate-200/80 hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-slate-800 truncate">
+                            #{idx + 1} {s.hitter === 1 ? '藍方 A' : '紅方 B'} · {s.shotName}
+                          </span>
+                          {Array.isArray(s.p1Path) && s.p1Path.length >= 2 && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[9px] font-black shrink-0">
+                              藍跑位
+                            </span>
+                          )}
+                          {Array.isArray(s.p2Path) && s.p2Path.length >= 2 && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black shrink-0">
+                              紅跑位
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {isSelected ? '編輯跑位中' : '點選改跑位'}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -7,6 +7,8 @@ import {
   T_POINT,
   SHOT_STYLE_META,
   interpolateRallyFrame,
+  getStepDurationMs,
+  buildSmoothCurvePoints,
 } from './patterns';
 import {
   VIEW3D_W,
@@ -65,7 +67,6 @@ export async function exportPatternToVideo({ pattern, is3D = true, courtSkin = '
 
   const isPsa = courtSkin === 'psa';
   const fps = 30;
-  const framesPerStep = 45; // 1.5 秒/拍
 
   const drawFrame = (stepIdx, t) => {
     const frame = interpolateRallyFrame(pattern, stepIdx, t);
@@ -130,6 +131,26 @@ export async function exportPatternToVideo({ pattern, is3D = true, courtSkin = '
       drawLine3(map3(0, 0, WALL_SERVICE_Z), map3(100, 0, WALL_SERVICE_Z));
       drawLine3(map3(0, SHORT_LINE_Y, 0), map3(100, SHORT_LINE_Y, 0));
       drawLine3(map3(50, SHORT_LINE_Y, 0), map3(50, COURT_H, 0));
+
+      // 若此拍有自訂雙人跑動路線，在地板繪製平滑導引弧線
+      const drawFloorPath3 = (pts, strokeColor) => {
+        if (!Array.isArray(pts) || pts.length < 2) return;
+        const smooth = buildSmoothCurvePoints(pts, 4);
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        smooth.forEach((pt, idx) => {
+          const p = map3(pt.x, pt.y, 0);
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawFloorPath3(frame.step?.p1Path, 'rgba(59,130,246,0.75)');
+      drawFloorPath3(frame.step?.p2Path, 'rgba(244,63,94,0.75)');
 
       // 3D 球路尾跡
       const trail = frame.ball.trail || [];
@@ -197,6 +218,25 @@ export async function exportPatternToVideo({ pattern, is3D = true, courtSkin = '
       ctx.lineTo(ox + cw / 2, oy + ch);
       ctx.stroke();
 
+      const drawFloorPath2 = (pts, strokeColor) => {
+        if (!Array.isArray(pts) || pts.length < 2) return;
+        const smooth = buildSmoothCurvePoints(pts, 4);
+        ctx.save();
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        smooth.forEach((pt, idx) => {
+          const p = map2(pt);
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+      };
+      drawFloorPath2(frame.step?.p1Path, 'rgba(59,130,246,0.75)');
+      drawFloorPath2(frame.step?.p2Path, 'rgba(244,63,94,0.75)');
+
       const trail = frame.ball.trail || [];
       if (trail.length > 1) {
         ctx.beginPath();
@@ -251,8 +291,10 @@ export async function exportPatternToVideo({ pattern, is3D = true, courtSkin = '
 
   recorder.start();
   for (let s = 0; s < steps.length; s += 1) {
-    for (let f = 0; f <= framesPerStep; f += 1) {
-      drawFrame(s, f / framesPerStep);
+    const stepFrames = Math.max(24, Math.round((getStepDurationMs(steps[s]) / 1000) * fps));
+    const endFrame = s === steps.length - 1 ? stepFrames : stepFrames - 1;
+    for (let f = 0; f <= endFrame; f += 1) {
+      drawFrame(s, f / stepFrames);
       // eslint-disable-next-line no-await-in-loop
       await new Promise((r) => setTimeout(r, 1000 / fps));
     }
