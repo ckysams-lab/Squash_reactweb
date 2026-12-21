@@ -20,6 +20,7 @@ import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreM
 import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
+import { VenueTvBoardModal } from '../features/league/components/VenueTvBoardModal';
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
@@ -71,6 +72,7 @@ export default function LeaguePage({
   const [matchStatusFilter, setMatchStatusFilter] = useState('ALL');
   const [rrDisplayMode, setRrDisplayMode] = useState('standings'); // 'standings' | 'matrix'
   const [showBracketGenerator, setShowBracketGenerator] = useState(false);
+  const [venueTvOpen, setVenueTvOpen] = useState(false);
 
   const [isTeamEvent, setIsTeamEvent] = useState(false);
   const [teamSize, setTeamSize] = useState(3);
@@ -1189,13 +1191,16 @@ export default function LeaguePage({
           onExportCsv={handleExportTournamentCsv}
           onCopyWhatsApp={handleCopyWhatsAppSummary}
           onPrintOrderOfPlay={handlePrintOrderOfPlay}
+          onOpenVenueTv={() => setVenueTvOpen(true)}
           onAdvancePoolsToKnockout={role === 'admin' && viewMode === 'league' ? handleAdvancePoolsToKnockout : null}
+          myPlayerName={role === 'student' ? currentUserInfo?.name || '' : ''}
         />
       )}
 
       {viewMode === 'orderOfPlay' ? (
         <OrderOfPlayBoard
           matches={filteredOrderOfPlayMatches}
+          allLeagueMatches={leagueMatches}
           liveMatches={liveBracketMatches}
           role={role}
           onScoreMatch={handleScoreUpdateIntercept}
@@ -1689,6 +1694,13 @@ export default function LeaguePage({
               />
           </div>
       )}
+      <VenueTvBoardModal
+        open={venueTvOpen}
+        onClose={() => setVenueTvOpen(false)}
+        tournamentName={viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament || '壁球聯賽')}
+        matches={activeScopeMatches}
+        liveMatches={liveBracketMatches}
+      />
     </div>
   );
 }

@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import {
   Camera, Upload, Play, Pause, RotateCcw, Download, Loader2,
   CheckCircle2, AlertTriangle, XCircle, FlipHorizontal2, Video, Activity, SkipBack, SkipForward,
-  Save, TrendingUp, Zap, Trash2, User
+  Save, TrendingUp, Zap, Trash2, User, Columns2, PenTool, Eraser, X
 } from 'lucide-react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
@@ -15,6 +15,7 @@ import {
   smoothLandmarksEMA,
   analyzeSquashSwingFrame,
   summarizeSwingSession,
+  scoreSingleSwingEvent,
 } from '../features/swing/biomechanics';
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -61,6 +62,7 @@ export default function SquashSwingAnalyzer({
   const [playbackRate, setPlaybackRate] = useState(0.5);
   const [isPlaying, setIsPlaying] = useState(false);
   const [videoUrl, setVideoUrl] = useState('');
+  const [refVideoUrl, setRefVideoUrl] = useState(''); // 並排對比參考影片（職業選手或自己先前影片）
   const [cameraActive, setCameraActive] = useState(false);
 
   const [engineStatus, setEngineStatus] = useState('loading'); // 'loading' | 'ready' | 'error'
@@ -68,6 +70,12 @@ export default function SquashSwingAnalyzer({
   const [liveMetrics, setLiveMetrics] = useState(null);
   const [sessionReport, setSessionReport] = useState(() => summarizeSwingSession([]));
   const [peakSnapshotUrl, setPeakSnapshotUrl] = useState('');
+  const [detectedSwings, setDetectedSwings] = useState([]); // [{ id, index, timeSec, score, speed, knee }]
+
+  // 擊球定格紅筆標註狀態
+  const [annotateMode, setAnnotateMode] = useState(false);
+  const [annotateStrokes, setAnnotateStrokes] = useState([]); // [[{x,y},...]]
+  const [activeAnnoStroke, setActiveAnnoStroke] = useState(null);
 
   // 雲端學員檔案綁定與歷史進步紀錄
   const [selectedStudentId, setSelectedStudentId] = useState(() =>
@@ -78,12 +86,15 @@ export default function SquashSwingAnalyzer({
   const [historyRecords, setHistoryRecords] = useState([]);
 
   const videoRef = useRef(null);
+  const refVideoRef = useRef(null);
   const canvasRef = useRef(null);
+  const annoSvgRef = useRef(null);
   const landmarkerRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
   const lastVideoTimeRef = useRef(-1);
   const lastTsRef = useRef(0);
+  const lastSwingDetectMsRef = useRef(0);
   const prevWristRef = useRef(null);
   const smoothedLandmarksRef = useRef(null);
   const wristTrailRef = useRef([]);
@@ -199,8 +210,9 @@ export default function SquashSwingAnalyzer({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       stopCamera();
       if (videoUrl) URL.revokeObjectURL(videoUrl);
+      if (refVideoUrl) URL.revokeObjectURL(refVideoUrl);
     };
-  }, [stopCamera, videoUrl]);
+  }, [stopCamera, videoUrl, refVideoUrl]);
 
   // 繪製 33 點骨架、持拍手腕揮拍軌跡與膝蓋角度
   const drawOverlay = useCallback((landmarks, metrics) => {
@@ -335,6 +347,24 @@ export default function SquashSwingAnalyzer({
       }
       drawOverlay(landmarks, metrics);
 
+      // ⚡ 多拍揮拍自動切分偵測（揮速 >= 3.2 且間隔 >= 650ms 記錄為獨立一拍，點擊即可秒跳該拍）
+      if (metrics && metrics.wristSpeed >= 3.2 && nowMs - lastSwingDetectMsRef.current > 650) {
+        lastSwingDetectMsRef.current = nowMs;
+        const singleScore = scoreSingleSwingEvent(metrics, shotModeRef.current);
+        const tSec = sourceMode === 'video' ? +(video.currentTime || 0).toFixed(1) : null;
+        setDetectedSwings((prev) => [
+          ...prev.slice(-11),
+          {
+            id: `${nowMs}`,
+            index: prev.length + 1,
+            timeSec: tSec,
+            score: singleScore,
+            speed: metrics.wristSpeed,
+            knee: metrics.frontKneeDeg,
+          },
+        ]);
+      }
+
       // ⚡ 自動捕捉「擊球最高峰瞬間」定格縮圖（免手動拉進度條找擊球瞬間！）
       if (metrics && metrics.wristSpeed >= 2.2 && metrics.wristSpeed > peakSpeedRef.current + 0.15) {
         peakSpeedRef.current = metrics.wristSpeed;
@@ -377,10 +407,13 @@ export default function SquashSwingAnalyzer({
     };
   }, [engineStatus, cameraActive, sourceMode, isPlaying, runPoseOnCurrentFrame]);
 
-  // 切換播放倍速
+  // 切換播放倍速（同步套用到並排對比影片）
   useEffect(() => {
     if (videoRef.current && sourceMode === 'video') {
       videoRef.current.playbackRate = playbackRate;
+    }
+    if (refVideoRef.current && sourceMode === 'video') {
+      refVideoRef.current.playbackRate = playbackRate;
     }
   }, [playbackRate, sourceMode]);
 
@@ -390,7 +423,11 @@ export default function SquashSwingAnalyzer({
     wristTrailRef.current = [];
     sessionFramesRef.current = [];
     peakSpeedRef.current = 0;
+    lastSwingDetectMsRef.current = 0;
     setPeakSnapshotUrl('');
+    setDetectedSwings([]);
+    setAnnotateStrokes([]);
+    setActiveAnnoStroke(null);
     setLiveMetrics(null);
     setSessionReport(summarizeSwingSession([], shotModeRef.current));
     if (canvasRef.current) {
@@ -489,17 +526,30 @@ export default function SquashSwingAnalyzer({
     toast.success('影片已載入！按播放或切換 0.25x 慢動作開始 AI 骨架分析。');
   };
 
+  const handleRefVideoFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (refVideoUrl) URL.revokeObjectURL(refVideoUrl);
+    setRefVideoUrl(URL.createObjectURL(file));
+    toast.success('已載入並排對比參考影片！播放與慢動作倍速將自動同步。');
+  };
+
   const handleTogglePlay = async () => {
     const video = videoRef.current;
     if (!video || !videoUrl) return;
     if (video.paused) {
       video.playbackRate = playbackRate;
       await video.play();
+      if (refVideoRef.current && refVideoUrl) {
+        refVideoRef.current.playbackRate = playbackRate;
+        refVideoRef.current.play().catch(() => {});
+      }
       setIsPlaying(true);
     } else {
       video.pause();
+      if (refVideoRef.current) refVideoRef.current.pause();
       setIsPlaying(false);
-      setSessionReport(summarizeSwingSession(sessionFramesRef.current));
+      setSessionReport(summarizeSwingSession(sessionFramesRef.current, shotModeRef.current));
     }
   };
 
@@ -507,9 +557,64 @@ export default function SquashSwingAnalyzer({
     const video = videoRef.current;
     if (!video || !videoUrl) return;
     video.pause();
+    if (refVideoRef.current) {
+      refVideoRef.current.pause();
+      refVideoRef.current.currentTime = Math.max(0, Math.min(refVideoRef.current.duration || 0, refVideoRef.current.currentTime + deltaSec));
+    }
     setIsPlaying(false);
     video.currentTime = Math.max(0, Math.min(video.duration || 0, video.currentTime + deltaSec));
     setTimeout(() => runPoseOnCurrentFrame(), 90);
+  };
+
+  const handleJumpToSwing = (timeSec) => {
+    const video = videoRef.current;
+    if (!video || timeSec === null || timeSec === undefined) return;
+    video.pause();
+    if (refVideoRef.current) refVideoRef.current.pause();
+    setIsPlaying(false);
+    video.currentTime = Math.max(0, timeSec - 0.15);
+    setTimeout(() => runPoseOnCurrentFrame(), 90);
+  };
+
+  // 定格圖紅筆標註事件
+  const getAnnoPt = (e) => {
+    if (!annoSvgRef.current) return null;
+    const rect = annoSvgRef.current.getBoundingClientRect();
+    return {
+      x: +(((e.clientX - rect.left) / rect.width) * 100).toFixed(2),
+      y: +(((e.clientY - rect.top) / rect.height) * 100).toFixed(2),
+    };
+  };
+
+  const handleDownloadAnnotatedPeak = () => {
+    if (!peakSnapshotUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = Math.max(3, img.width * 0.008);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      annotateStrokes.forEach((stroke) => {
+        if (stroke.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo((stroke[0].x / 100) * c.width, (stroke[0].y / 100) * c.height);
+        for (let i = 1; i < stroke.length; i += 1) {
+          ctx.lineTo((stroke[i].x / 100) * c.width, (stroke[i].y / 100) * c.height);
+        }
+        ctx.stroke();
+      });
+      const a = document.createElement('a');
+      a.href = c.toDataURL('image/png');
+      a.download = `squash_swing_annotated_${new Date().toISOString().slice(0, 10)}.png`;
+      a.click();
+      toast.success('已下載紅筆標註定格圖，可直接傳給學員！');
+    };
+    img.src = peakSnapshotUrl;
   };
 
   // 下載目前畫面＋骨架分析截圖 PNG
@@ -643,54 +748,105 @@ export default function SquashSwingAnalyzer({
           </div>
         )}
 
-        {/* 影像＋骨架疊加容器 */}
-        <div className="relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 aspect-[4/3] flex items-center justify-center">
-          <video
-            ref={videoRef}
-            src={sourceMode === 'video' ? videoUrl || undefined : undefined}
-            playsInline
-            muted
-            loop
-            onEnded={() => {
-              setIsPlaying(false);
-              setSessionReport(summarizeSwingSession(sessionFramesRef.current));
-            }}
-            className={`w-full h-full object-contain ${sourceMode === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
-          />
-          <canvas
-            ref={canvasRef}
-            className={`absolute inset-0 w-full h-full object-contain pointer-events-none ${
-              sourceMode === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''
-            }`}
-          />
+        {/* 影像＋骨架疊加容器（載入對比影片時自動切換左右並排雙畫面） */}
+        <div className={sourceMode === 'video' && refVideoUrl ? 'grid grid-cols-2 gap-2' : ''}>
+          <div className="relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 aspect-[4/3] flex items-center justify-center">
+            <video
+              ref={videoRef}
+              src={sourceMode === 'video' ? videoUrl || undefined : undefined}
+              playsInline
+              muted
+              loop
+              onEnded={() => {
+                setIsPlaying(false);
+                setSessionReport(summarizeSwingSession(sessionFramesRef.current, shotModeRef.current));
+              }}
+              className={`w-full h-full object-contain ${sourceMode === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
+            />
+            <canvas
+              ref={canvasRef}
+              className={`absolute inset-0 w-full h-full object-contain pointer-events-none ${
+                sourceMode === 'camera' && facingMode === 'user' ? 'scale-x-[-1]' : ''
+              }`}
+            />
+            {sourceMode === 'video' && refVideoUrl && (
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-blue-600/90 text-white text-[10px] font-black">
+                學員 AI 骨架
+              </span>
+            )}
 
-          {/* 尚未載入影片或未啟動鏡頭的引導層 */}
-          {((sourceMode === 'video' && !videoUrl) || (sourceMode === 'camera' && !cameraActive)) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-950/85">
-              <Activity size={34} className="text-blue-400" />
-              <div className="text-sm font-black text-white">
-                {sourceMode === 'video' ? '上傳 5–10 秒壁球揮拍影片（建議側面拍攝）' : '開啟手機或電腦鏡頭即時偵測揮拍姿勢'}
+            {/* 尚未載入影片或未啟動鏡頭的引導層 */}
+            {((sourceMode === 'video' && !videoUrl) || (sourceMode === 'camera' && !cameraActive)) && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-950/85">
+                <Activity size={34} className="text-blue-400" />
+                <div className="text-sm font-black text-white">
+                  {sourceMode === 'video' ? '上傳 5–10 秒壁球揮拍影片（建議側面拍攝）' : '開啟手機或電腦鏡頭即時偵測揮拍姿勢'}
+                </div>
+                <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
+                  影片與鏡頭畫面 100% 留在本機運算，不會上傳至任何伺服器。支援 0.25x 慢動作逐幀檢視引拍、側身與弓箭步角度。
+                </p>
+                {sourceMode === 'video' ? (
+                  <label className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
+                    <Upload size={14} /> 選擇手機／電腦影片
+                    <input type="file" accept="video/*" onChange={handleVideoFileChange} className="hidden" />
+                  </label>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartCamera(facingMode)}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-2 shadow-lg"
+                  >
+                    <Camera size={14} /> 啟動鏡頭
+                  </button>
+                )}
               </div>
-              <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-                影片與鏡頭畫面 100% 留在本機運算，不會上傳至任何伺服器。支援 0.25x 慢動作逐幀檢視引拍、側身與弓箭步角度。
-              </p>
-              {sourceMode === 'video' ? (
-                <label className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
-                  <Upload size={14} /> 選擇手機／電腦影片
-                  <input type="file" accept="video/*" onChange={handleVideoFileChange} className="hidden" />
-                </label>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => handleStartCamera(facingMode)}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black flex items-center gap-2 shadow-lg"
-                >
-                  <Camera size={14} /> 啟動鏡頭
-                </button>
-              )}
+            )}
+          </div>
+
+          {sourceMode === 'video' && refVideoUrl && (
+            <div className="relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-indigo-700 aspect-[4/3] flex items-center justify-center">
+              <video ref={refVideoRef} src={refVideoUrl} playsInline muted loop className="w-full h-full object-contain" />
+              <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-indigo-600/90 text-white text-[10px] font-black">
+                對比參考影片
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  URL.revokeObjectURL(refVideoUrl);
+                  setRefVideoUrl('');
+                }}
+                className="absolute top-2 right-2 p-1 rounded-lg bg-slate-900/80 text-white hover:bg-rose-600"
+                title="關閉對比影片"
+              >
+                <X size={12} />
+              </button>
             </div>
           )}
         </div>
+
+        {/* ⚡ 多拍揮拍自動切分列表（點哪一拍就秒跳該拍擊球瞬間！） */}
+        {detectedSwings.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+            <div className="text-[10px] font-black text-slate-500 flex items-center gap-1">
+              <Zap size={11} className="text-amber-500" />
+              自動偵測揮拍（共 {detectedSwings.length} 拍{sourceMode === 'video' ? ' · 點擊可秒跳該拍瞬間' : ''}）
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {detectedSwings.map((sw) => (
+                <button
+                  key={sw.id}
+                  type="button"
+                  onClick={() => handleJumpToSwing(sw.timeSec)}
+                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[11px] font-black text-slate-700 flex items-center gap-1 transition-all"
+                >
+                  <span className="text-blue-600">#{sw.index}</span>
+                  <span>{sw.score}分</span>
+                  {sw.timeSec !== null && <span className="text-[10px] text-slate-400 font-mono">@{sw.timeSec}s</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 底部控制列：影片慢動作／逐幀微調 OR 鏡頭前後切換 */}
         {sourceMode === 'video' ? (
@@ -738,6 +894,10 @@ export default function SquashSwingAnalyzer({
                   {r}x
                 </button>
               ))}
+              <label className="px-2.5 py-1.5 rounded-lg text-[11px] font-black bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer flex items-center gap-1">
+                <Columns2 size={12} /> 並排對比
+                <input type="file" accept="video/*" onChange={handleRefVideoFileChange} className="hidden" />
+              </label>
               <label className="px-3 py-1.5 rounded-lg text-[11px] font-black bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer flex items-center gap-1">
                 <Upload size={12} /> 換片
                 <input type="file" accept="video/*" onChange={handleVideoFileChange} className="hidden" />
@@ -879,26 +1039,96 @@ export default function SquashSwingAnalyzer({
             ))}
           </div>
 
-          {/* ⚡ 自動捕捉擊球最高峰瞬間定格 */}
+          {/* ⚡ 自動捕捉擊球最高峰瞬間定格 ＋ 教練紅筆標註 */}
           {peakSnapshotUrl && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-black text-amber-700 flex items-center gap-1">
-                  <Zap size={13} className="text-amber-500" /> 自動捕捉擊球瞬間（峰值揮速 {sessionReport.peakWristSpeed}）
+                  <Zap size={13} className="text-amber-500" /> 自動捕捉擊球瞬間（峰值 {sessionReport.peakWristSpeed}）
                 </span>
-                <a
-                  href={peakSnapshotUrl}
-                  download={`peak_impact_${new Date().toISOString().slice(0, 10)}.jpg`}
-                  className="text-[11px] font-black text-blue-600 hover:underline flex items-center gap-1"
-                >
-                  <Download size={11} /> 下載定格
-                </a>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setAnnotateMode((v) => !v)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-black flex items-center gap-1 border ${
+                      annotateMode ? 'bg-rose-600 text-white border-rose-600' : 'bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <PenTool size={11} /> {annotateMode ? '畫筆中' : '紅筆標註'}
+                  </button>
+                  {annotateStrokes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAnnotateStrokes([])}
+                      className="px-2 py-1 rounded-lg text-[10px] font-black bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 flex items-center gap-1"
+                    >
+                      <Eraser size={11} /> 清除
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDownloadAnnotatedPeak}
+                    className="px-2 py-1 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center gap-1"
+                  >
+                    <Download size={11} /> 下載
+                  </button>
+                </div>
               </div>
-              <img
-                src={peakSnapshotUrl}
-                alt="Peak swing impact frame"
-                className="w-full rounded-xl border border-slate-200 object-contain max-h-48 bg-slate-950"
-              />
+              <div className="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-950">
+                <img
+                  src={peakSnapshotUrl}
+                  alt="Peak swing impact frame"
+                  className="w-full object-contain max-h-52 select-none pointer-events-none"
+                />
+                <svg
+                  ref={annoSvgRef}
+                  viewBox="0 0 100 100"
+                  preserveAspectRatio="none"
+                  onPointerDown={(e) => {
+                    if (!annotateMode) return;
+                    const pt = getAnnoPt(e);
+                    if (!pt) return;
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    setActiveAnnoStroke([pt]);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!annotateMode || !activeAnnoStroke) return;
+                    const pt = getAnnoPt(e);
+                    if (!pt) return;
+                    setActiveAnnoStroke((prev) => (prev ? [...prev, pt] : null));
+                  }}
+                  onPointerUp={() => {
+                    if (!annotateMode || !activeAnnoStroke) return;
+                    if (activeAnnoStroke.length > 1) setAnnotateStrokes((prev) => [...prev, activeAnnoStroke]);
+                    setActiveAnnoStroke(null);
+                  }}
+                  className={`absolute inset-0 w-full h-full ${
+                    annotateMode ? 'pointer-events-auto cursor-crosshair touch-none' : 'pointer-events-none'
+                  }`}
+                >
+                  {annotateStrokes.map((st, idx) => (
+                    <polyline
+                      key={idx}
+                      points={st.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
+                      stroke="#f43f5e"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ))}
+                  {activeAnnoStroke && (
+                    <polyline
+                      points={activeAnnoStroke.map((p) => `${p.x},${p.y}`).join(' ')}
+                      fill="none"
+                      stroke="#f43f5e"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
+                </svg>
+              </div>
             </div>
           )}
 

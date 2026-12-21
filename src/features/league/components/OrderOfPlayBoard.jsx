@@ -1,10 +1,11 @@
 // src/features/league/components/OrderOfPlayBoard.jsx — 專業球場時間表 (Order of Play + 撞場偵測 + 一鍵無衝突自動排場)
 import React, { useState } from 'react';
-import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio, AlertTriangle, Wand2, Loader2, CheckCircle2 } from 'lucide-react';
-import { buildOrderOfPlay, detectScheduleConflicts } from '../model';
+import { Clock, MapPin, PlayCircle, Edit3, Trophy, Radio, AlertTriangle, Wand2, Loader2, CheckCircle2, Swords } from 'lucide-react';
+import { buildOrderOfPlay, detectScheduleConflicts, computePairwiseH2H } from '../model';
 
 export function OrderOfPlayBoard({
   matches = [],
+  allLeagueMatches = [],
   liveMatches = [],
   role,
   onScoreMatch,
@@ -188,6 +189,15 @@ export function OrderOfPlayBoard({
                     )}
 
                     <div className="space-y-1.5">
+                      {!isDone && m.player1Id && m.player2Id && (() => {
+                        const h2h = computePairwiseH2H(allLeagueMatches.length > 0 ? allLeagueMatches : matches, m.player1Id, m.player2Id);
+                        if (h2h.total === 0) return null;
+                        return (
+                          <div className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-[10px] font-black flex items-center gap-1">
+                            <Swords size={11} /> 歷史交手 H2H：{m.player1Name} {h2h.p1Wins} 勝 - {h2h.p2Wins} 勝 {m.player2Name}
+                          </div>
+                        );
+                      })()}
                       {!isDone && m.p1CheckedIn && m.p2CheckedIn && (
                         <div className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[10px] font-black flex items-center gap-1">
                           <CheckCircle2 size={12} /> 雙方已報到・可立即開打

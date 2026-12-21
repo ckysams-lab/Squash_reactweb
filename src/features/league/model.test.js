@@ -4,7 +4,7 @@ import {
   computeTournamentStandings, computeTeamLineupResult, buildSeedOrder, bracketSizeFor,
   computeTournamentProgress, parseGameScoresSummary, buildHeadToHeadMatrix, buildOrderOfPlay, buildTournamentExportCsv,
   computeAllLeagueTables, detectScheduleConflicts, autoScheduleMatches, buildTournamentWhatsAppSummary,
-  buildKnockoutSeedsFromPools,
+  buildKnockoutSeedsFromPools, computePairwiseH2H,
 } from './model';
 
 describe('addMins', () => {
@@ -188,5 +188,12 @@ describe('Pro tournament helpers', () => {
       'Group B': [{ id: 'b1', name: 'B1', leaguePoints: 6, pointsDiff: 4 }, { id: 'b2', name: 'B2', leaguePoints: 3, pointsDiff: 0 }],
     }, 2);
     expect(seeds.map((s) => s.id)).toEqual(['a1', 'b1', 'a2', 'b2']);
+
+    const h2h = computePairwiseH2H([
+      { status: 'completed', player1Id: 'a1', player2Id: 'b2', winnerId: 'a1' },
+      { status: 'completed', player1Id: 'b2', player2Id: 'a1', winnerId: 'b2' },
+      { status: 'completed', player1Id: 'a1', player2Id: 'b2', winnerId: 'a1' },
+    ], 'a1', 'b2');
+    expect(h2h).toEqual({ total: 3, p1Wins: 2, p2Wins: 1 });
   });
 });

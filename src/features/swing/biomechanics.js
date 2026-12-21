@@ -277,3 +277,17 @@ export function summarizeSwingSession(frames = [], shotMode = 'fh') {
     tips,
   };
 }
+
+/**
+ * 評估單一揮拍峰值事件的即時單拍評分 (0..100)，供多拍自動切分列表使用
+ */
+export function scoreSingleSwingEvent(metrics, shotMode = 'fh') {
+  if (!metrics) return 0;
+  const mode = getSwingShotMode(shotMode);
+  const prepPts = (metrics.wristAboveShoulderRatio ?? -1) >= mode.prepMin ? 25 : (metrics.wristAboveShoulderRatio ?? -1) >= -0.1 ? 18 : 10;
+  const stancePts = (metrics.sideOnAngleDeg || 0) >= mode.sideMin ? 25 : (metrics.sideOnAngleDeg || 0) >= 24 ? 17 : 10;
+  const knee = metrics.frontKneeDeg || 180;
+  const lungePts = knee >= mode.kneeMin && knee <= mode.kneeMax ? 25 : knee <= mode.kneeMax + 14 ? 17 : 10;
+  const speedPts = (metrics.wristSpeed || 0) >= 4.5 ? 25 : (metrics.wristSpeed || 0) >= 2.8 ? 19 : 12;
+  return prepPts + stancePts + lungePts + speedPts;
+}

@@ -809,3 +809,24 @@ export const buildKnockoutSeedsFromPools = (standingsByGroup = {}, topNPerGroup 
   }
   return qualifiers;
 };
+
+/**
+ * 計算兩名選手在全系統所有已完賽聯賽／大賽中的歷史交手紀錄 (Head-to-Head)
+ */
+export const computePairwiseH2H = (allMatches = [], p1Id, p2Id) => {
+  if (!p1Id || !p2Id || p1Id === 'BYE' || p2Id === 'BYE') {
+    return { total: 0, p1Wins: 0, p2Wins: 0 };
+  }
+  let p1Wins = 0;
+  let p2Wins = 0;
+  (allMatches || []).forEach((m) => {
+    if (!m || m.status !== 'completed') return;
+    const isPair =
+      (m.player1Id === p1Id && m.player2Id === p2Id) ||
+      (m.player1Id === p2Id && m.player2Id === p1Id);
+    if (!isPair) return;
+    if (m.winnerId === p1Id) p1Wins += 1;
+    else if (m.winnerId === p2Id) p2Wins += 1;
+  });
+  return { total: p1Wins + p2Wins, p1Wins, p2Wins };
+};

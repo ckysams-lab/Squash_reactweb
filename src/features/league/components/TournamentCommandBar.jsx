@@ -1,6 +1,6 @@
 // src/features/league/components/TournamentCommandBar.jsx — 專業賽事進度儀表板與篩選列
 import React from 'react';
-import { Search, Download, Radio, CheckCircle2, Clock, Swords, Copy, Printer, AlertTriangle, Trophy } from 'lucide-react';
+import { Search, Download, Radio, CheckCircle2, Clock, Swords, Copy, Printer, AlertTriangle, Trophy, Monitor, User } from 'lucide-react';
 import { computeTournamentProgress, detectScheduleConflicts } from '../model';
 
 export function TournamentCommandBar({
@@ -14,6 +14,8 @@ export function TournamentCommandBar({
   onCopyWhatsApp,
   onPrintOrderOfPlay,
   onAdvancePoolsToKnockout,
+  onOpenVenueTv,
+  myPlayerName = '',
 }) {
   const progress = computeTournamentProgress(matches, liveMatches);
   const { conflictCount } = detectScheduleConflicts(matches);
@@ -89,6 +91,16 @@ export function TournamentCommandBar({
                   <Printer size={12} /> A4 賽程
                 </button>
               )}
+              {onOpenVenueTv && (
+                <button
+                  type="button"
+                  onClick={onOpenVenueTv}
+                  className="py-1.5 px-2.5 bg-indigo-600 text-white rounded-xl text-[11px] font-black hover:bg-indigo-700 transition-all flex items-center justify-center gap-1"
+                  title="開啟全螢幕 PSA 賽場電視牆計分看板"
+                >
+                  <Monitor size={12} /> 電視牆
+                </button>
+              )}
               {onExportCsv && (
                 <button
                   type="button"
@@ -116,15 +128,30 @@ export function TournamentCommandBar({
 
       {/* 下排：選手搜尋與狀態快速篩選 */}
       <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜尋選手姓名、組別或場地..."
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 focus:bg-white transition-all"
-          />
+        <div className="flex items-center gap-2 flex-1 max-w-lg">
+          <div className="relative flex-1">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜尋選手姓名、組別或場地..."
+              className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500 focus:bg-white transition-all"
+            />
+          </div>
+          {myPlayerName && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery(searchQuery === myPlayerName ? '' : myPlayerName)}
+              className={`px-3 py-2.5 rounded-xl text-xs font-black border shrink-0 flex items-center gap-1 transition-all ${
+                searchQuery === myPlayerName
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
+              }`}
+            >
+              <User size={13} /> 我的賽程
+            </button>
+          )}
         </div>
 
         <div className="flex bg-slate-100 p-1 rounded-xl self-start sm:self-auto">
