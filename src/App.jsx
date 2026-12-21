@@ -58,6 +58,7 @@ const FinancialPage = lazy(() => import('./pages/FinancialPage'));
 const TrainingClassesPage = lazy(() => import('./pages/TrainingClassesPage'));
 const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const PlatformAdminPage = lazy(() => import('./pages/PlatformAdminPage'));
 const MyDashboardPage = lazy(() => import('./pages/MyDashboardPage'));
 const TacticalAcademyPage = lazy(() => import('./pages/TacticalAcademyPage'));
 
@@ -88,7 +89,7 @@ function MainApp() {
   } = useFirebaseData();
 
   const {
-    user, role, appId, currentUserInfo, setCurrentUserInfo,
+    user, role, appId, switchTenant, isSuperAdmin, currentUserInfo, setCurrentUserInfo,
     loading, showLoginModal, handleLogin, handleLogout
   } = useAuthSession({ students, toast, navigate });
 
@@ -1161,7 +1162,7 @@ function MainApp() {
 
   return (
     <>
-      {showLoginModal && <LoginScreen onLogin={handleLogin} systemConfig={systemConfig} />}
+      {showLoginModal && <LoginScreen onLogin={handleLogin} systemConfig={systemConfig} appId={appId} onSwitchTenant={switchTenant} />}
 
       {showAwardModal && studentToAward && (
         <div className="fixed inset-0 z-[400] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={() => setShowAwardModal(false)}>
@@ -1219,6 +1220,7 @@ function MainApp() {
 
       <AppShell
         role={role}
+        isSuperAdmin={isSuperAdmin}
         permissions={permissions}
         staffProfile={staffProfile}
         currentUserInfo={currentUserInfo}
@@ -1374,6 +1376,7 @@ function MainApp() {
               <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/financial" element={role === 'admin' && permissions.canViewFinance ? <FinancialPage appId={appId} /> : <Navigate to="/dashboard" />} />
               <Route path="/admin/settings" element={role === 'admin' && permissions.canManageSettings ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/dashboard" />} />
+              <Route path="/platform-admin" element={isSuperAdmin ? <PlatformAdminPage db={db} activeAppId={appId} onSwitchTenant={switchTenant} /> : <Navigate to="/dashboard" />} />
             </Routes>
           )}
         </Suspense>

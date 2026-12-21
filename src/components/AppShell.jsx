@@ -82,6 +82,7 @@ const ROUTE_TITLES = {
   '/season-archives': '歷年賽季',
   '/admin/financial': '財務收支管理',
   '/admin/settings': '系統設定',
+  '/platform-admin': '平台總管後台',
   '/admin/monthly-stars': '每月之星管理',
   '/monthly-stars': '每月之星',
   '/assessments': '綜合能力評估',
@@ -89,6 +90,7 @@ const ROUTE_TITLES = {
 
 export default function AppShell({
   role,
+  isSuperAdmin = false,
   permissions = {},
   staffProfile = null,
   currentUserInfo,
@@ -242,6 +244,9 @@ export default function AppShell({
                 )}
                 {permissions.canManageSettings !== false && (
                   <NavButton to="/admin/settings" icon={<Settings2 size={16} />} setSidebarOpen={setSidebarOpen}>系統設定</NavButton>
+                )}
+                {isSuperAdmin && (
+                  <NavButton to="/platform-admin" icon={<Crown size={16} />} setSidebarOpen={setSidebarOpen}>平台總管 (多球會)</NavButton>
                 )}
               </>
             )}

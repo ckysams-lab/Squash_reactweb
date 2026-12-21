@@ -16,6 +16,7 @@ import {
   buildStudentAuthEmail,
   buildCredentialsCsv,
 } from '../features/accounts/utils';
+import { getTenantStudentDomain } from '../features/platform/tenants';
 import { resolveBranding } from '../features/rbac/model';
 
 function escapeHtml(str) {
@@ -177,7 +178,7 @@ export default function BulkAccountModal({
 
       for (let i = 0; i < targets.length; i += 1) {
         const student = targets[i];
-        const authEmail = buildStudentAuthEmail(student.class, student.classNo);
+        const authEmail = buildStudentAuthEmail(student.class, student.classNo, getTenantStudentDomain(appId));
         const password = generateRandomPin6();
 
         setProgress({
@@ -676,7 +677,7 @@ export default function BulkAccountModal({
               ) : (
                 <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 max-h-[340px] overflow-y-auto">
                   {visibleUnprovisioned.map((student) => {
-                    const email = buildStudentAuthEmail(student.class, student.classNo);
+                    const email = buildStudentAuthEmail(student.class, student.classNo, getTenantStudentDomain(appId));
                     const disabled = !email || isRunning;
                     const checked = selectedIds.has(student.id) && Boolean(email);
                     return (

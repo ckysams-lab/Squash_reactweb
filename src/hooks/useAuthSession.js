@@ -1,16 +1,40 @@
-// src/hooks/useAuthSession.js — 集中管理 Firebase Auth 狀態、Custom Claims 角色驗證與登入/登出流程
+// src/hooks/useAuthSession.js — 集中管理 Firebase Auth 狀態、多租戶切換、Custom Claims 角色驗證與登入/登出流程
 import { useState, useEffect, useCallback } from 'react';
 import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
-import { APP_ID } from '../config';
 import { getCandidateStudentAuthEmails } from '../features/accounts/utils';
+import {
+  DEFAULT_TENANT_ID,
+  TENANT_STORAGE_KEY,
+  resolveInitialTenantId,
+  getTenantStudentDomain,
+  isSuperAdminEmail,
+} from '../features/platform/tenants';
 
 export function useAuthSession({ students = [], toast, navigate }) {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(null);
-  const [appId, setAppId] = useState(APP_ID);
+  const [appId, setAppId] = useState(() => resolveInitialTenantId());
   const [currentUserInfo, setCurrentUserInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showLoginModal, setShowLoginModal] = useState(true);
+
+  const switchTenant = useCallback((nextTenantId) => {
+    const clean = String(nextTenantId || '').trim() || DEFAULT_TENANT_ID;
+    setAppId(clean);
+    try {
+      localStorage.setItem(TENANT_STORAGE_KEY, clean);
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        if (clean === DEFAULT_TENANT_ID) url.searchParams.delete('club');
+        else url.searchParams.set('club', clean);
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const isSuperAdmin = isSuperAdminEmail(user?.email);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
@@ -31,7 +55,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
         const resolvedRole =
           claims.role === 'admin' || claims.role === 'student'
             ? claims.role
-            : u.email?.toLowerCase().endsWith('@bcklas.squash')
+            : u.email?.toLowerCase().endsWith('.squash')
             ? 'student'
             : 'admin';
 
@@ -41,7 +65,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
       } catch (err) {
         console.error('Failed to resolve auth token claims:', err);
         setUser(u);
-        setRole(u.email?.toLowerCase().endsWith('@bcklas.squash') ? 'student' : 'admin');
+        setRole(u.email?.toLowerCase().endsWith('.squash') ? 'student' : 'admin');
         setShowLoginModal(false);
       } finally {
         setLoading(false);
@@ -77,7 +101,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
           const tokenResult = await cred.user.getIdTokenResult();
           const claimRole = tokenResult?.claims?.role;
           const isStudentAccount =
-            claimRole === 'student' || cred.user.email?.toLowerCase().endsWith('@bcklas.squash');
+            claimRole === 'student' || cred.user.email?.toLowerCase().endsWith('.squash');
 
           if (isStudentAccount) {
             await signOut(auth);
@@ -99,7 +123,12 @@ export function useAuthSession({ students = [], toast, navigate }) {
           toast.warning('請輸入班別、班號和密碼');
           return;
         }
-        const candidates = getCandidateStudentAuthEmails(classStr, classNo);
+        const rawCandidates = getCandidateStudentAuthEmails(classStr, classNo);
+        const tenantDomain = getTenantStudentDomain(appId);
+        const candidates =
+          tenantDomain === 'bcklas.squash'
+            ? rawCandidates
+            : rawCandidates.map((em) => em.replace(/@bcklas\.squash$/i, `@${tenantDomain}`));
         if (candidates.length === 0) {
           toast.warning('請輸入有效的班別與班號');
           return;
@@ -145,7 +174,7 @@ export function useAuthSession({ students = [], toast, navigate }) {
         }
       }
     },
-    [students, toast, navigate]
+    [students, toast, navigate, appId]
   );
 
   const handleLogout = useCallback(async () => {
@@ -164,6 +193,8 @@ export function useAuthSession({ students = [], toast, navigate }) {
     user,
     role,
     appId,
+    switchTenant,
+    isSuperAdmin,
     currentUserInfo,
     setCurrentUserInfo,
     loading,

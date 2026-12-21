@@ -1,9 +1,11 @@
 // src/components/LoginScreen.jsx
 import React, { useState } from 'react';
-import { Lock, Mail, User, Hash, ArrowRight } from 'lucide-react';
+import { Lock, Mail, User, Hash, ArrowRight, Building2 } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
+import { DEFAULT_TENANT_ID } from '../features/platform/tenants';
+import ClubRegisterModal from './ClubRegisterModal';
 
-export default function LoginScreen({ onLogin, systemConfig }) {
+export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TENANT_ID, onSwitchTenant }) {
     const branding = resolveBranding(systemConfig);
     const [loginTab, setLoginTab] = useState('student');
     const [loginEmail, setLoginEmail] = useState('');
@@ -11,6 +13,7 @@ export default function LoginScreen({ onLogin, systemConfig }) {
     const [loginClassNo, setLoginClassNo] = useState('');
     const [loginPassword, setLoginPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [showClubRegister, setShowClubRegister] = useState(false);
 
     const handleSubmit = (type, e) => {
         if (e) e.preventDefault();
@@ -114,8 +117,31 @@ export default function LoginScreen({ onLogin, systemConfig }) {
                             </div>
                         )}
                     </form>
+
+                    {/* 多球會平台自助開通入口 */}
+                    <div className="mt-7 pt-5 border-t border-white/10 text-center space-y-2">
+                        {appId && appId !== DEFAULT_TENANT_ID && (
+                            <div className="text-[11px] font-mono text-sky-300">
+                                目前球會空間：{appId}
+                            </div>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setShowClubRegister(true)}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-300 hover:text-white transition-colors"
+                        >
+                            <Building2 size={14} className="text-blue-400" />
+                            想為自己的學校／球會建立獨立空間？<span className="text-blue-400 underline">30 秒免費開通</span>
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            <ClubRegisterModal
+                open={showClubRegister}
+                onClose={() => setShowClubRegister(false)}
+                onClubCreated={(newSlug) => onSwitchTenant?.(newSlug)}
+            />
         </div>
     );
 }
