@@ -291,7 +291,7 @@ export default function WallOfFamePage({
         name: alumniForm.name.trim(),
         graduationYear: parseInt(alumniForm.graduationYear, 10) || new Date().getFullYear(),
         lastClass: alumniForm.lastClass.trim().toUpperCase(),
-        achievement: alumniForm.achievement.trim() || '正覺壁球校隊傑出校友',
+        achievement: alumniForm.achievement.trim() || '壁球校隊傑出校友',
       };
       if (editingAlumniId) {
         await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'alumni', editingAlumniId), {
@@ -449,7 +449,7 @@ export default function WallOfFamePage({
           />
 
           <h2 className="text-2xl sm:text-3xl font-black text-yellow-100 text-center mb-8 relative z-10 drop-shadow-md">
-            🏆 BCKLAS 校隊典藏獎盃櫃
+            🏆 校隊典藏獎盃櫃
           </h2>
 
           {groupedTrophies.length === 0 ? (
@@ -570,7 +570,7 @@ export default function WallOfFamePage({
                 </div>
 
                 <p className="text-sm text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-100 leading-relaxed">
-                  「{person.achievement || '感謝為正覺壁球校隊貢獻力量！'}」
+                  「{person.achievement || '感謝為壁球校隊貢獻力量！'}」
                 </p>
               </div>
             ))}

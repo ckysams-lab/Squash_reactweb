@@ -235,8 +235,8 @@ function MainApp() {
   }, [systemConfig?.schoolLogo, systemConfig?.clubName]);
 
   useEffect(() => {
-    // 切換租戶或登出時立即清空舊球會的設定、直播與歷年紀錄，杜絕跨球會殘留
-    setSystemConfig({ announcements: [], theme: 'default', schoolLogo: null });
+    // 切換租戶或登出時立即清空舊球會的設定、直播與歷年紀錄，並帶入 tenantId 避免新球會閃現主校隊名稱
+    setSystemConfig({ announcements: [], theme: 'default', schoolLogo: null, tenantId: appId });
     setLiveMatches([]);
     setSeasonArchives([]);
     if (!user || !appId) return;

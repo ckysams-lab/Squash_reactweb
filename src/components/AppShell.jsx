@@ -13,13 +13,14 @@ const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactwe
 
 export function SchoolLogo({ size = 28, className = '', systemConfig }) {
   const [error, setError] = useState(false);
-  const logoUrl = systemConfig?.schoolLogo || DEFAULT_LOGO_URL;
+  const isOtherClub = Boolean(systemConfig?.tenantId && systemConfig.tenantId !== 'bcklas-squash-core-v1');
+  const logoUrl = systemConfig?.schoolLogo || (isOtherClub ? null : DEFAULT_LOGO_URL);
 
-  if (error) return <ShieldCheck className={className} size={size} />;
+  if (error || !logoUrl) return <ShieldCheck className={className} size={size} />;
   return (
     <img
       src={logoUrl}
-      alt="BCKLAS Logo"
+      alt="Club Logo"
       className={`object-contain ${className}`}
       style={{ width: size, height: size }}
       loading="eager"

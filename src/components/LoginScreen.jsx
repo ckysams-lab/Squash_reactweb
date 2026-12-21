@@ -6,7 +6,7 @@ import { DEFAULT_TENANT_ID } from '../features/platform/tenants';
 import ClubRegisterModal from './ClubRegisterModal';
 
 export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TENANT_ID, onSwitchTenant }) {
-    const branding = resolveBranding(systemConfig);
+    const branding = resolveBranding({ ...systemConfig, tenantId: appId });
     const [loginTab, setLoginTab] = useState('student');
     const [loginEmail, setLoginEmail] = useState('');
     const [loginClass, setLoginClass] = useState('');
@@ -32,13 +32,21 @@ export default function LoginScreen({ onLogin, systemConfig, appId = DEFAULT_TEN
 
     const Logo = ({ size = 80 }) => {
         const defaultLogoUrl = "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png";
-        const logoUrl = systemConfig?.schoolLogo || defaultLogoUrl;
+        const isOtherClub = Boolean(appId && appId !== DEFAULT_TENANT_ID);
+        const logoUrl = systemConfig?.schoolLogo || (isOtherClub ? null : defaultLogoUrl);
+        if (!logoUrl) {
+            return (
+                <div className="w-24 h-24 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-2xl border border-white/20">
+                    <Building2 size={44} className="text-white" />
+                </div>
+            );
+        }
         return (
             <div className="relative inline-block">
                 <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse"></div>
                 <img 
                     src={logoUrl} 
-                    alt="BCKLAS Logo" 
+                    alt="Club Logo" 
                     className="object-contain relative z-10 drop-shadow-2xl"
                     style={{ width: size * 2, height: size * 2 }}
                     crossOrigin="anonymous" 

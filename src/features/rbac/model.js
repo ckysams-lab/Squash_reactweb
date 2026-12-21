@@ -21,16 +21,25 @@ export const BRAND_COLOR_PRESETS = [
   { id: 'slate', label: '極致黑', hex: '#0f172a' },
 ];
 
+export const NEUTRAL_BRANDING = {
+  clubName: '壁球管理系統',
+  clubSubtitle: 'SQUASH MANAGEMENT SYSTEM',
+  systemTitle: '壁球管理系統',
+  accentColor: '#2563eb',
+};
+
 /**
- * 解析白牌品牌設定（任何缺漏欄位自動安全回退至預設值）
+ * 解析白牌品牌設定（任何缺漏欄位自動安全回退：預設主校隊沿用正覺壁球，其他新註冊球會一律中性白牌）
  */
 export function resolveBranding(systemConfig = {}) {
   const cfg = systemConfig || {};
-  const clubName = (cfg.clubName || '').trim() || DEFAULT_BRANDING.clubName;
-  const clubSubtitle = (cfg.clubSubtitle || '').trim() || DEFAULT_BRANDING.clubSubtitle;
+  const isOtherClub = Boolean(cfg.tenantId && cfg.tenantId !== 'bcklas-squash-core-v1');
+  const fallback = isOtherClub ? NEUTRAL_BRANDING : DEFAULT_BRANDING;
+  const clubName = (cfg.clubName || '').trim() || fallback.clubName;
+  const clubSubtitle = (cfg.clubSubtitle || '').trim() || fallback.clubSubtitle;
   const systemTitle = (cfg.systemTitle || '').trim() || `${clubName}管理系統`;
   const rawColor = (cfg.accentColor || '').trim();
-  const accentColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : DEFAULT_BRANDING.accentColor;
+  const accentColor = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : fallback.accentColor;
 
   return {
     clubName,

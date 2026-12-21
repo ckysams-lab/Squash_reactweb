@@ -156,7 +156,7 @@ const PortfolioGenerator = forwardRef(({ student, data, schoolLogo }, ref) => {
                 {/* Footer 認證章 */}
                 <div style={{ marginTop: 'auto', paddingTop: '40px', borderTop: '4px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                        <p style={{ fontWeight: '900', fontSize: '20px', color: colors.textBlueDark, margin: '0 0 4px 0' }}>BCKLAS Squash Team Management System</p>
+                        <p style={{ fontWeight: '900', fontSize: '20px', color: colors.textBlueDark, margin: '0 0 4px 0' }}>Squash Team Management System</p>
                         <p style={{ fontWeight: 'bold', fontSize: '14px', color: colors.textSlateMedium, margin: 0 }}>Official System Data Output</p>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', color: colors.accentEmerald, backgroundColor: '#ecfdf5', padding: '12px 24px', borderRadius: '99px', border: '2px solid #a7f3d0' }}>

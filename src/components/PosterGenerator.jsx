@@ -16,7 +16,7 @@ const PosterGenerator = React.forwardRef(({ data, schoolLogo }, ref) => {
                     <div style={{ width: '6rem', height: '6rem', backgroundColor: '#e2e8f0' }}></div>
                 )}
                 <div style={{ textAlign: 'center' }}>
-                    <h1 style={{ fontFamily: 'serif', fontSize: '48px', fontWeight: 'bold', margin: 0 }}>BCKLAS 壁球隊 每月之星</h1>
+                    <h1 style={{ fontFamily: 'serif', fontSize: '48px', fontWeight: 'bold', margin: 0 }}>壁球隊 每月之星</h1>
                     <p style={{ fontSize: '28px', fontWeight: '600', margin: 0 }}>{data.month.replace('-', ' 年 ')} 月</p>
                 </div>
                 <div style={{ width: '6rem', height: '6rem', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>

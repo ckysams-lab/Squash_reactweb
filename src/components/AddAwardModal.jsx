@@ -85,7 +85,7 @@ export default function AddAwardModal({
     const rank = formData.rank.trim();
     const date = formData.date;
     const studentName =
-      formData.studentName.trim() || (formData.isTeam ? 'BCKLAS 壁球校隊' : '');
+      formData.studentName.trim() || (formData.isTeam ? '壁球校隊' : '');
 
     if (!title || !studentName || !date || !rank) {
       toast.warning('請填寫所有必填欄位：賽事名稱、名次、獲獎學生／隊伍與日期。');
@@ -211,7 +211,7 @@ export default function AddAwardModal({
                 setFormData((prev) => ({
                   ...prev,
                   isTeam: true,
-                  studentName: prev.studentName || 'BCKLAS 壁球校隊',
+                  studentName: prev.studentName || '壁球校隊',
                 }));
                 if (!isEditing) setSyncToWallOfFame(true);
               }}
@@ -315,7 +315,7 @@ export default function AddAwardModal({
               </label>
               <input
                 type="text"
-                placeholder={formData.isTeam ? '例如：BCKLAS 男子甲組校隊' : '選擇下方隊員或直接輸入姓名'}
+                placeholder={formData.isTeam ? '例如：男子甲組壁球校隊' : '選擇下方隊員或直接輸入姓名'}
                 value={formData.studentName}
                 onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
                 className="w-full bg-white p-3 rounded-xl outline-none border border-slate-200 focus:border-blue-500 text-sm"

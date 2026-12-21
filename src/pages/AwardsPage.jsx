@@ -99,7 +99,7 @@ export default function AwardsPage({
     const link = document.createElement('a');
     link.href = url;
     const label = filterYear === 'ALL' ? '歷年' : filterYear.replace('/', '-');
-    link.download = `BCKLAS壁球校隊獲獎紀錄_${label}_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `壁球校隊獲獎紀錄_${label}_${new Date().toISOString().split('T')[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

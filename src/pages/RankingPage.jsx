@@ -158,7 +158,7 @@ export default function RankingPage({
     ]
       .filter(Boolean)
       .join(' • ');
-    let text = `🏆 BCKLAS 壁球校隊排行榜（${scopeLabel} Top ${top.length}）\n\n`;
+    let text = `🏆 壁球校隊排行榜（${scopeLabel} Top ${top.length}）\n\n`;
     top.forEach((s, idx) => {
       text += `${idx + 1}. ${s.name} (${s.class} ${s.classNo}) — ${s.totalPoints} 分\n`;
     });
@@ -352,7 +352,7 @@ export default function RankingPage({
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[11px] font-black uppercase tracking-widest">
-              <Sparkles size={12} /> BCKLAS Official Power Rankings
+              <Sparkles size={12} /> Official Power Rankings
             </div>
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight flex items-center gap-3">
               <TrophyIcon className="text-amber-400" size={32} /> 校隊實力積分排行榜

@@ -140,7 +140,7 @@ export function useUrgentAlerts({ user, role, currentUserInfo, appId, toast }) {
       if (perm === 'granted') {
         toast?.success('已開啟暴雨／改期系統推播通知！');
         await dispatchOsNotification({
-          title: '正覺壁球通知已啟用',
+          title: '壁球通知已啟用',
           body: '日後如有暴雨停課、訓練改期或比賽集合通知，將即時推送至此裝置。',
           tag: 'squash-pro-welcome',
           url: '/schedules',
