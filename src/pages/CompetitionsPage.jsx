@@ -9,10 +9,12 @@ import { auth } from '../firebase';
 import { sanitizeHttpUrl } from '../utils/helpers';
 import { parseAsfStrapiJson, deduplicateFeedItems } from '../features/competitions/feedParser';
 import { useFeedback } from '../context/FeedbackContext';
+import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
 export default function CompetitionsPage({
     role,
     currentUserInfo,
+    students = [],
     competitions,
     generateCompetitionRoster,
     deleteItem,
@@ -414,30 +416,73 @@ export default function CompetitionsPage({
                                     </div>
                                 </div>
 
-                                {/* 教練展開查看報名隊員名單 */}
-                                {role === 'admin' && isExpanded && (
-                                    <div className="pt-4 border-t border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
-                                        {rsvpList.length === 0 ? (
-                                            <p className="text-xs text-slate-400">目前尚無學員登記報名此賽事。</p>
-                                        ) : (
-                                            <>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {rsvpList.map((p, idx) => (
-                                                        <span key={idx} className="px-3 py-1 bg-white border border-slate-200 rounded-full text-xs font-bold text-slate-700">
-                                                            {p.name} <span className="text-slate-400">({p.class} {p.classNo})</span>
+                                {/* 教練展開查看報名隊員名單 ＋ 未回覆催促 */}
+                                {role === 'admin' && isExpanded && (() => {
+                                    const unresponded = findUnrespondedStudents(students, c.rsvps || {});
+                                    return (
+                                        <div className="pt-4 border-t border-slate-200/70 space-y-3 animate-in fade-in">
+                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                {rsvpList.length === 0 ? (
+                                                    <p className="text-xs text-slate-400">目前尚無學員登記報名此賽事。</p>
+                                                ) : (
+                                                    <>
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {rsvpList.map((p, idx) => (
+                                                                <span key={idx} className="px-3 py-1 bg-white border border-slate-200 rounded-full text-xs font-bold text-slate-700">
+                                                                    {p.name} <span className="text-slate-400">({p.class} {p.classNo})</span>
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                        <button
+                                                            onClick={() => copyRsvpList(c)}
+                                                            className="self-end sm:self-center shrink-0 px-3.5 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                        >
+                                                            <Copy size={13} /> 複製已報名單
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                            {unresponded.length > 0 && (
+                                                <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="text-xs font-black text-amber-900">
+                                                            ⏳ 尚未報名／回覆 ({unresponded.length} 人)
                                                         </span>
-                                                    ))}
+                                                        <button
+                                                            type="button"
+                                                            onClick={async () => {
+                                                                const msg = buildRsvpReminderWhatsApp({
+                                                                    title: c.title,
+                                                                    date: c.date,
+                                                                    unrespondedStudents: unresponded,
+                                                                });
+                                                                try {
+                                                                    await navigator.clipboard.writeText(msg);
+                                                                    toast.success(`已複製 ${unresponded.length} 位未回覆名單催促訊息，可直接貼到 WhatsApp！`);
+                                                                } catch {
+                                                                    toast.error('複製失敗，請檢查瀏覽器權限。');
+                                                                }
+                                                            }}
+                                                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black flex items-center gap-1"
+                                                        >
+                                                            <Copy size={12} /> 複製 WhatsApp 催促名單
+                                                        </button>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {unresponded.slice(0, 20).map((s) => (
+                                                            <span key={s.id} className="px-2.5 py-0.5 bg-white text-amber-900 border border-amber-200 rounded-full text-[11px] font-bold">
+                                                                {s.name}{s.class ? `(${s.class})` : ''}
+                                                            </span>
+                                                        ))}
+                                                        {unresponded.length > 20 && (
+                                                            <span className="text-[11px] font-bold text-amber-700">…等共 {unresponded.length} 人</span>
+                                                        )}
+                                                    </div>
                                                 </div>
-                                                <button
-                                                    onClick={() => copyRsvpList(c)}
-                                                    className="self-end sm:self-center shrink-0 px-3.5 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5"
-                                                >
-                                                    <Copy size={13} /> 複製名單
-                                                </button>
-                                            </>
-                                        )}
-                                    </div>
-                                )}
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         );
                     })}

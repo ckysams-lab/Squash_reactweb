@@ -16,12 +16,15 @@ import TemplateDownloader from '../components/TemplateDownloader.jsx';
 import { db, auth } from '../firebase';
 import { APP_ID } from '../config';
 import { useFeedback } from '../context/FeedbackContext';
+import { isStudentInTrainingClass } from '../features/classes/model';
+import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
 const localizer = momentLocalizer(moment);
 
 export default function CalendarPage({
     role,
     currentUserInfo,
+    students = [],
     schedules = [],
     uniqueTrainingClasses,
     selectedClassFilter,
@@ -108,6 +111,14 @@ export default function CalendarPage({
     const activeRsvpEntries = activeSchedule ? Object.values(activeSchedule.rsvps || {}) : [];
     const attendingList = activeRsvpEntries.filter((r) => r.status === 'attending');
     const excusedList = activeRsvpEntries.filter((r) => r.status === 'excused');
+    const unrespondedList = useMemo(() => {
+        if (!activeSchedule || role !== 'admin') return [];
+        const classRoster = activeSchedule.trainingClass
+            ? students.filter((s) => isStudentInTrainingClass(s, activeSchedule.trainingClass))
+            : students;
+        const targetPool = classRoster.length > 0 ? classRoster : students;
+        return findUnrespondedStudents(targetPool, activeSchedule.rsvps || {});
+    }, [activeSchedule, role, students]);
 
     const WEEKDAY_ZH = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
     const formatWeekday = (dateStr) => {
@@ -333,6 +344,40 @@ export default function CalendarPage({
                                                 • {r.name} ({r.class})：{r.reason || '未填寫原因'}
                                             </p>
                                         ))}
+                                    </div>
+                                )}
+                                {unrespondedList.length > 0 && (
+                                    <div className="space-y-2 bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="text-[11px] font-black text-amber-900">
+                                                ⏳ 尚未回覆 ({unrespondedList.length} 人)
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    copyTextToClipboard(
+                                                        buildRsvpReminderWhatsApp({
+                                                            title: activeSchedule.trainingClass || '壁球訓練',
+                                                            date: activeSchedule.date,
+                                                            time: activeSchedule.time,
+                                                            location: activeSchedule.location,
+                                                            unrespondedStudents: unrespondedList,
+                                                        }),
+                                                        `已複製 ${unrespondedList.length} 位未回覆名單催促訊息，可直接貼到 WhatsApp！`
+                                                    )
+                                                }
+                                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-black flex items-center gap-1"
+                                            >
+                                                <Copy size={11} /> 複製催促名單
+                                            </button>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1">
+                                            {unrespondedList.map((s) => (
+                                                <span key={s.id} className="px-2 py-0.5 bg-white text-amber-900 border border-amber-200 rounded-full text-[11px] font-bold">
+                                                    {s.name}{s.class ? `(${s.class})` : ''}
+                                                </span>
+                                            ))}
+                                        </div>
                                     </div>
                                 )}
                             </div>

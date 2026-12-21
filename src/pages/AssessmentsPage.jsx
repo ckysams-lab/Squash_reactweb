@@ -1,17 +1,107 @@
 // src/pages/AssessmentsPage.jsx (Version 4.3 - Form Optimization)
 
-import React from 'react';
-import { Activity, Save, Zap, Dumbbell, BookOpen, Clock, History } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Activity, Save, Zap, Dumbbell, BookOpen, Clock, History, Trophy, Plus, Trash2, Loader2 } from 'lucide-react';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card, PrimaryButton } from '../components/ui.jsx';
+import { useFeedback } from '../context/FeedbackContext';
+import {
+    FITNESS_BENCHMARKS,
+    getBenchmarkById,
+    isBetterResult,
+    buildBenchmarkLeaderboard,
+} from '../features/fitness/benchmarks';
 
 export default function AssessmentsPage({
-    students,
-    assessments, 
+    students = [],
+    assessments,
     newAssessment,
     setNewAssessment,
     handleSaveAssessment,
-    isUpdating
+    isUpdating,
+    db = null,
+    appId = '',
 }) {
+    const { toast } = useFeedback();
+    const [activeTab, setActiveTab] = useState('comprehensive'); // 'comprehensive' | 'fitness'
+    const [fitnessRecords, setFitnessRecords] = useState([]);
+    const [selectedMetricId, setSelectedMetricId] = useState(FITNESS_BENCHMARKS[0].id);
+    const [fitStudentId, setFitStudentId] = useState('');
+    const [fitValue, setFitValue] = useState('');
+    const [fitDate, setFitDate] = useState(new Date().toISOString().split('T')[0]);
+    const [isSavingFitness, setIsSavingFitness] = useState(false);
+
+    useEffect(() => {
+        if (!db || !appId) return undefined;
+        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'fitness_tests');
+        const unsub = onSnapshot(
+            colRef,
+            (snap) => {
+                const list = snap.docs
+                    .map((d) => ({ id: d.id, ...d.data() }))
+                    .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+                setFitnessRecords(list);
+            },
+            () => {}
+        );
+        return () => unsub();
+    }, [db, appId]);
+
+    const activeBenchmark = useMemo(() => getBenchmarkById(selectedMetricId), [selectedMetricId]);
+    const leaderboard = useMemo(
+        () => buildBenchmarkLeaderboard(fitnessRecords, selectedMetricId),
+        [fitnessRecords, selectedMetricId]
+    );
+
+    const handleAddFitnessRecord = async (e) => {
+        e.preventDefault();
+        if (!db || !appId) return;
+        if (!fitStudentId) return toast.warning('請選擇受測學員！');
+        const numVal = parseFloat(fitValue);
+        if (Number.isNaN(numVal) || numVal <= 0) return toast.warning('請輸入大於 0 的有效測試數值！');
+
+        const student = students.find((s) => s.id === fitStudentId);
+        const prevRecords = fitnessRecords.filter((r) => r.studentId === fitStudentId && r.metricId === selectedMetricId);
+        const prevBest = prevRecords.length > 0
+            ? prevRecords.reduce((best, r) => (isBetterResult(selectedMetricId, r.value, best) ? Number(r.value) : best), Number(prevRecords[0].value))
+            : null;
+        const isNewPb = prevBest === null || isBetterResult(selectedMetricId, numVal, prevBest);
+
+        setIsSavingFitness(true);
+        try {
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'fitness_tests'), {
+                studentId: fitStudentId,
+                studentName: student?.name || '學員',
+                studentClass: student?.class || '',
+                metricId: selectedMetricId,
+                value: numVal,
+                date: fitDate,
+                createdAtMs: Date.now(),
+                createdAt: serverTimestamp(),
+            });
+            if (isNewPb && prevBest !== null) {
+                toast.success(`🎉 破紀錄 New PB！${student?.name} 在「${activeBenchmark.shortLabel}」創下 ${numVal} ${activeBenchmark.unit}！`);
+            } else {
+                toast.success(`已登錄 ${student?.name} 的「${activeBenchmark.shortLabel}」成績：${numVal} ${activeBenchmark.unit}`);
+            }
+            setFitValue('');
+        } catch (err) {
+            console.error('Save fitness test failed:', err);
+            toast.error('儲存失敗，請檢查網絡連線。');
+        } finally {
+            setIsSavingFitness(false);
+        }
+    };
+
+    const handleDeleteFitnessRecord = async (recordId) => {
+        if (!db || !appId) return;
+        try {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'fitness_tests', recordId));
+            toast.success('已刪除該筆體能紀錄。');
+        } catch {
+            toast.error('刪除失敗。');
+        }
+    };
 
     // 處理欄位輸入變更
     const handleChange = (field, value) => {
@@ -61,11 +151,188 @@ export default function AssessmentsPage({
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 font-bold max-w-5xl mx-auto">
             
             <PageHeader 
-                title="綜合能力與學業評估" 
-                subtitle="定期紀錄球員體能、技術與學業表現，確保全人發展" 
+                title="綜合能力與體能基準" 
+                subtitle="定期紀錄學員綜合技術評估與壁球專項體能 PB（個人最佳紀錄）" 
                 icon={Activity} 
+                actions={
+                    <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('comprehensive')}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
+                                activeTab === 'comprehensive' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            綜合能力評估
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('fitness')}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                                activeTab === 'fitness' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            <Trophy size={13} /> 專項體能與 PB 榜
+                        </button>
+                    </div>
+                }
             />
 
+            {activeTab === 'fitness' ? (
+                <div className="space-y-6">
+                    {/* 項目切換列 */}
+                    <div className="flex flex-wrap gap-2">
+                        {FITNESS_BENCHMARKS.map((b) => (
+                            <button
+                                key={b.id}
+                                type="button"
+                                onClick={() => setSelectedMetricId(b.id)}
+                                className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all ${
+                                    selectedMetricId === b.id
+                                        ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                {b.shortLabel} ({b.unit})
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* 快速登錄體能成績 */}
+                    <Card className="space-y-4">
+                        <div>
+                            <h3 className="text-base font-black text-slate-900">{activeBenchmark.label}</h3>
+                            <p className="text-xs text-slate-500 mt-0.5">{activeBenchmark.desc}</p>
+                        </div>
+                        <form onSubmit={handleAddFitnessRecord} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div className="sm:col-span-4">
+                                <label className="text-[11px] font-black text-slate-500 block mb-1">受測學員</label>
+                                <select
+                                    value={fitStudentId}
+                                    onChange={(e) => setFitStudentId(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
+                                >
+                                    <option value="">請選擇學員...</option>
+                                    {[...students]
+                                        .sort((a, b) => (a.class || '').localeCompare(b.class || '') || (a.name || '').localeCompare(b.name || ''))
+                                        .map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.name} {s.class ? `(${s.class})` : ''}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+                            <div className="sm:col-span-3">
+                                <label className="text-[11px] font-black text-slate-500 block mb-1">
+                                    成績（{activeBenchmark.unit} · {activeBenchmark.direction === 'lower' ? '越低越快' : '越高越強'}）
+                                </label>
+                                <input
+                                    type="number"
+                                    step="0.1"
+                                    value={fitValue}
+                                    onChange={(e) => setFitValue(e.target.value)}
+                                    placeholder={activeBenchmark.placeholder}
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-black text-slate-900 outline-none focus:border-blue-500"
+                                />
+                            </div>
+                            <div className="sm:col-span-3">
+                                <label className="text-[11px] font-black text-slate-500 block mb-1">測試日期</label>
+                                <input
+                                    type="date"
+                                    value={fitDate}
+                                    onChange={(e) => setFitDate(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <button
+                                    type="submit"
+                                    disabled={isSavingFitness}
+                                    className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                >
+                                    {isSavingFitness ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
+                                    登錄
+                                </button>
+                            </div>
+                        </form>
+                    </Card>
+
+                    {/* 全隊 PB 排行榜 */}
+                    <Card className="space-y-4">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                <Trophy size={16} className="text-amber-500" />
+                                {activeBenchmark.shortLabel} 全隊個人最佳 (PB) 排行榜
+                            </h4>
+                            <span className="text-xs font-bold text-slate-400">共 {leaderboard.length} 位學員有紀錄</span>
+                        </div>
+
+                        {leaderboard.length === 0 ? (
+                            <div className="py-12 text-center text-xs text-slate-400 font-bold bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                                尚無「{activeBenchmark.shortLabel}」測試紀錄，請由上方輸入第一筆成績！
+                            </div>
+                        ) : (
+                            <div className="divide-y divide-slate-100">
+                                {leaderboard.map((row, idx) => {
+                                    const improved =
+                                        row.attempts > 1 &&
+                                        ((activeBenchmark.direction === 'lower' && row.deltaFromFirst < 0) ||
+                                            (activeBenchmark.direction === 'higher' && row.deltaFromFirst > 0));
+                                    return (
+                                        <div key={row.studentId} className="py-3 flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div
+                                                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 ${
+                                                        idx === 0
+                                                            ? 'bg-amber-400 text-slate-950'
+                                                            : idx === 1
+                                                            ? 'bg-slate-200 text-slate-800'
+                                                            : idx === 2
+                                                            ? 'bg-orange-200 text-orange-900'
+                                                            : 'bg-slate-100 text-slate-500'
+                                                    }`}
+                                                >
+                                                    #{idx + 1}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="text-sm font-black text-slate-900 truncate">
+                                                        {row.studentName}{' '}
+                                                        {row.studentClass && (
+                                                            <span className="text-xs font-bold text-slate-400">({row.studentClass})</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-400 font-semibold">
+                                                        PB 日期：{row.bestDate || '—'} · 累計測試 {row.attempts} 次
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-2.5 shrink-0">
+                                                {improved && (
+                                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">
+                                                        進步 {row.deltaFromFirst > 0 ? `+${row.deltaFromFirst}` : row.deltaFromFirst} {activeBenchmark.unit}
+                                                    </span>
+                                                )}
+                                                <div className="text-right">
+                                                    <span className="text-lg font-mono font-black text-blue-600">{row.bestValue}</span>
+                                                    <span className="text-xs font-bold text-slate-400 ml-1">{activeBenchmark.unit}</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteFitnessRecord(row.latestRecordId)}
+                                                    className="p-1.5 text-slate-300 hover:text-rose-500"
+                                                    title="刪除最近一筆紀錄"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </Card>
+                </div>
+            ) : (
             <Card className="flex flex-col">
                 {/* 頂部選擇區塊 */}
                 <div className="mb-8 border-b border-slate-100 pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4 relative">
@@ -207,6 +474,7 @@ export default function AssessmentsPage({
                     </PrimaryButton>
                 </div>
             </Card>
+            )}
         </div>
     );
 }
