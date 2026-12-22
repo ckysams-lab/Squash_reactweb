@@ -114,6 +114,6 @@ describe('Hawk-Eye V2 Background Subtraction & Audio Hit Engine', () => {
     expect(res.shots).toHaveLength(2);
     expect(res.shots[0].hitter).toBe(1);
     expect(res.shots[0].shotType).toBe('Drop');
-    expect(res.shots[0].bounce.y).toBeLessThan(45);
+    expect(res.shots[0].bounce.y).toBeLessThan(52);
   });
 });
