@@ -218,3 +218,64 @@ export function detectActiveRallies(
 
   return { rallies, activeSec, deadTimeSavedPct };
 }
+
+/**
+ * 依擊球瞬間雙方站位與揮拍速度，重建 Two Dots AI 風格 3D 前牆反彈球路與球種標籤
+ */
+export function reconstructShot3D({
+  hitterPos,
+  oppPos,
+  isServe = false,
+  wristSpeed = 0,
+}) {
+  const from = hitterPos || { x: 50, y: 95 };
+  const opp = oppPos || { x: 50, y: 85 };
+
+  // 依站位與發球盒判斷球種
+  const inServiceBox =
+    from.y >= 82 && from.y <= 116 && (from.x <= 28 || from.x >= 72);
+
+  let shotType = 'Drive';
+  let bounce = { x: from.x < 50 ? 12 : 88, y: 136 };
+  let wallZ = 1.95;
+
+  if (isServe || (inServiceBox && wristSpeed < 0.14)) {
+    shotType = 'Serve';
+    bounce = { x: from.x < 50 ? 86 : 14, y: 130 };
+    wallZ = 2.85;
+  } else if (from.y < 52) {
+    shotType = 'Drop';
+    bounce = { x: from.x < 50 ? 12 : 88, y: 26 };
+    wallZ = 0.85;
+  } else if (from.y >= 52 && from.y <= 92 && wristSpeed >= 0.15) {
+    shotType = 'Volley';
+    bounce = { x: opp.x < 50 ? 86 : 14, y: 126 };
+    wallZ = 1.45;
+  } else if (Math.abs(from.x - opp.x) > 32) {
+    shotType = 'Cross-Court';
+    bounce = { x: from.x < 50 ? 88 : 12, y: 132 };
+    wallZ = 2.15;
+  } else if (wristSpeed < 0.1) {
+    shotType = 'Lob';
+    bounce = { x: from.x < 50 ? 88 : 12, y: 140 };
+    wallZ = 3.55;
+  } else {
+    shotType = 'Drive';
+    bounce = { x: from.x < 50 ? 10 : 90, y: 138 };
+    wallZ = 1.85;
+  }
+
+  // 嚴格鏡像反射公式求前牆精準撞擊點
+  const dy1 = Math.max(1, from.y - 2);
+  const dy2 = Math.max(1, bounce.y - 2);
+  const wallX = Math.max(6, Math.min(94, (from.x * dy2 + bounce.x * dy1) / (dy1 + dy2)));
+
+  return {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+    shotType,
+    from: { x: from.x, y: from.y, z: shotType === 'Volley' ? 1.35 : 0.95 },
+    wall: { x: wallX, y: 2, z: wallZ },
+    bounce: { x: bounce.x, y: bounce.y, z: 0.06 },
+  };
+}

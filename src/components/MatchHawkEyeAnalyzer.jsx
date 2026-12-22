@@ -1,19 +1,20 @@
-// src/components/MatchHawkEyeAnalyzer.jsx — 手機版 PSA 鷹眼比賽影片分析室（4 角透視校正＋雙球員即時追蹤＋自動去死球純精華引擎）
+// src/components/MatchHawkEyeAnalyzer.jsx — Two Dots AI 風格上下分屏 3D 數位孿生比賽影片分析室
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Upload, Play, Pause, RotateCcw, Crosshair, Radar, Scissors, FastForward,
-  Loader2, Sparkles, CheckCircle2, Activity
+  Loader2, Sparkles, CheckCircle2, Activity, Eye, EyeOff
 } from 'lucide-react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
-  WSF_LOGICAL_W,
-  WSF_LOGICAL_H,
   WSF_T_LOGICAL,
   computeHomographyMatrix,
   projectPointHomography,
+  logicalDistToMeters,
   computePlayerCourtMetrics,
   detectActiveRallies,
+  reconstructShot3D,
 } from '../features/hawkeye/courtVision';
+import HawkEye3DCourt from './HawkEye3DCourt';
 import { useFeedback } from '../context/FeedbackContext';
 
 const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
@@ -40,7 +41,14 @@ export default function MatchHawkEyeAnalyzer() {
 
   const [videoUrl, setVideoUrl] = useState('');
   const [isPlaying, setIsPlaying] = useState(false);
-  const [corners, setCorners] = useState([]); // 0..4 normalized points {x, y}
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const [p1Name, setP1Name] = useState('Player A');
+  const [p2Name, setP2Name] = useState('Player B');
+
+  const [corners, setCorners] = useState([]);
+  const [showCornerOverlay, setShowCornerOverlay] = useState(true);
   const [trackingEnabled, setTrackingEnabled] = useState(true);
   const [skipDeadTime, setSkipDeadTime] = useState(true);
 
@@ -49,8 +57,10 @@ export default function MatchHawkEyeAnalyzer() {
   const [scanProgress, setScanProgress] = useState(0);
   const [rallyResult, setRallyResult] = useState({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
 
-  // 雙球員即時與歷史場地位置
+  // 雙球員即時場地位置、即時距離 T 點 (m) 與擊球狀態
   const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null });
+  const [activeShot, setActiveShot] = useState(null); // { id, hitter: 1|2, shotType, from, wall, bounce, createdAt }
+  const [shotCount, setShotCount] = useState(0);
   const [p1Metrics, setP1Metrics] = useState(() => computePlayerCourtMetrics([]));
   const [p2Metrics, setP2Metrics] = useState(() => computePlayerCourtMetrics([]));
 
@@ -63,10 +73,21 @@ export default function MatchHawkEyeAnalyzer() {
   const p2HistoryRef = useRef([]);
   const lastP1Ref = useRef(null);
   const lastP2Ref = useRef(null);
+  const prevWristsRef = useRef({ p1: null, p2: null });
+  const lastShotTsRef = useRef(0);
 
   const homographyH = useMemo(
     () => (corners.length === 4 ? computeHomographyMatrix(corners) : null),
     [corners]
+  );
+
+  const p1DistToT = useMemo(
+    () => (liveCourtPos.p1 ? logicalDistToMeters(liveCourtPos.p1, WSF_T_LOGICAL).toFixed(1) : '0.0'),
+    [liveCourtPos.p1]
+  );
+  const p2DistToT = useMemo(
+    () => (liveCourtPos.p2 ? logicalDistToMeters(liveCourtPos.p2, WSF_T_LOGICAL).toFixed(1) : '0.0'),
+    [liveCourtPos.p2]
   );
 
   // 初始化雙人 MediaPipe PoseLandmarker (numPoses: 2)
@@ -125,12 +146,16 @@ export default function MatchHawkEyeAnalyzer() {
     p2HistoryRef.current = [];
     lastP1Ref.current = null;
     lastP2Ref.current = null;
+    prevWristsRef.current = { p1: null, p2: null };
+    lastShotTsRef.current = 0;
     setLiveCourtPos({ p1: null, p2: null });
+    setActiveShot(null);
+    setShotCount(0);
     setP1Metrics(computePlayerCourtMetrics([]));
     setP2Metrics(computePlayerCourtMetrics([]));
   };
 
-  // 即時雙球員追蹤 ＋ 自動跳過死球精華連播迴圈
+  // 即時雙球員追蹤 ＋ 手腕揮拍偵測觸發 3D 球路重建 ＋ 自動跳死球
   useEffect(() => {
     if (!isPlaying) return undefined;
 
@@ -138,21 +163,18 @@ export default function MatchHawkEyeAnalyzer() {
       const video = videoRef.current;
       if (video && video.readyState >= 2) {
         const curT = video.currentTime;
+        setCurrentTime(curT);
 
-        // 1. 若開啟「純精華模式」且已有偵測回合，自動跳過所有死球空白區段！
+        // 1. 自動跳過死球空白區段
         if (skipDeadTime && rallyResult.rallies.length > 0) {
           const inAny = rallyResult.rallies.some((r) => curT >= r.start - 0.1 && curT <= r.end);
           if (!inAny) {
             const nextRally = rallyResult.rallies.find((r) => r.start > curT);
-            if (nextRally) {
-              video.currentTime = nextRally.start;
-            } else {
-              video.currentTime = rallyResult.rallies[0].start;
-            }
+            video.currentTime = nextRally ? nextRally.start : rallyResult.rallies[0].start;
           }
         }
 
-        // 2. 雙球員 MediaPipe 腳步投影至 WSF 標準球場
+        // 2. 雙球員 MediaPipe 腳步投影 + 揮拍峰值偵測
         if (
           trackingEnabled &&
           homographyH &&
@@ -167,8 +189,8 @@ export default function MatchHawkEyeAnalyzer() {
             try {
               const res = landmarkerRef.current.detectForVideo(video, nowMs);
               const poses = res?.landmarks || [];
-              // 取得每位偵測到球員的「雙腳中點」（腳踝 27、28 中點）
-              const footPts = poses
+
+              const tracked = poses
                 .map((lm) => {
                   if (!lm || lm.length < 29) return null;
                   const fx = (lm[27].x + lm[28].x) / 2;
@@ -176,33 +198,36 @@ export default function MatchHawkEyeAnalyzer() {
                   const proj = projectPointHomography(homographyH, fx, fy);
                   if (!proj || proj.x < -8 || proj.x > 108 || proj.y < -8 || proj.y > 160) return null;
                   return {
-                    x: Math.max(2, Math.min(98, proj.x)),
-                    y: Math.max(4, Math.min(148, proj.y)),
+                    pos: {
+                      x: Math.max(2, Math.min(98, proj.x)),
+                      y: Math.max(4, Math.min(148, proj.y)),
+                    },
+                    lw: { x: lm[15].x, y: lm[15].y },
+                    rw: { x: lm[16].x, y: lm[16].y },
                   };
                 })
                 .filter(Boolean);
 
-              // 最近鄰配對維持 A / B 球員 ID 穩定，不隨畫面左右切換亂跳
               let nextP1 = null;
               let nextP2 = null;
-              if (footPts.length === 1) {
+              if (tracked.length === 1) {
                 if (lastP1Ref.current && lastP2Ref.current) {
-                  const d1 = Math.hypot(footPts[0].x - lastP1Ref.current.x, footPts[0].y - lastP1Ref.current.y);
-                  const d2 = Math.hypot(footPts[0].x - lastP2Ref.current.x, footPts[0].y - lastP2Ref.current.y);
-                  if (d1 <= d2) nextP1 = footPts[0];
-                  else nextP2 = footPts[0];
+                  const d1 = Math.hypot(tracked[0].pos.x - lastP1Ref.current.x, tracked[0].pos.y - lastP1Ref.current.y);
+                  const d2 = Math.hypot(tracked[0].pos.x - lastP2Ref.current.x, tracked[0].pos.y - lastP2Ref.current.y);
+                  if (d1 <= d2) nextP1 = tracked[0];
+                  else nextP2 = tracked[0];
                 } else {
-                  nextP1 = footPts[0];
+                  nextP1 = tracked[0];
                 }
-              } else if (footPts.length >= 2) {
-                const [a, b] = footPts;
+              } else if (tracked.length >= 2) {
+                const [a, b] = tracked;
                 if (lastP1Ref.current && lastP2Ref.current) {
                   const costKeep =
-                    Math.hypot(a.x - lastP1Ref.current.x, a.y - lastP1Ref.current.y) +
-                    Math.hypot(b.x - lastP2Ref.current.x, b.y - lastP2Ref.current.y);
+                    Math.hypot(a.pos.x - lastP1Ref.current.x, a.pos.y - lastP1Ref.current.y) +
+                    Math.hypot(b.pos.x - lastP2Ref.current.x, b.pos.y - lastP2Ref.current.y);
                   const costSwap =
-                    Math.hypot(b.x - lastP1Ref.current.x, b.y - lastP1Ref.current.y) +
-                    Math.hypot(a.x - lastP2Ref.current.x, a.y - lastP2Ref.current.y);
+                    Math.hypot(b.pos.x - lastP1Ref.current.x, b.pos.y - lastP1Ref.current.y) +
+                    Math.hypot(a.pos.x - lastP2Ref.current.x, a.pos.y - lastP2Ref.current.y);
                   if (costKeep <= costSwap) {
                     nextP1 = a;
                     nextP2 = b;
@@ -210,25 +235,52 @@ export default function MatchHawkEyeAnalyzer() {
                     nextP1 = b;
                     nextP2 = a;
                   }
+                } else if (a.pos.x <= b.pos.x) {
+                  nextP1 = a;
+                  nextP2 = b;
                 } else {
-                  // 初始：左側為藍方 A，右側為紅方 B
-                  if (a.x <= b.x) {
-                    nextP1 = a;
-                    nextP2 = b;
-                  } else {
-                    nextP1 = b;
-                    nextP2 = a;
-                  }
+                  nextP1 = b;
+                  nextP2 = a;
                 }
               }
 
+              // 計算雙人手腕瞬時揮速，偵測擊球瞬間並即時重建 3D 球路！
+              const calcWristSpeed = (prev, cur) => {
+                if (!prev || !cur) return 0;
+                const dl = Math.hypot(cur.lw.x - prev.lw.x, cur.lw.y - prev.lw.y);
+                const dr = Math.hypot(cur.rw.x - prev.rw.x, cur.rw.y - prev.rw.y);
+                return Math.max(dl, dr);
+              };
+
+              const s1 = nextP1 ? calcWristSpeed(prevWristsRef.current.p1, nextP1) : 0;
+              const s2 = nextP2 ? calcWristSpeed(prevWristsRef.current.p2, nextP2) : 0;
+
               if (nextP1) {
-                lastP1Ref.current = nextP1;
-                p1HistoryRef.current.push(nextP1);
+                lastP1Ref.current = nextP1.pos;
+                prevWristsRef.current.p1 = { lw: nextP1.lw, rw: nextP1.rw };
+                p1HistoryRef.current.push(nextP1.pos);
               }
               if (nextP2) {
-                lastP2Ref.current = nextP2;
-                p2HistoryRef.current.push(nextP2);
+                lastP2Ref.current = nextP2.pos;
+                prevWristsRef.current.p2 = { lw: nextP2.lw, rw: nextP2.rw };
+                p2HistoryRef.current.push(nextP2.pos);
+              }
+
+              if ((s1 > 0.085 || s2 > 0.085) && nowMs - lastShotTsRef.current > 680) {
+                const hitter = s1 >= s2 ? 1 : 2;
+                const hitterPos = hitter === 1 ? lastP1Ref.current : lastP2Ref.current;
+                const oppPos = hitter === 1 ? lastP2Ref.current : lastP1Ref.current;
+                if (hitterPos) {
+                  lastShotTsRef.current = nowMs;
+                  const rebuilt = reconstructShot3D({
+                    hitterPos,
+                    oppPos,
+                    isServe: shotCount === 0,
+                    wristSpeed: Math.max(s1, s2),
+                  });
+                  setActiveShot({ ...rebuilt, hitter });
+                  setShotCount((c) => c + 1);
+                }
               }
 
               if (nextP1 || nextP2) {
@@ -251,7 +303,7 @@ export default function MatchHawkEyeAnalyzer() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, trackingEnabled, homographyH, engineStatus, skipDeadTime, rallyResult.rallies]);
+  }, [isPlaying, trackingEnabled, homographyH, engineStatus, skipDeadTime, rallyResult.rallies, shotCount]);
 
   const handleVideoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -259,12 +311,14 @@ export default function MatchHawkEyeAnalyzer() {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     setVideoUrl(URL.createObjectURL(file));
     setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
     setRallyResult({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
+    setShowCornerOverlay(true);
     resetTrackingData();
-    toast.success('比賽影片已載入！請點擊地板 4 個角完成透視校正，或直接按「自動偵測純精華回合」。');
+    toast.success('比賽影片已載入！點選地板 4 角（或按「套用後牆預設」）即可啟動 Two Dots 風格 3D 追蹤。');
   };
 
-  // 點擊影片設定 4 個球場地板角
   const handleVideoCornerClick = (e) => {
     if (!videoUrl || corners.length >= 4) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -273,11 +327,11 @@ export default function MatchHawkEyeAnalyzer() {
     const next = [...corners, { x: nx, y: ny }];
     setCorners(next);
     if (next.length === 4) {
-      toast.success('🎯 4 角透視校正完成！按播放即可即時啟動雙球員 PSA 鷹眼場地追蹤！');
+      setShowCornerOverlay(false);
+      toast.success('🎯 4 角校正完成！已自動隱藏輔助線，按播放即可同步觀看 3D 數位孿生球場！');
     }
   };
 
-  // SwingVision 級自動掃描影片、切出純精華回合（不需伺服器，80x45 像素幀差光速掃描）
   const handleAutoScanRallies = useCallback(async () => {
     const video = videoRef.current;
     if (!video || !videoUrl || !video.duration || Number.isNaN(video.duration)) {
@@ -329,12 +383,14 @@ export default function MatchHawkEyeAnalyzer() {
       const detected = detectActiveRallies(samples, { totalDurationSec: dur });
       setRallyResult(detected);
       setScanProgress(100);
-      video.currentTime = detected.rallies[0]?.start || 0;
+      const firstStart = detected.rallies[0]?.start || 0;
+      video.currentTime = firstStart;
+      setCurrentTime(firstStart);
 
       if (detected.rallies.length > 0) {
-        toast.success(`🎥 掃描完成！共切出 ${detected.rallies.length} 個精華回合，自動為你省下 ${detected.deadTimeSavedPct}% 死球時間！`);
+        toast.success(`🎥 已切出 ${detected.rallies.length} 個精華回合，自動跳過 ${detected.deadTimeSavedPct}% 死球！`);
       } else {
-        toast.info('未偵測到明顯停頓區段（整段影片皆為連續對打或畫面靜止）。');
+        toast.info('未偵測到明顯停頓區段（整段影片皆為連續對打）。');
       }
     } catch (err) {
       console.error('Auto rally scan failed:', err);
@@ -358,299 +414,352 @@ export default function MatchHawkEyeAnalyzer() {
     }
   };
 
+  const activeHitterName = activeShot?.hitter === 2 ? p2Name : p1Name;
+  const activeHitterColor = activeShot?.hitter === 2 ? 'text-orange-400' : 'text-violet-400';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* 左側：真實比賽影片 ＋ 4 角透視網格校正 ＋ 自動去死球精華條 */}
-      <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
-              <Radar size={18} className="text-blue-600" />
-              手機版 PSA 鷹眼比賽分析 ＋ 自動去死球精華
-            </h3>
-            <p className="text-xs text-slate-500">
-              上傳比賽影片 → 點選地板 4 個角 → AI 追蹤雙球員 T 點控制率、真實跑動公尺數與自動剪掉死球！
-            </p>
-          </div>
+    <div className="max-w-3xl mx-auto rounded-[2rem] overflow-hidden bg-[#0a101d] text-white border border-slate-800 shadow-2xl">
+      {/* 頂部精簡控制列（換片、4 角校正、雙人名稱） */}
+      <div className="px-4 py-3 bg-[#0f172a] border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Radar size={16} className="text-violet-400" />
+          <span className="text-xs font-black tracking-wide">3D 比賽數位孿生鷹眼分析</span>
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+            {engineStatus === 'ready' ? 'AI READY' : engineStatus === 'loading' ? 'LOADING AI...' : 'AI OFFLINE'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="text"
+            value={p1Name}
+            onChange={(e) => setP1Name(e.target.value)}
+            className="w-20 px-2 py-1 rounded-lg bg-violet-950/60 border border-violet-500/40 text-[11px] font-bold text-violet-200 outline-none"
+            placeholder="紫方姓名"
+          />
+          <span className="text-[10px] text-slate-500 font-black">VS</span>
+          <input
+            type="text"
+            value={p2Name}
+            onChange={(e) => setP2Name(e.target.value)}
+            className="w-20 px-2 py-1 rounded-lg bg-orange-950/60 border border-orange-500/40 text-[11px] font-bold text-orange-200 outline-none"
+            placeholder="橘方姓名"
+          />
           {videoUrl && (
-            <label className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black cursor-pointer flex items-center gap-1">
-              <Upload size={13} /> 換片
+            <label className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold cursor-pointer flex items-center gap-1">
+              <Upload size={12} /> 換片
               <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
             </label>
           )}
         </div>
+      </div>
 
-        {/* 4 角透視校正引導條 */}
-        {videoUrl && (
-          <div className="p-3 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <Crosshair size={14} className="text-amber-400 shrink-0" />
-              {corners.length < 4 ? (
-                <span>
-                  透視校正：請在影片地板點擊 <b className="text-amber-300">{CORNER_LABELS[corners.length]}</b>（{corners.length}/4）
-                </span>
-              ) : (
-                <span className="text-emerald-400 flex items-center gap-1">
-                  <CheckCircle2 size={14} /> 4 角透視校正完成！雙球員鷹眼追蹤已就緒
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              {corners.length < 4 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCorners(DEFAULT_GLASS_CORNERS);
-                    toast.info('已套用標準後牆玻璃門 4 角預設透視，可隨時按重設微調！');
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-[11px] font-black"
-                >
-                  套用預設後牆視角
-                </button>
-              )}
-              {corners.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCorners([]);
-                    resetTrackingData();
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold flex items-center gap-1"
-                >
-                  <RotateCcw size={11} /> 重設 4 角
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 比賽影片畫布 ＋ 透視校正疊層 */}
-        <div
-          onClick={handleVideoCornerClick}
-          className={`relative rounded-2xl overflow-hidden bg-slate-950 border-2 border-slate-800 aspect-[16/10] flex items-center justify-center ${
-            videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
-          }`}
-        >
-          <video
-            ref={videoRef}
-            src={videoUrl || undefined}
-            playsInline
-            muted
-            onEnded={() => setIsPlaying(false)}
-            className="w-full h-full object-contain"
-          />
-
-          {/* 4 角透視多邊形與角點標記 */}
-          {videoUrl && corners.length > 0 && (
-            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
-              {corners.length === 4 && (
-                <polygon
-                  points={corners.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
-                  fill="rgba(56, 189, 248, 0.14)"
-                  stroke="#38bdf8"
-                  strokeWidth="0.6"
-                  strokeDasharray="2 1.5"
-                />
-              )}
-              {corners.map((c, i) => (
-                <g key={i}>
-                  <circle cx={c.x * 100} cy={c.y * 100} r="1.8" fill="#fbbf24" stroke="#0f172a" strokeWidth="0.5" />
-                  <text x={c.x * 100 + 2.2} y={c.y * 100 + 1} fontSize="3.2" fontWeight="900" fill="#fde047">
-                    {i + 1}
-                  </text>
-                </g>
-              ))}
-            </svg>
-          )}
-
-          {!videoUrl && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-slate-950/90">
-              <Sparkles size={34} className="text-blue-400" />
-              <div className="text-sm font-black text-white">上傳一段真實壁球比賽影片（建議從後牆玻璃拍攝）</div>
-              <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-                100% 在本機瀏覽器運算、零上傳等待！可一鍵「自動剪去死球只看純精華回合」＋「鷹眼雙球員 T 點與跑動距離分析」。
-              </p>
-              <label className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
-                <Upload size={14} /> 選擇比賽影片
-                <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
-              </label>
-            </div>
-          )}
-        </div>
-
-        {/* 播放與雙核 AI 工具列 */}
-        {videoUrl && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isScanningRallies}
-                onClick={handleTogglePlay}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
-              >
-                {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                {isPlaying ? '暫停' : '播放並追蹤'}
-              </button>
-              <button
-                type="button"
-                disabled={isScanningRallies}
-                onClick={handleAutoScanRallies}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
-              >
-                {isScanningRallies ? <Loader2 size={14} className="animate-spin" /> : <Scissors size={14} />}
-                {isScanningRallies ? `掃描精華中 ${scanProgress}%` : '自動去死球・切出精華回合'}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {rallyResult.rallies.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSkipDeadTime((s) => !s)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 ${
-                    skipDeadTime ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-                >
-                  <FastForward size={12} /> {skipDeadTime ? '自動跳過死球 ON' : '自動跳過死球 OFF'}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setTrackingEnabled((t) => !t)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-black border flex items-center gap-1 ${
-                  trackingEnabled ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-100 text-slate-600 border-slate-200'
-                }`}
-              >
-                <Activity size={12} /> {trackingEnabled ? '鷹眼追蹤 ON' : '鷹眼追蹤 OFF'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* 🎥 自動偵測出的純精華回合時間軸 */}
-        {rallyResult.rallies.length > 0 && (
-          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-emerald-950">
-              <span>🎥 已自動切出 {rallyResult.rallies.length} 個純精華回合（總活躍 {rallyResult.activeSec} 秒）</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px]">
-                自動省下 {rallyResult.deadTimeSavedPct}% 死球時間
+      {/* 4 角透視校正引導條 */}
+      {videoUrl && (corners.length < 4 || showCornerOverlay) && (
+        <div className="px-4 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 font-bold">
+            <Crosshair size={13} className="text-amber-400 shrink-0" />
+            {corners.length < 4 ? (
+              <span>
+                請點影片地板 <b className="text-amber-300">{CORNER_LABELS[corners.length]}</b>（{corners.length}/4）
               </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {rallyResult.rallies.map((r) => (
+            ) : (
+              <span className="text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 size={13} /> 4 角校正完成
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {corners.length < 4 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCorners(DEFAULT_GLASS_CORNERS);
+                  setShowCornerOverlay(false);
+                  toast.info('已套用標準後牆玻璃門 4 角預設視角！');
+                }}
+                className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-black"
+              >
+                套用後牆預設
+              </button>
+            )}
+            {corners.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCorners([]);
+                  setShowCornerOverlay(true);
+                  resetTrackingData();
+                }}
+                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center gap-1"
+              >
+                <RotateCcw size={11} /> 重設 4 角
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===== 上半部：真實比賽影片 ===== */}
+      <div
+        onClick={handleVideoCornerClick}
+        className={`relative bg-black aspect-[16/10] flex items-center justify-center overflow-hidden ${
+          videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
+        }`}
+      >
+        <video
+          ref={videoRef}
+          src={videoUrl || undefined}
+          playsInline
+          muted
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onEnded={() => setIsPlaying(false)}
+          className="w-full h-full object-contain"
+        />
+
+        {/* 4 角校正網格（校正完成後可一鍵隱藏，保持畫面如 Two Dots 般乾淨） */}
+        {videoUrl && corners.length > 0 && (showCornerOverlay || corners.length < 4) && (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+            {corners.length === 4 && (
+              <polygon
+                points={corners.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
+                fill="rgba(167, 139, 250, 0.14)"
+                stroke="#a78bfa"
+                strokeWidth="0.6"
+                strokeDasharray="2 1.5"
+              />
+            )}
+            {corners.map((c, i) => (
+              <g key={i}>
+                <circle cx={c.x * 100} cy={c.y * 100} r="1.8" fill="#facc15" stroke="#0f172a" strokeWidth="0.5" />
+                <text x={c.x * 100 + 2.2} y={c.y * 100 + 1} fontSize="3.2" fontWeight="900" fill="#fde047">
+                  {i + 1}
+                </text>
+              </g>
+            ))}
+          </svg>
+        )}
+
+        {/* 影片上方懸浮播放／暫停快捷按鈕 */}
+        {videoUrl && corners.length === 4 && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTogglePlay();
+            }}
+            className="absolute bottom-3 right-3 px-3 py-1.5 rounded-full bg-black/65 hover:bg-black/85 backdrop-blur-md text-white text-xs font-black flex items-center gap-1.5 border border-white/15"
+          >
+            {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+            {isPlaying ? '暫停' : '播放'}
+          </button>
+        )}
+
+        {!videoUrl && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-[#0a101d]/95">
+            <Sparkles size={34} className="text-violet-400" />
+            <div className="text-sm font-black text-white">上傳真實壁球比賽影片（建議從後牆玻璃拍攝）</div>
+            <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
+              上方播放原片、下方同步 3D 深色玻璃球場數位孿生：即時追蹤雙人 T 點距離（公尺）、自動跳過死球與 3D 球路重建！
+            </p>
+            <label className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
+              <Upload size={14} /> 選擇比賽影片
+              <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {/* ===== 中間：Two Dots AI 風格「分段回合時間軸」 ===== */}
+      <div className="px-4 py-3 bg-[#0a101d] border-y border-slate-800/70">
+        {rallyResult.rallies.length > 0 ? (
+          <div className="flex items-center gap-1.5">
+            {rallyResult.rallies.map((r) => {
+              const isPast = currentTime >= r.end;
+              const isActive = currentTime >= r.start && currentTime < r.end;
+              const pct = isPast
+                ? 100
+                : isActive
+                ? Math.max(4, Math.min(100, ((currentTime - r.start) / Math.max(0.1, r.end - r.start)) * 100))
+                : 0;
+              return (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => {
                     if (!videoRef.current) return;
                     videoRef.current.currentTime = r.start;
+                    setCurrentTime(r.start);
                     videoRef.current.play().catch(() => {});
                     setIsPlaying(true);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-600 hover:text-white border border-emerald-200 text-[11px] font-black text-emerald-900 transition-all"
+                  title={`第 ${r.index} 回合 (${formatTimeSec(r.start)}–${formatTimeSec(r.end)})`}
+                  style={{ flexGrow: Math.max(1, r.duration) }}
+                  className="h-2 rounded-full bg-slate-800 overflow-hidden hover:bg-slate-700 transition-colors"
                 >
-                  #{r.index} {formatTimeSec(r.start)}–{formatTimeSec(r.end)} ({r.duration}s)
+                  <div
+                    className="h-full bg-white rounded-full transition-all duration-100"
+                    style={{ width: `${pct}%` }}
+                  />
                 </button>
-              ))}
-            </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <span className="text-[10px] font-mono text-slate-400 w-9">{formatTimeSec(currentTime)}</span>
+            <input
+              type="range"
+              min={0}
+              max={duration || 1}
+              step={0.1}
+              value={currentTime}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (videoRef.current) videoRef.current.currentTime = v;
+                setCurrentTime(v);
+              }}
+              className="flex-1 h-1.5 accent-white cursor-pointer"
+            />
+            <span className="text-[10px] font-mono text-slate-400 w-9 text-right">{formatTimeSec(duration)}</span>
           </div>
         )}
       </div>
 
-      {/* 右側：即時 WSF 2D 鷹眼俯視雷達 ＋ 雙球員真實 T 點控制率與跑動距離 */}
-      <div className="lg:col-span-5 space-y-4">
-        <div className="bg-slate-950 text-white rounded-3xl border border-slate-800 p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between">
+      {/* ===== 下半部：Two Dots AI 風格 3D 數位孿生球場 ＋ 即時數據抬頭 ===== */}
+      <div className="p-4 sm:p-5 bg-[#0a101d] space-y-3">
+        {/* 數據抬頭：左（擊球方＋球種）｜右（紫方 & 橘方即時距離 T 點公尺數） */}
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className={`text-xs font-bold ${activeShot ? activeHitterColor : 'text-slate-400'}`}>
+              {activeShot ? activeHitterName : '等待擊球偵測'}
+            </div>
+            <div className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
+              {activeShot ? activeShot.shotType : 'Live Rally'}
+            </div>
+          </div>
+
+          <div className="flex items-start gap-5 sm:gap-7 text-right">
             <div>
-              <div className="text-[10px] font-mono uppercase tracking-widest text-sky-400">LIVE HAWK-EYE RADAR</div>
-              <h4 className="text-sm font-black">即時 WSF 球場雙球員投影與熱區</h4>
-            </div>
-            <button
-              type="button"
-              onClick={resetTrackingData}
-              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300"
-            >
-              清空數據
-            </button>
-          </div>
-
-          {/* 標準 WSF 100x152 鷹眼雷達 SVG */}
-          <div className="max-w-[240px] mx-auto rounded-2xl overflow-hidden border-2 border-slate-700 bg-[#0b1930]">
-            <svg viewBox={`0 0 ${WSF_LOGICAL_W} ${WSF_LOGICAL_H}`} className="w-full h-auto block">
-              {/* 藍方 A 九宮格實戰跑動熱區 */}
-              {p1Metrics.heatmapCells.map((pct, idx) => {
-                if (pct <= 0) return null;
-                const gx = (idx % 3) * (100 / 3);
-                const gy = Math.floor(idx / 3) * (152 / 3);
-                return (
-                  <rect
-                    key={idx}
-                    x={gx}
-                    y={gy}
-                    width={100 / 3}
-                    height={152 / 3}
-                    fill="#38bdf8"
-                    opacity={Math.min(0.55, pct / 90)}
-                  />
-                );
-              })}
-              {/* WSF 紅線 */}
-              <line x1="0" y1="3" x2="100" y2="3" stroke="#f43f5e" strokeWidth="1.2" />
-              <line x1="0" y1="85" x2="100" y2="85" stroke="#f43f5e" strokeWidth="1" />
-              <line x1="50" y1="85" x2="50" y2="152" stroke="#f43f5e" strokeWidth="1" />
-              <rect x="0" y="85" width="25" height="25" fill="none" stroke="#f43f5e" strokeWidth="0.9" />
-              <rect x="75" y="85" width="25" height="25" fill="none" stroke="#f43f5e" strokeWidth="0.9" />
-              <circle cx={WSF_T_LOGICAL.x} cy={WSF_T_LOGICAL.y} r="14" fill="none" stroke="#38bdf8" strokeWidth="0.7" strokeDasharray="2 2" opacity="0.6" />
-
-              {/* 即時藍方 A 與紅方 B 位置 */}
-              {liveCourtPos.p1 && (
-                <g transform={`translate(${liveCourtPos.p1.x}, ${liveCourtPos.p1.y})`}>
-                  <circle r="6.5" fill="#2563eb" stroke="#fff" strokeWidth="1.4" />
-                  <text y="2.2" textAnchor="middle" fontSize="5.5" fontWeight="900" fill="#fff">A</text>
-                </g>
-              )}
-              {liveCourtPos.p2 && (
-                <g transform={`translate(${liveCourtPos.p2.x}, ${liveCourtPos.p2.y})`}>
-                  <circle r="6.5" fill="#e11d48" stroke="#fff" strokeWidth="1.4" />
-                  <text y="2.2" textAnchor="middle" fontSize="5.5" fontWeight="900" fill="#fff">B</text>
-                </g>
-              )}
-            </svg>
-          </div>
-
-          {/* 藍方 A vs 紅方 B 真實比賽數據對照 */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-2xl bg-blue-950/60 border border-blue-500/30 space-y-1.5">
-              <div className="text-[11px] font-black text-blue-300">藍方球員 A</div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-[10px] text-slate-400">真實 T 點控制</span>
-                <span className="text-lg font-mono font-black text-white">{p1Metrics.tControlPct}%</span>
+              <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-violet-400" />
+                <span className="truncate max-w-[80px]">{p1Name}</span>
               </div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-[10px] text-slate-400">累計跑動距離</span>
-                <span className="text-sm font-mono font-black text-sky-300">{p1Metrics.distanceMeters} m</span>
+              <div className="text-xl sm:text-2xl font-mono font-black text-violet-400 tabular-nums">
+                {p1DistToT} <span className="text-sm font-bold">m</span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono">
-                前{p1Metrics.frontPct}% · 中{p1Metrics.midPct}% · 後{p1Metrics.backPct}%
-              </div>
+              <div className="text-[10px] text-slate-500">距 T 點</div>
             </div>
 
-            <div className="p-3 rounded-2xl bg-rose-950/60 border border-rose-500/30 space-y-1.5">
-              <div className="text-[11px] font-black text-rose-300">紅方球員 B</div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-[10px] text-slate-400">真實 T 點控制</span>
-                <span className="text-lg font-mono font-black text-white">{p2Metrics.tControlPct}%</span>
+            <div>
+              <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
+                <span className="w-2 h-2 rounded-full bg-orange-400" />
+                <span className="truncate max-w-[80px]">{p2Name}</span>
               </div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-[10px] text-slate-400">累計跑動距離</span>
-                <span className="text-sm font-mono font-black text-rose-300">{p2Metrics.distanceMeters} m</span>
+              <div className="text-xl sm:text-2xl font-mono font-black text-orange-400 tabular-nums">
+                {p2DistToT} <span className="text-sm font-bold">m</span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono">
-                前{p2Metrics.frontPct}% · 中{p2Metrics.midPct}% · 後{p2Metrics.backPct}%
-              </div>
+              <div className="text-[10px] text-slate-500">距 T 點</div>
             </div>
           </div>
         </div>
+
+        {/* Three.js 3D 深色線框玻璃球場 */}
+        <HawkEye3DCourt
+          p1Pos={liveCourtPos.p1}
+          p2Pos={liveCourtPos.p2}
+          activeShot={activeShot}
+        />
+
+        {/* 底部工具列：播放、自動去死球、追蹤切換、累積數據 */}
+        {videoUrl && (
+          <div className="pt-2 border-t border-slate-800/80 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isScanningRallies}
+                  onClick={handleTogglePlay}
+                  className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  {isPlaying ? '暫停' : '播放並追蹤'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isScanningRallies}
+                  onClick={handleAutoScanRallies}
+                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {isScanningRallies ? <Loader2 size={13} className="animate-spin" /> : <Scissors size={13} />}
+                  {isScanningRallies ? `掃描精華 ${scanProgress}%` : '自動去死球'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {rallyResult.rallies.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSkipDeadTime((s) => !s)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 ${
+                      skipDeadTime ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    <FastForward size={12} /> 跳死球 {skipDeadTime ? 'ON' : 'OFF'}
+                  </button>
+                )}
+                {corners.length === 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCornerOverlay((v) => !v)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    {showCornerOverlay ? <EyeOff size={12} /> : <Eye size={12} />}
+                    {showCornerOverlay ? '隱藏校正線' : '顯示校正線'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTrackingEnabled((t) => !t)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 ${
+                    trackingEnabled ? 'bg-slate-100 text-slate-950 border-white' : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  <Activity size={12} /> AI 追蹤
+                </button>
+              </div>
+            </div>
+
+            {/* 累積對戰數據條（T 點控制率、總跑動距離、場區分佈） */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-violet-950/35 border border-violet-500/25 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-black text-violet-300">{p1Name}</div>
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    前{p1Metrics.frontPct}% · 中{p1Metrics.midPct}% · 後{p1Metrics.backPct}%
+                  </div>
+                </div>
+                <div className="text-right font-mono">
+                  <div className="text-sm font-black text-white">T 控制 {p1Metrics.tControlPct}%</div>
+                  <div className="text-[11px] font-bold text-violet-300">總跑動 {p1Metrics.distanceMeters} m</div>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-orange-950/35 border border-orange-500/25 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-black text-orange-300">{p2Name}</div>
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    前{p2Metrics.frontPct}% · 中{p2Metrics.midPct}% · 後{p2Metrics.backPct}%
+                  </div>
+                </div>
+                <div className="text-right font-mono">
+                  <div className="text-sm font-black text-white">T 控制 {p2Metrics.tControlPct}%</div>
+                  <div className="text-[11px] font-bold text-orange-300">總跑動 {p2Metrics.distanceMeters} m</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
