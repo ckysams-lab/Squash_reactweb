@@ -71,6 +71,7 @@ export default function MatchHawkEyeAnalyzer() {
 
   const [videoUrl, setVideoUrl] = useState('');
   const [videoAspect, setVideoAspect] = useState(16 / 9);
+  const [isMuted, setIsMuted] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -595,7 +596,7 @@ export default function MatchHawkEyeAnalyzer() {
         onPointerUp={handleCornerPointerUp}
         onPointerLeave={handleCornerPointerUp}
         style={{ aspectRatio: videoUrl ? `${videoAspect}` : '16 / 9' }}
-        className={`relative bg-black w-full flex items-center justify-center overflow-hidden touch-none ${
+        className={`relative bg-black w-full min-h-[210px] flex items-center justify-center overflow-hidden touch-none ${
           videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
         }`}
       >
@@ -603,15 +604,23 @@ export default function MatchHawkEyeAnalyzer() {
           ref={videoRef}
           src={videoUrl || undefined}
           playsInline
+          muted={isMuted}
+          preload="auto"
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
             setDuration(v.duration || 0);
             if (v.videoWidth > 0 && v.videoHeight > 0) {
               setVideoAspect(v.videoWidth / v.videoHeight);
             }
+            // 強制 iOS Safari 立即解碼並繪製第一幀，避免黑畫面
+            try {
+              if (v.currentTime === 0) v.currentTime = 0.05;
+            } catch {
+              // ignore
+            }
           }}
           onEnded={() => setIsPlaying(false)}
-          className="w-full h-full object-fill pointer-events-none"
+          className="w-full h-full object-contain pointer-events-none"
         />
 
         {/* 影片上即時紫／橘雙腳鎖定驗證圓環（核對 AI 是否準確踩在雙方球鞋上） */}
@@ -878,6 +887,13 @@ export default function MatchHawkEyeAnalyzer() {
                     {showCornerOverlay ? '隱藏紅線' : '微調紅線'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setIsMuted((m) => !m)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
+                >
+                  <Volume2 size={12} /> {isMuted ? '影片靜音' : '影片有聲'}
+                </button>
                 <button
                   type="button"
                   onClick={() => {
