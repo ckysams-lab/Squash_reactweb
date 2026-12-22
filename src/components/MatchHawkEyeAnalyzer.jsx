@@ -1,23 +1,19 @@
-// src/components/MatchHawkEyeAnalyzer.jsx — Two Dots AI 風格 3D 數位孿生比賽影片分析室（V2 背景相減雙人輪廓 ＋ Web Audio 音訊擊球偵測）
+// src/components/MatchHawkEyeAnalyzer.jsx — 比賽影片去死球精華播放器 ＋ 專屬訓練 AI 模型（Colab JSON / 雲端 GPU API）3D 數位孿生對接室
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Upload, Play, Pause, RotateCcw, Crosshair, Radar, Scissors, FastForward,
-  Loader2, Sparkles, CheckCircle2, Eye, EyeOff, Brain, Volume2
+  Loader2, Sparkles, CheckCircle2, Eye, EyeOff, Volume2, FileJson, Cloud, Copy
 } from 'lucide-react';
 import {
   WSF_T_LOGICAL,
-  computeHomographyMatrix,
   computeInverseHomographyMatrix,
   getProjectedCourtGridLines,
   projectPointHomography,
   logicalDistToMeters,
   computePlayerCourtMetrics,
   detectActiveRallies,
-  matchPlayersWithJerseyColor,
 } from '../features/hawkeye/courtVision';
 import {
-  buildMedianBackground,
-  detectTwoPlayersFromForeground,
   extractAudioHitTimestampsFromFile,
   buildV2DeepAnalysis,
 } from '../features/hawkeye/visionV2';
@@ -31,9 +27,7 @@ const DEFAULT_GLASS_CORNERS = [
   { x: 0.92, y: 0.92 },
   { x: 0.08, y: 0.92 },
 ];
-
-const WORK_W = 160;
-const WORK_H = 90;
+const CLOUD_API_STORAGE_KEY = 'squash_hawkeye_cloud_api_url';
 
 function formatTimeSec(sec = 0) {
   const s = Math.max(0, Math.floor(sec));
@@ -42,8 +36,8 @@ function formatTimeSec(sec = 0) {
   return `${mm}:${ss}`;
 }
 
-/** 依時間點在預掃描時間軸做線性插值，達成 60fps 零延遲同步回放 */
-function sampleDeepFrameAtTime(frames, t) {
+/** 依時間點在訓練模型輸出的時間軸中做線性插值，達成 60fps 零延遲同步回放 */
+function sampleTrackFrameAtTime(frames, t) {
   if (!frames || frames.length === 0) return { p1: null, p2: null };
   if (t <= frames[0].t) return { p1: frames[0].p1, p2: frames[0].p2 };
   const last = frames[frames.length - 1];
@@ -81,18 +75,24 @@ export default function MatchHawkEyeAnalyzer() {
 
   const [corners, setCorners] = useState([]);
   const [draggingCornerIdx, setDraggingCornerIdx] = useState(null);
-  const [showCornerOverlay, setShowCornerOverlay] = useState(true);
+  const [showCornerOverlay, setShowCornerOverlay] = useState(false);
   const [showShotLine, setShowShotLine] = useState(true);
   const [skipDeadTime, setSkipDeadTime] = useState(true);
 
   const [isScanningRallies, setIsScanningRallies] = useState(false);
-  const [isDeepScanning, setIsDeepScanning] = useState(false);
-  const [scanStageLabel, setScanStageLabel] = useState('');
   const [scanProgress, setScanProgress] = useState(0);
   const [rallyResult, setRallyResult] = useState({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
 
-  // V2 深度分析結果（背景相減雙人輪廓＋音訊聲波辨拍）
-  const [deepAnalysis, setDeepAnalysis] = useState(null); // { frames, shots, hitSource }
+  // 雲端 GPU API 網址（選配）與匯入的訓練模型追蹤結果
+  const [cloudApiUrl, setCloudApiUrl] = useState(() => {
+    try {
+      return localStorage.getItem(CLOUD_API_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [isCallingCloud, setIsCallingCloud] = useState(false);
+  const [trainedTrack, setTrainedTrack] = useState(null); // { frames, shots, modelName, hitSource }
 
   const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null });
   const [activeShot, setActiveShot] = useState(null);
@@ -103,14 +103,8 @@ export default function MatchHawkEyeAnalyzer() {
   const videoBoxRef = useRef(null);
   const videoFileRef = useRef(null);
   const rafRef = useRef(null);
-  const lastDeepShotIdRef = useRef('');
+  const lastShotIdRef = useRef('');
 
-  const homographyH = useMemo(
-    () => (corners.length === 4 ? computeHomographyMatrix(corners) : null),
-    [corners]
-  );
-
-  // 逆向透視矩陣與紅線對齊網格（同時用於把 3D 雙人腳點反投影回影片驗證）
   const invHomographyH = useMemo(
     () => (corners.length === 4 ? computeInverseHomographyMatrix(corners) : null),
     [corners]
@@ -122,12 +116,12 @@ export default function MatchHawkEyeAnalyzer() {
   );
 
   const videoFootDots = useMemo(() => {
-    if (!invHomographyH) return { p1: null, p2: null };
+    if (!invHomographyH || !trainedTrack) return { p1: null, p2: null };
     return {
       p1: liveCourtPos.p1 ? projectPointHomography(invHomographyH, liveCourtPos.p1.x, liveCourtPos.p1.y) : null,
       p2: liveCourtPos.p2 ? projectPointHomography(invHomographyH, liveCourtPos.p2.x, liveCourtPos.p2.y) : null,
     };
-  }, [invHomographyH, liveCourtPos.p1, liveCourtPos.p2]);
+  }, [invHomographyH, trainedTrack, liveCourtPos.p1, liveCourtPos.p2]);
 
   const p1DistToT = useMemo(
     () => (liveCourtPos.p1 ? logicalDistToMeters(liveCourtPos.p1, WSF_T_LOGICAL).toFixed(1) : '0.0'),
@@ -145,34 +139,23 @@ export default function MatchHawkEyeAnalyzer() {
     };
   }, [videoUrl]);
 
-  const resetTrackingData = () => {
-    lastDeepShotIdRef.current = '';
-    setDeepAnalysis(null);
-    setLiveCourtPos({ p1: null, p2: null });
-    setActiveShot(null);
-    setP1Metrics(computePlayerCourtMetrics([]));
-    setP2Metrics(computePlayerCourtMetrics([]));
-  };
-
-  /** 依目前影片時間，60fps 精準同步 V2 雙人位置與 3D 球路 */
-  const syncDeepAnalysisAtTime = useCallback(
+  const syncTrackAtTime = useCallback(
     (curT) => {
-      if (!deepAnalysis) return;
-      const pos = sampleDeepFrameAtTime(deepAnalysis.frames, curT);
-      setLiveCourtPos(pos);
+      if (!trainedTrack) return;
+      setLiveCourtPos(sampleTrackFrameAtTime(trainedTrack.frames, curT));
 
       if (!showShotLine) {
-        if (lastDeepShotIdRef.current) {
-          lastDeepShotIdRef.current = '';
+        if (lastShotIdRef.current) {
+          lastShotIdRef.current = '';
           setActiveShot(null);
         }
         return;
       }
 
-      const curShot = deepAnalysis.shots.find((s) => curT >= s.t && curT <= s.endT) || null;
+      const curShot = (trainedTrack.shots || []).find((s) => curT >= s.t && curT <= s.endT) || null;
       const shotId = curShot?.id || '';
-      if (shotId !== lastDeepShotIdRef.current) {
-        lastDeepShotIdRef.current = shotId;
+      if (shotId !== lastShotIdRef.current) {
+        lastShotIdRef.current = shotId;
         if (curShot) {
           setActiveShot({
             ...curShot,
@@ -183,10 +166,9 @@ export default function MatchHawkEyeAnalyzer() {
         }
       }
     },
-    [deepAnalysis, showShotLine]
+    [trainedTrack, showShotLine]
   );
 
-  // 主播放迴圈（60fps 零延遲同步 V2 結果＋自動跳死球）
   useEffect(() => {
     if (!isPlaying) return undefined;
 
@@ -204,8 +186,8 @@ export default function MatchHawkEyeAnalyzer() {
           }
         }
 
-        if (deepAnalysis) {
-          syncDeepAnalysisAtTime(curT);
+        if (trainedTrack) {
+          syncTrackAtTime(curT);
         }
       }
       rafRef.current = requestAnimationFrame(loop);
@@ -215,7 +197,44 @@ export default function MatchHawkEyeAnalyzer() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, deepAnalysis, syncDeepAnalysisAtTime, skipDeadTime, rallyResult.rallies]);
+  }, [isPlaying, trainedTrack, syncTrackAtTime, skipDeadTime, rallyResult.rallies]);
+
+  const applyImportedTrackPayload = useCallback(
+    async (payload) => {
+      if (!payload || !Array.isArray(payload.frames) || payload.frames.length === 0) {
+        toast.error('檔案格式不符：找不到有效的 frames 追蹤資料。');
+        return;
+      }
+      let finalFrames = payload.frames;
+      let finalShots = Array.isArray(payload.shots) ? payload.shots : [];
+      let hitSource = 'model';
+
+      // 若 Colab 輸出的 JSON 僅含雙人座標（shots 為空），自動以影片音軌擊球聲波＋雙向平滑補齊 3D 球路！
+      if (finalShots.length === 0) {
+        const audioHits = videoFileRef.current
+          ? await extractAudioHitTimestampsFromFile(videoFileRef.current)
+          : [];
+        const enriched = buildV2DeepAnalysis(payload.frames, audioHits);
+        finalFrames = enriched.frames;
+        finalShots = enriched.shots;
+        hitSource = enriched.hitSource;
+      }
+
+      const trackObj = {
+        frames: finalFrames,
+        shots: finalShots,
+        modelName: payload.model || 'Custom YOLO',
+        hitSource,
+      };
+      setTrainedTrack(trackObj);
+      setP1Metrics(computePlayerCourtMetrics(finalFrames.map((f) => f.p1).filter(Boolean)));
+      setP2Metrics(computePlayerCourtMetrics(finalFrames.map((f) => f.p2).filter(Boolean)));
+      lastShotIdRef.current = '';
+      setLiveCourtPos(sampleTrackFrameAtTime(finalFrames, currentTime));
+      toast.success(`已載入訓練模型數據（${finalFrames.length} 幀、${finalShots.length} 拍球路）！按播放即可 3D 同步觀看。`);
+    },
+    [currentTime, toast]
+  );
 
   const handleVideoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -227,9 +246,74 @@ export default function MatchHawkEyeAnalyzer() {
     setCurrentTime(0);
     setDuration(0);
     setRallyResult({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
-    setShowCornerOverlay(true);
-    resetTrackingData();
-    toast.success('影片已載入！對齊 4 角紅線後按「開始 V2 精準分析」（只需幾秒鐘，背景相減＋音訊聽聲辨拍）。');
+    setTrainedTrack(null);
+    setLiveCourtPos({ p1: null, p2: null });
+    setActiveShot(null);
+    setP1Metrics(computePlayerCourtMetrics([]));
+    setP2Metrics(computePlayerCourtMetrics([]));
+    toast.success('比賽影片已載入！可按「自動去死球」只看純精華回合，或匯入 Colab 訓練模型 JSON 啟動 3D 數位孿生。');
+  };
+
+  const handleImportJsonTrack = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      await applyImportedTrackPayload(parsed);
+    } catch {
+      toast.error('JSON 解析失敗，請確認是 Colab 腳本產出的 squash_ai_track.json。');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleAnalyzeWithCloudApi = async () => {
+    const cleanUrl = cloudApiUrl.trim().replace(/\/$/, '');
+    if (!cleanUrl) {
+      toast.warning('請先輸入已部署的雲端 GPU API 網址（例如 Modal / RunPod 網址）。');
+      return;
+    }
+    if (!videoFileRef.current) {
+      toast.warning('請先選擇比賽影片！');
+      return;
+    }
+    const usedCorners = corners.length === 4 ? corners : DEFAULT_GLASS_CORNERS;
+    try {
+      localStorage.setItem(CLOUD_API_STORAGE_KEY, cleanUrl);
+    } catch {
+      // ignore
+    }
+
+    setIsCallingCloud(true);
+    try {
+      const form = new FormData();
+      form.append('video', videoFileRef.current);
+      form.append('corners_json', JSON.stringify(usedCorners));
+      const resp = await fetch(`${cleanUrl}/analyze`, { method: 'POST', body: form });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      await applyImportedTrackPayload(data);
+    } catch (err) {
+      console.error('Cloud GPU API call failed:', err);
+      toast.error('連線雲端 GPU API 失敗，請確認 API 已啟動並允許 CORS。');
+    } finally {
+      setIsCallingCloud(false);
+    }
+  };
+
+  const handleCopyCornersForColab = async () => {
+    if (corners.length !== 4) {
+      toast.warning('請先在影片上點出 4 個地板角！');
+      return;
+    }
+    const snippet = `CORNERS_NORM = [\n${corners.map((c) => `    [${c.x}, ${c.y}],`).join('\n')}\n]`;
+    try {
+      await navigator.clipboard.writeText(snippet);
+      toast.success('已複製 4 角座標！直接貼到 Google Colab 的 CORNERS_NORM 即可。');
+    } catch {
+      toast.info(snippet);
+    }
   };
 
   const getNormalizedBoxPt = (e) => {
@@ -242,13 +326,13 @@ export default function MatchHawkEyeAnalyzer() {
   };
 
   const handleVideoCornerClick = (e) => {
-    if (!videoUrl || corners.length >= 4 || draggingCornerIdx !== null) return;
+    if (!videoUrl || !showCornerOverlay || corners.length >= 4 || draggingCornerIdx !== null) return;
     const pt = getNormalizedBoxPt(e);
     if (!pt) return;
     const next = [...corners, pt];
     setCorners(next);
     if (next.length === 4) {
-      toast.success('🎯 4 角完成！可拖曳 4 個黃點微調對齊球場紅線，再按「開始 V2 精準分析」。');
+      toast.success('🎯 4 角設定完成！可拖曳黃點對齊地板紅線，再點「複製 4 角給 Colab」。');
     }
   };
 
@@ -263,150 +347,7 @@ export default function MatchHawkEyeAnalyzer() {
     if (draggingCornerIdx !== null) setDraggingCornerIdx(null);
   };
 
-  // 🚀 V2 雙核深度分析：
-  // Phase 1: 自動建模空場背景（扣除玻璃門縫）＋ Web Audio 解碼抓取每一聲擊球毫秒點
-  // Phase 2: 背景相減雙人輪廓聚類＋球衣顏色鎖定（不依賴 MediaPipe，快 10 倍且不因門縫斷線）
-  // Phase 3: 雙向平滑＋依對手下一拍真實接球位置重建 3D 球路
-  const handleRunV2Analysis = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || !videoUrl || !video.duration || Number.isNaN(video.duration)) {
-      toast.warning('請先載入比賽影片！');
-      return;
-    }
-    if (!homographyH) {
-      toast.warning('請先完成 4 角紅線對齊（或點「套用後牆預設」）！');
-      return;
-    }
-
-    video.pause();
-    setIsPlaying(false);
-    setIsDeepScanning(true);
-    setShowCornerOverlay(false);
-    setScanProgress(2);
-    setScanStageLabel('建立空場背景 & 解析擊球聲波...');
-
-    try {
-      const dur = video.duration;
-      const off = document.createElement('canvas');
-      off.width = WORK_W;
-      off.height = WORK_H;
-      const ctx = off.getContext('2d', { willReadFrequently: true });
-
-      const seekTo = (t) =>
-        new Promise((resolve) => {
-          const onSeeked = () => {
-            video.removeEventListener('seeked', onSeeked);
-            resolve();
-          };
-          video.addEventListener('seeked', onSeeked);
-          video.currentTime = Math.min(dur - 0.05, Math.max(0, t));
-        });
-
-      // 同步背景解析音軌擊球聲波（不阻塞背景建模）
-      const audioPromise = videoFileRef.current
-        ? extractAudioHitTimestampsFromFile(videoFileRef.current)
-        : Promise.resolve([]);
-
-      // Phase 1：均勻採樣 15 張影格，計算像素級中位數「無人的乾淨空球場背景」
-      const bgSampleCount = 15;
-      const bgFrames = [];
-      for (let i = 0; i < bgSampleCount; i += 1) {
-        const t = ((i + 0.5) / bgSampleCount) * dur;
-        await seekTo(t);
-        ctx.drawImage(video, 0, 0, WORK_W, WORK_H);
-        bgFrames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, WORK_W, WORK_H).data));
-        setScanProgress(Math.round(((i + 1) / bgSampleCount) * 24));
-      }
-      const bgRgb = buildMedianBackground(bgFrames, WORK_W, WORK_H);
-
-      // Phase 2：高密度逐幀背景相減雙人追蹤（最多 280 幀，每幀僅 ~1ms！）
-      setScanStageLabel('追蹤雙人輪廓 & 鎖定球衣顏色...');
-      const maxFrames = 280;
-      const stepSec = Math.max(0.12, dur / maxFrames);
-
-      const rawFrames = [];
-      const energySamples = [];
-      let prevRgba = null;
-      let prevCenters = null;
-      let prevP1 = null;
-      let prevP2 = null;
-      let p1Col = null;
-      let p2Col = null;
-
-      const blendColor = (prev, cur) =>
-        !cur ? prev : !prev ? cur : { r: prev.r * 0.85 + cur.r * 0.15, g: prev.g * 0.85 + cur.g * 0.15, b: prev.b * 0.85 + cur.b * 0.15 };
-
-      for (let t = 0; t < dur; t += stepSec) {
-        await seekTo(t);
-        ctx.drawImage(video, 0, 0, WORK_W, WORK_H);
-        const rgba = ctx.getImageData(0, 0, WORK_W, WORK_H).data;
-
-        // 動態能量採樣（同時切出精華回合）
-        if (prevRgba) {
-          let diffSum = 0;
-          for (let i = 0; i < rgba.length; i += 16) {
-            diffSum += Math.abs(rgba[i] - prevRgba[i]) + Math.abs(rgba[i + 1] - prevRgba[i + 1]);
-          }
-          energySamples.push({ tSec: +t.toFixed(2), energy: +(diffSum / ((rgba.length / 16) * 2)).toFixed(2) });
-        }
-        prevRgba = new Uint8ClampedArray(rgba);
-
-        const { players, centers } = detectTwoPlayersFromForeground({
-          rgba,
-          bgRgb,
-          width: WORK_W,
-          height: WORK_H,
-          corners,
-          homographyH,
-          prevCenters,
-        });
-        prevCenters = centers;
-
-        const { nextP1, nextP2 } = matchPlayersWithJerseyColor(players, prevP1, prevP2, p1Col, p2Col);
-        if (nextP1) {
-          prevP1 = nextP1.pos;
-          p1Col = blendColor(p1Col, nextP1.color);
-        }
-        if (nextP2) {
-          prevP2 = nextP2.pos;
-          p2Col = blendColor(p2Col, nextP2.color);
-        }
-
-        rawFrames.push({ t: +t.toFixed(2), p1: prevP1, p2: prevP2 });
-        setScanProgress(25 + Math.min(72, Math.round((t / dur) * 72)));
-      }
-
-      setScanStageLabel('重建 3D 真實落點球路...');
-      const audioHits = await audioPromise;
-      const v2Result = buildV2DeepAnalysis(rawFrames, audioHits);
-      const detectedRallies = detectActiveRallies(energySamples, { totalDurationSec: dur });
-
-      setDeepAnalysis(v2Result);
-      setRallyResult(detectedRallies);
-      setP1Metrics(computePlayerCourtMetrics(v2Result.frames.map((f) => f.p1).filter(Boolean)));
-      setP2Metrics(computePlayerCourtMetrics(v2Result.frames.map((f) => f.p2).filter(Boolean)));
-      setScanProgress(100);
-
-      const startT = detectedRallies.rallies[0]?.start || 0;
-      video.currentTime = startT;
-      setCurrentTime(startT);
-      lastDeepShotIdRef.current = '';
-      setLiveCourtPos(sampleDeepFrameAtTime(v2Result.frames, startT));
-
-      const sourceMsg =
-        v2Result.hitSource === 'audio'
-          ? `🔊 音訊聲波偵測到 ${v2Result.shots.length} 拍擊球`
-          : `🏃 角落折返點偵測到 ${v2Result.shots.length} 拍擊球（影片無明顯收音）`;
-      toast.success(`V2 分析完成！${sourceMsg}，已自動切出 ${detectedRallies.rallies.length} 個精華回合！`);
-    } catch (err) {
-      console.error('V2 analysis failed:', err);
-      toast.error('V2 分析失敗，請重試。');
-    } finally {
-      setIsDeepScanning(false);
-      setScanStageLabel('');
-    }
-  }, [videoUrl, corners, homographyH, toast]);
-
+  // SwingVision 級自動去死球・切出純精華回合
   const handleAutoScanRallies = useCallback(async () => {
     const video = videoRef.current;
     if (!video || !videoUrl || !video.duration || Number.isNaN(video.duration)) {
@@ -462,7 +403,7 @@ export default function MatchHawkEyeAnalyzer() {
       setCurrentTime(firstStart);
 
       if (detected.rallies.length > 0) {
-        toast.success(`🎥 已切出 ${detected.rallies.length} 個精華回合，自動跳過 ${detected.deadTimeSavedPct}% 死球！`);
+        toast.success(`🎥 已切出 ${detected.rallies.length} 個純精華回合，自動省下 ${detected.deadTimeSavedPct}% 死球時間！`);
       } else {
         toast.info('未偵測到明顯停頓區段（整段影片皆為連續對打）。');
       }
@@ -495,15 +436,10 @@ export default function MatchHawkEyeAnalyzer() {
       <div className="px-4 py-3 bg-[#0f172a] border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Radar size={16} className="text-violet-400" />
-          <span className="text-xs font-black tracking-wide">3D 比賽數位孿生鷹眼分析 V2</span>
-          {deepAnalysis ? (
-            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
-              {deepAnalysis.hitSource === 'audio' && <Volume2 size={10} />}
-              {deepAnalysis.hitSource === 'audio' ? `音訊辨拍 ${deepAnalysis.shots.length} 拍` : `折返辨拍 ${deepAnalysis.shots.length} 拍`}
-            </span>
-          ) : (
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-              背景相減 + 聲波引擎
+          <span className="text-xs font-black tracking-wide">比賽純精華剪輯 ＋ 3D 數位孿生對接室</span>
+          {trainedTrack && (
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              已載入訓練模型 ({trainedTrack.modelName})
             </span>
           )}
         </div>
@@ -533,30 +469,26 @@ export default function MatchHawkEyeAnalyzer() {
         </div>
       </div>
 
-      {/* 4 角紅線對齊校正引導條 */}
-      {videoUrl && (corners.length < 4 || showCornerOverlay) && (
+      {/* 選配：4 角紅線對齊工具（供匯出座標給 Google Colab / 雲端 GPU API） */}
+      {videoUrl && showCornerOverlay && (
         <div className="px-4 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 font-bold">
             <Crosshair size={13} className="text-amber-400 shrink-0" />
             {corners.length < 4 ? (
               <span>
-                請點影片地板 <b className="text-amber-300">{CORNER_LABELS[corners.length]}</b>（{corners.length}/4）
+                點選影片地板 <b className="text-amber-300">{CORNER_LABELS[corners.length]}</b>（{corners.length}/4）
               </span>
             ) : (
               <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 size={13} /> 拖曳 4 個黃點讓紅色短線／中線對齊地板紅線，然後按「開始 V2 精準分析」
+                <CheckCircle2 size={13} /> 拖曳黃點讓紅線對齊球場短線與中線
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {corners.length < 4 && (
               <button
                 type="button"
-                onClick={() => {
-                  setCorners(DEFAULT_GLASS_CORNERS);
-                  setShowCornerOverlay(true);
-                  toast.info('已套用後牆預設 4 角！可拖曳黃點微調對齊紅線。');
-                }}
+                onClick={() => setCorners(DEFAULT_GLASS_CORNERS)}
                 className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-black"
               >
                 套用後牆預設
@@ -565,30 +497,33 @@ export default function MatchHawkEyeAnalyzer() {
             {corners.length === 4 && (
               <button
                 type="button"
-                onClick={() => setShowCornerOverlay(false)}
-                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black"
+                onClick={handleCopyCornersForColab}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black flex items-center gap-1"
               >
-                完成對齊
+                <Copy size={11} /> 複製 4 角給 Colab
               </button>
             )}
             {corners.length > 0 && (
               <button
                 type="button"
-                onClick={() => {
-                  setCorners([]);
-                  setShowCornerOverlay(true);
-                  resetTrackingData();
-                }}
+                onClick={() => setCorners([])}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center gap-1"
               >
                 <RotateCcw size={11} /> 重設
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setShowCornerOverlay(false)}
+              className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 font-bold"
+            >
+              收起
+            </button>
           </div>
         </div>
       )}
 
-      {/* ===== 上半部：真實比賽影片（嚴格鎖定原片長寬比，徹底消除黑邊座標位移） ===== */}
+      {/* ===== 上半部：比賽影片播放器（iOS Safari 相容、零黑邊） ===== */}
       <div
         ref={videoBoxRef}
         onClick={handleVideoCornerClick}
@@ -597,7 +532,7 @@ export default function MatchHawkEyeAnalyzer() {
         onPointerLeave={handleCornerPointerUp}
         style={{ aspectRatio: videoUrl ? `${videoAspect}` : '16 / 9' }}
         className={`relative bg-black w-full min-h-[210px] flex items-center justify-center overflow-hidden touch-none ${
-          videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
+          videoUrl && showCornerOverlay && corners.length < 4 ? 'cursor-crosshair' : ''
         }`}
       >
         <video
@@ -612,7 +547,6 @@ export default function MatchHawkEyeAnalyzer() {
             if (v.videoWidth > 0 && v.videoHeight > 0) {
               setVideoAspect(v.videoWidth / v.videoHeight);
             }
-            // 強制 iOS Safari 立即解碼並繪製第一幀，避免黑畫面
             try {
               if (v.currentTime === 0) v.currentTime = 0.05;
             } catch {
@@ -623,34 +557,20 @@ export default function MatchHawkEyeAnalyzer() {
           className="w-full h-full object-contain pointer-events-none"
         />
 
-        {/* 影片上即時紫／橘雙腳鎖定驗證圓環（核對 AI 是否準確踩在雙方球鞋上） */}
-        {videoUrl && corners.length === 4 && !showCornerOverlay && (videoFootDots.p1 || videoFootDots.p2) && (
+        {/* 匯入訓練模型後，於影片上顯示雙腳鎖定圓環 */}
+        {videoUrl && trainedTrack && !showCornerOverlay && (videoFootDots.p1 || videoFootDots.p2) && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
             {videoFootDots.p1 && (
-              <circle
-                cx={videoFootDots.p1.x * 100}
-                cy={videoFootDots.p1.y * 100}
-                r="1.9"
-                fill="rgba(167,139,250,0.45)"
-                stroke="#a78bfa"
-                strokeWidth="0.7"
-              />
+              <circle cx={videoFootDots.p1.x * 100} cy={videoFootDots.p1.y * 100} r="1.9" fill="rgba(167,139,250,0.45)" stroke="#a78bfa" strokeWidth="0.7" />
             )}
             {videoFootDots.p2 && (
-              <circle
-                cx={videoFootDots.p2.x * 100}
-                cy={videoFootDots.p2.y * 100}
-                r="1.9"
-                fill="rgba(251,146,60,0.45)"
-                stroke="#fb923c"
-                strokeWidth="0.7"
-              />
+              <circle cx={videoFootDots.p2.x * 100} cy={videoFootDots.p2.y * 100} r="1.9" fill="rgba(251,146,60,0.45)" stroke="#fb923c" strokeWidth="0.7" />
             )}
           </svg>
         )}
 
-        {/* 4 角透視多邊形 ＋ 真實 WSF 紅線對齊網格 */}
-        {videoUrl && corners.length > 0 && (showCornerOverlay || corners.length < 4) && (
+        {/* 4 角紅線對齊網格 */}
+        {videoUrl && showCornerOverlay && corners.length > 0 && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
             {corners.length === 4 && (
               <polygon
@@ -667,10 +587,8 @@ export default function MatchHawkEyeAnalyzer() {
           </svg>
         )}
 
-        {/* 可直接拖曳微調的 4 個角點把手 */}
         {videoUrl &&
-          corners.length > 0 &&
-          (showCornerOverlay || corners.length < 4) &&
+          showCornerOverlay &&
           corners.map((c, i) => (
             <button
               key={i}
@@ -685,26 +603,12 @@ export default function MatchHawkEyeAnalyzer() {
               className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border-2 border-slate-950 font-black text-[10px] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing ${
                 draggingCornerIdx === i ? 'bg-white text-slate-950 scale-125' : 'bg-amber-400 text-slate-950'
               }`}
-              title={`拖曳微調 ${CORNER_LABELS[i]}`}
             >
               {i + 1}
             </button>
           ))}
 
-        {/* 掃描進度覆蓋層 */}
-        {isDeepScanning && (
-          <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center gap-3 p-6">
-            <Loader2 size={32} className="text-emerald-400 animate-spin" />
-            <div className="text-sm font-black text-white">{scanStageLabel || 'V2 分析中...'}</div>
-            <div className="w-56 h-2 rounded-full bg-slate-800 overflow-hidden">
-              <div className="h-full bg-emerald-400 transition-all duration-150" style={{ width: `${scanProgress}%` }} />
-            </div>
-            <div className="text-xs font-mono text-emerald-300">{scanProgress}%</div>
-          </div>
-        )}
-
-        {/* 影片上方懸浮播放／暫停快捷按鈕 */}
-        {videoUrl && corners.length === 4 && !showCornerOverlay && !isDeepScanning && (
+        {videoUrl && !showCornerOverlay && (
           <button
             type="button"
             onClick={(e) => {
@@ -721,9 +625,9 @@ export default function MatchHawkEyeAnalyzer() {
         {!videoUrl && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-3 bg-[#0a101d]/95">
             <Sparkles size={34} className="text-violet-400" />
-            <div className="text-sm font-black text-white">上傳固定機位壁球比賽影片（建議保留收音）</div>
+            <div className="text-sm font-black text-white">上傳壁球比賽影片</div>
             <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-              V2 引擎自動扣除玻璃門縫與背景、抓雙人輪廓＋球衣鎖定，並透過 Web Audio 聲波聽聲辨拍，精準重建 3D 球路！
+              支援一鍵「自動去死球・切出純精華回合」，並可匯入您用 Google Colab / 雲端 GPU 訓練的 YOLOv8 模型數據，同步驅動下方 3D 球場！
             </p>
             <label className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
               <Upload size={14} /> 選擇比賽影片
@@ -733,38 +637,44 @@ export default function MatchHawkEyeAnalyzer() {
         )}
       </div>
 
-      {/* ===== 中間：Two Dots AI 風格「分段回合時間軸」 ===== */}
+      {/* ===== 中間：分段回合進度條（自動去死球精華） ===== */}
       <div className="px-4 py-3 bg-[#0a101d] border-y border-slate-800/70">
         {rallyResult.rallies.length > 0 ? (
-          <div className="flex items-center gap-1.5">
-            {rallyResult.rallies.map((r) => {
-              const isPast = currentTime >= r.end;
-              const isActive = currentTime >= r.start && currentTime < r.end;
-              const pct = isPast
-                ? 100
-                : isActive
-                ? Math.max(4, Math.min(100, ((currentTime - r.start) / Math.max(0.1, r.end - r.start)) * 100))
-                : 0;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => {
-                    if (!videoRef.current) return;
-                    videoRef.current.currentTime = r.start;
-                    setCurrentTime(r.start);
-                    if (deepAnalysis) syncDeepAnalysisAtTime(r.start);
-                    videoRef.current.play().catch(() => {});
-                    setIsPlaying(true);
-                  }}
-                  title={`第 ${r.index} 回合 (${formatTimeSec(r.start)}–${formatTimeSec(r.end)})`}
-                  style={{ flexGrow: Math.max(1, r.duration) }}
-                  className="h-2 rounded-full bg-slate-800 overflow-hidden hover:bg-slate-700 transition-colors"
-                >
-                  <div className="h-full bg-white rounded-full transition-all duration-100" style={{ width: `${pct}%` }} />
-                </button>
-              );
-            })}
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5">
+              {rallyResult.rallies.map((r) => {
+                const isPast = currentTime >= r.end;
+                const isActive = currentTime >= r.start && currentTime < r.end;
+                const pct = isPast
+                  ? 100
+                  : isActive
+                  ? Math.max(4, Math.min(100, ((currentTime - r.start) / Math.max(0.1, r.end - r.start)) * 100))
+                  : 0;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      if (!videoRef.current) return;
+                      videoRef.current.currentTime = r.start;
+                      setCurrentTime(r.start);
+                      if (trainedTrack) syncTrackAtTime(r.start);
+                      videoRef.current.play().catch(() => {});
+                      setIsPlaying(true);
+                    }}
+                    title={`第 ${r.index} 回合 (${formatTimeSec(r.start)}–${formatTimeSec(r.end)})`}
+                    style={{ flexGrow: Math.max(1, r.duration) }}
+                    className="h-2 rounded-full bg-slate-800 overflow-hidden hover:bg-slate-700 transition-colors"
+                  >
+                    <div className="h-full bg-white rounded-full transition-all duration-100" style={{ width: `${pct}%` }} />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-bold text-emerald-400">
+              <span>🎥 已切出 {rallyResult.rallies.length} 個純精華回合（總活躍 {rallyResult.activeSec}s）</span>
+              <span>已自動省下 {rallyResult.deadTimeSavedPct}% 死球時間</span>
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-3">
@@ -779,7 +689,7 @@ export default function MatchHawkEyeAnalyzer() {
                 const v = Number(e.target.value);
                 if (videoRef.current) videoRef.current.currentTime = v;
                 setCurrentTime(v);
-                if (deepAnalysis) syncDeepAnalysisAtTime(v);
+                if (trainedTrack) syncTrackAtTime(v);
               }}
               className="flex-1 h-1.5 accent-white cursor-pointer"
             />
@@ -788,130 +698,123 @@ export default function MatchHawkEyeAnalyzer() {
         )}
       </div>
 
-      {/* ===== 下半部：Two Dots AI 風格 3D 數位孿生球場 ＋ 即時數據抬頭 ===== */}
-      <div className="p-4 sm:p-5 bg-[#0a101d] space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className={`text-xs font-bold ${activeShot ? activeHitterColor : 'text-slate-400'}`}>
-              {activeShot ? activeHitterName : deepAnalysis ? 'V2 精準同步回放中' : '請先對齊 4 角並按「開始 V2 精準分析」'}
-            </div>
-            <div className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
-              {activeShot ? activeShot.shotType : 'Live Rally'}
-            </div>
-          </div>
-
-          <div className="flex items-start gap-5 sm:gap-7 text-right">
-            <div>
-              <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
-                <span className="w-2 h-2 rounded-full bg-violet-400" />
-                <span className="truncate max-w-[80px]">{p1Name}</span>
-              </div>
-              <div className="text-xl sm:text-2xl font-mono font-black text-violet-400 tabular-nums">
-                {p1DistToT} <span className="text-sm font-bold">m</span>
-              </div>
-              <div className="text-[10px] text-slate-500">距 T 點</div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
-                <span className="w-2 h-2 rounded-full bg-orange-400" />
-                <span className="truncate max-w-[80px]">{p2Name}</span>
-              </div>
-              <div className="text-xl sm:text-2xl font-mono font-black text-orange-400 tabular-nums">
-                {p2DistToT} <span className="text-sm font-bold">m</span>
-              </div>
-              <div className="text-[10px] text-slate-500">距 T 點</div>
-            </div>
-          </div>
-        </div>
-
-        <HawkEye3DCourt
-          p1Pos={liveCourtPos.p1}
-          p2Pos={liveCourtPos.p2}
-          activeShot={showShotLine ? activeShot : null}
-        />
-
-        {/* 底部工具列 */}
+      {/* ===== 下半部：播放與去死球控制列 ＋ 專屬 AI 模型 3D 數位孿生對接區 ===== */}
+      <div className="p-4 sm:p-5 bg-[#0a101d] space-y-4">
         {videoUrl && (
-          <div className="pt-2 border-t border-slate-800/80 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={isScanningRallies || isDeepScanning}
-                  onClick={handleTogglePlay}
-                  className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
-                >
-                  {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                  {isPlaying ? '暫停' : '播放'}
-                </button>
-                <button
-                  type="button"
-                  disabled={isScanningRallies || isDeepScanning || corners.length < 4}
-                  onClick={handleRunV2Analysis}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40 shadow-md"
-                >
-                  {isDeepScanning ? <Loader2 size={13} className="animate-spin" /> : <Brain size={13} />}
-                  {isDeepScanning ? `分析中 ${scanProgress}%` : '開始 V2 精準分析'}
-                </button>
-                <button
-                  type="button"
-                  disabled={isScanningRallies || isDeepScanning}
-                  onClick={handleAutoScanRallies}
-                  className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {isScanningRallies ? <Loader2 size={13} className="animate-spin" /> : <Scissors size={13} />}
-                  {isScanningRallies ? `掃描 ${scanProgress}%` : '僅去死球'}
-                </button>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={isScanningRallies}
+                onClick={handleTogglePlay}
+                className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
+              >
+                {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                {isPlaying ? '暫停' : '播放'}
+              </button>
+              <button
+                type="button"
+                disabled={isScanningRallies}
+                onClick={handleAutoScanRallies}
+                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isScanningRallies ? <Loader2 size={13} className="animate-spin" /> : <Scissors size={13} />}
+                {isScanningRallies ? `掃描精華 ${scanProgress}%` : '自動去死球・切純精華'}
+              </button>
+              <label className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer flex items-center gap-1.5">
+                <FileJson size={13} /> 匯入 AI 追蹤檔 (.json)
+                <input type="file" accept="application/json,.json" onChange={handleImportJsonTrack} className="hidden" />
+              </label>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
-                {rallyResult.rallies.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setSkipDeadTime((s) => !s)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 ${
-                      skipDeadTime ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-800 text-slate-400 border-slate-700'
-                    }`}
-                  >
-                    <FastForward size={12} /> 跳死球 {skipDeadTime ? 'ON' : 'OFF'}
-                  </button>
-                )}
-                {corners.length === 4 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCornerOverlay((v) => !v)}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
-                  >
-                    {showCornerOverlay ? <EyeOff size={12} /> : <Eye size={12} />}
-                    {showCornerOverlay ? '隱藏紅線' : '微調紅線'}
-                  </button>
-                )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {rallyResult.rallies.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setIsMuted((m) => !m)}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
-                >
-                  <Volume2 size={12} /> {isMuted ? '影片靜音' : '影片有聲'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowShotLine((v) => {
-                      if (v) setActiveShot(null);
-                      return !v;
-                    });
-                  }}
+                  onClick={() => setSkipDeadTime((s) => !s)}
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 ${
-                    showShotLine ? 'bg-amber-400/20 text-amber-300 border-amber-400/40' : 'bg-slate-800 text-slate-400 border-slate-700'
+                    skipDeadTime ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-slate-800 text-slate-400 border-slate-700'
                   }`}
                 >
-                  3D 球路 {showShotLine ? 'ON' : 'OFF'}
+                  <FastForward size={12} /> 跳死球 {skipDeadTime ? 'ON' : 'OFF'}
                 </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCornerOverlay((v) => !v)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
+              >
+                {showCornerOverlay ? <EyeOff size={12} /> : <Eye size={12} />}
+                {showCornerOverlay ? '隱藏 4 角' : '4 角校正'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsMuted((m) => !m)}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
+              >
+                <Volume2 size={12} /> {isMuted ? '靜音' : '有聲'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {trainedTrack ? (
+          /* ===== 已匯入專屬訓練模型：顯示完整 Two Dots AI 3D 數位孿生球場 ===== */
+          <div className="space-y-3 pt-2 border-t border-slate-800/80">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className={`text-xs font-bold ${activeShot ? activeHitterColor : 'text-slate-400'}`}>
+                  {activeShot ? activeHitterName : '訓練模型同步回放中'}
+                </div>
+                <div className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
+                  {activeShot ? activeShot.shotType : 'Live Rally'}
+                </div>
+              </div>
+
+              <div className="flex items-start gap-5 sm:gap-7 text-right">
+                <div>
+                  <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
+                    <span className="w-2 h-2 rounded-full bg-violet-400" />
+                    <span className="truncate max-w-[80px]">{p1Name}</span>
+                  </div>
+                  <div className="text-xl sm:text-2xl font-mono font-black text-violet-400 tabular-nums">
+                    {p1DistToT} <span className="text-sm font-bold">m</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">距 T 點</div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-end gap-1.5 text-xs font-bold text-slate-300">
+                    <span className="w-2 h-2 rounded-full bg-orange-400" />
+                    <span className="truncate max-w-[80px]">{p2Name}</span>
+                  </div>
+                  <div className="text-xl sm:text-2xl font-mono font-black text-orange-400 tabular-nums">
+                    {p2DistToT} <span className="text-sm font-bold">m</span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">距 T 點</div>
+                </div>
               </div>
             </div>
 
-            {/* 累積對戰數據條 */}
+            <HawkEye3DCourt
+              p1Pos={liveCourtPos.p1}
+              p2Pos={liveCourtPos.p2}
+              activeShot={showShotLine ? activeShot : null}
+            />
+
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-slate-400">可拖曳上方 3D 球場調整視角</span>
+              <button
+                type="button"
+                onClick={() => setShowShotLine((v) => !v)}
+                className={`px-2.5 py-1 rounded-lg font-black border ${
+                  showShotLine ? 'bg-amber-400/20 text-amber-300 border-amber-400/40' : 'bg-slate-800 text-slate-400 border-slate-700'
+                }`}
+              >
+                3D 球路 {showShotLine ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-2xl bg-violet-950/35 border border-violet-500/25 flex items-center justify-between">
                 <div>
@@ -939,6 +842,39 @@ export default function MatchHawkEyeAnalyzer() {
                 </div>
               </div>
             </div>
+          </div>
+        ) : (
+          /* ===== 尚未匯入訓練模型：乾淨引導連接 Colab / 雲端 GPU 模型 ===== */
+          <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-black text-violet-300">3D 數位孿生球場（需接上已訓練 YOLOv8 模型數據）</div>
+                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                  已停用不穩定的純瀏覽器猜測追蹤。請使用專案 <code className="text-emerald-300">ai-training/train_squash_yolo.ipynb</code> 在免費 Google Colab GPU 跑完影片後，匯入產出的 <code className="text-emerald-300">squash_ai_track.json</code>，或貼上您的雲端 GPU API 網址！
+                </p>
+              </div>
+            </div>
+
+            {videoUrl && (
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <input
+                  type="url"
+                  value={cloudApiUrl}
+                  onChange={(e) => setCloudApiUrl(e.target.value)}
+                  placeholder="選配：貼上已部署的雲端 GPU API 網址（如 https://xxx.modal.run）"
+                  className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 outline-none focus:border-violet-500"
+                />
+                <button
+                  type="button"
+                  disabled={isCallingCloud || !cloudApiUrl.trim()}
+                  onClick={handleAnalyzeWithCloudApi}
+                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0"
+                >
+                  {isCallingCloud ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
+                  {isCallingCloud ? '雲端 GPU 分析中...' : '送交雲端 GPU 分析'}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
