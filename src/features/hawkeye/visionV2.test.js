@@ -104,10 +104,10 @@ describe('Hawk-Eye V2 Background Subtraction & Audio Hit Engine', () => {
 
   it('reconstructs 3D shot trajectory aimed at the opponent actual next-hit position', () => {
     const frames = [
-      { t: 0.8, p1: { x: 15, y: 132 }, p2: { x: 50, y: 84 } },
-      { t: 1.0, p1: { x: 14, y: 134 }, p2: { x: 52, y: 80 } },
-      { t: 1.6, p1: { x: 46, y: 86 }, p2: { x: 74, y: 48 } },
-      { t: 2.2, p1: { x: 48, y: 84 }, p2: { x: 86, y: 28 } },
+      { t: 0.8, p1: { x: 14, y: 144 }, p2: { x: 50, y: 84 } },
+      { t: 1.0, p1: { x: 14, y: 144 }, p2: { x: 52, y: 80 } },
+      { t: 1.6, p1: { x: 32, y: 132 }, p2: { x: 76, y: 40 } },
+      { t: 2.2, p1: { x: 46, y: 92 }, p2: { x: 86, y: 20 } },
     ];
     const res = buildV2DeepAnalysis(frames, [1.0, 2.2]);
     expect(res.hitSource).toBe('audio');
