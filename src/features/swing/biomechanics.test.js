@@ -61,8 +61,8 @@ describe('High-Precision Squash Swing Biomechanics Engine', () => {
 
   it('applies higher stance tolerance in volley mode compared to forehand drive', () => {
     const uprightVolleyPose = makeMockPose({
-      26: { x: 0.56, y: 0.77 },
-      28: { x: 0.54, y: 0.95 }, // 膝角 ~155°
+      26: { x: 0.58, y: 0.77 },
+      28: { x: 0.54, y: 0.95 }, // 膝角 ~151°（落在截擊 120–162° 內，超出正手 92–138°）
     });
     const volleyRes = analyzeSquashSwingFrame(uprightVolleyPose, { handedness: 'right', shotMode: 'volley' });
     const driveRes = analyzeSquashSwingFrame(uprightVolleyPose, { handedness: 'right', shotMode: 'fh' });
