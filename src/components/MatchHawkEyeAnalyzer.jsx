@@ -9,6 +9,7 @@ import {
   computeHomographyMatrix,
   computeInverseHomographyMatrix,
   getProjectedCourtGridLines,
+  projectPointHomography,
   logicalDistToMeters,
   computePlayerCourtMetrics,
   detectActiveRallies,
@@ -69,6 +70,7 @@ export default function MatchHawkEyeAnalyzer() {
   const { toast } = useFeedback();
 
   const [videoUrl, setVideoUrl] = useState('');
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -107,12 +109,24 @@ export default function MatchHawkEyeAnalyzer() {
     [corners]
   );
 
-  // 逆向透視紅線對齊網格（拖曳 4 角時即時對齊真實球場短線與中線）
-  const projectedGridLines = useMemo(() => {
-    if (corners.length !== 4) return [];
-    const invH = computeInverseHomographyMatrix(corners);
-    return getProjectedCourtGridLines(invH);
-  }, [corners]);
+  // 逆向透視矩陣與紅線對齊網格（同時用於把 3D 雙人腳點反投影回影片驗證）
+  const invHomographyH = useMemo(
+    () => (corners.length === 4 ? computeInverseHomographyMatrix(corners) : null),
+    [corners]
+  );
+
+  const projectedGridLines = useMemo(
+    () => (invHomographyH ? getProjectedCourtGridLines(invHomographyH) : []),
+    [invHomographyH]
+  );
+
+  const videoFootDots = useMemo(() => {
+    if (!invHomographyH) return { p1: null, p2: null };
+    return {
+      p1: liveCourtPos.p1 ? projectPointHomography(invHomographyH, liveCourtPos.p1.x, liveCourtPos.p1.y) : null,
+      p2: liveCourtPos.p2 ? projectPointHomography(invHomographyH, liveCourtPos.p2.x, liveCourtPos.p2.y) : null,
+    };
+  }, [invHomographyH, liveCourtPos.p1, liveCourtPos.p2]);
 
   const p1DistToT = useMemo(
     () => (liveCourtPos.p1 ? logicalDistToMeters(liveCourtPos.p1, WSF_T_LOGICAL).toFixed(1) : '0.0'),
@@ -573,14 +587,15 @@ export default function MatchHawkEyeAnalyzer() {
         </div>
       )}
 
-      {/* ===== 上半部：真實比賽影片 ＋ 可拖曳 4 角與 WSF 紅線對齊網格 ===== */}
+      {/* ===== 上半部：真實比賽影片（嚴格鎖定原片長寬比，徹底消除黑邊座標位移） ===== */}
       <div
         ref={videoBoxRef}
         onClick={handleVideoCornerClick}
         onPointerMove={handleCornerPointerMove}
         onPointerUp={handleCornerPointerUp}
         onPointerLeave={handleCornerPointerUp}
-        className={`relative bg-black aspect-[16/10] flex items-center justify-center overflow-hidden touch-none ${
+        style={{ aspectRatio: videoUrl ? `${videoAspect}` : '16 / 9' }}
+        className={`relative bg-black w-full flex items-center justify-center overflow-hidden touch-none ${
           videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
         }`}
       >
@@ -588,10 +603,42 @@ export default function MatchHawkEyeAnalyzer() {
           ref={videoRef}
           src={videoUrl || undefined}
           playsInline
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            setDuration(v.duration || 0);
+            if (v.videoWidth > 0 && v.videoHeight > 0) {
+              setVideoAspect(v.videoWidth / v.videoHeight);
+            }
+          }}
           onEnded={() => setIsPlaying(false)}
-          className="w-full h-full object-contain pointer-events-none"
+          className="w-full h-full object-fill pointer-events-none"
         />
+
+        {/* 影片上即時紫／橘雙腳鎖定驗證圓環（核對 AI 是否準確踩在雙方球鞋上） */}
+        {videoUrl && corners.length === 4 && !showCornerOverlay && (videoFootDots.p1 || videoFootDots.p2) && (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+            {videoFootDots.p1 && (
+              <circle
+                cx={videoFootDots.p1.x * 100}
+                cy={videoFootDots.p1.y * 100}
+                r="1.9"
+                fill="rgba(167,139,250,0.45)"
+                stroke="#a78bfa"
+                strokeWidth="0.7"
+              />
+            )}
+            {videoFootDots.p2 && (
+              <circle
+                cx={videoFootDots.p2.x * 100}
+                cy={videoFootDots.p2.y * 100}
+                r="1.9"
+                fill="rgba(251,146,60,0.45)"
+                stroke="#fb923c"
+                strokeWidth="0.7"
+              />
+            )}
+          </svg>
+        )}
 
         {/* 4 角透視多邊形 ＋ 真實 WSF 紅線對齊網格 */}
         {videoUrl && corners.length > 0 && (showCornerOverlay || corners.length < 4) && (

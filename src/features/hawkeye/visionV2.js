@@ -51,8 +51,8 @@ function isInsideCourtRoi(nx, ny, corners) {
 }
 
 /**
- * 使用「背景相減＋雙人輪廓聚類」從單張畫面中精準抓出兩名球員的球鞋踩地位置與球衣主色
- * - 不受玻璃門縫、背影、前牆變小影響！
+ * 使用「背景相減＋水平雙波峰分離」從單張畫面中精準抓出兩名球員的球鞋踩地位置與球衣主色
+ * - 絕不將同一名球員上下拆成兩人！即使一人穿深色近鏡頭、一人穿淺色靠近白牆，也能各自獨立鎖定。
  */
 export function detectTwoPlayersFromForeground({
   rgba,
@@ -61,12 +61,14 @@ export function detectTwoPlayersFromForeground({
   height = 90,
   corners = [],
   homographyH = null,
-  prevCenters = null, // [{ nx, ny }, { nx, ny }]
-  diffThreshold = 62,
+  prevCenters = null,
+  diffThreshold = 42,
 }) {
   if (!rgba || !bgRgb || !homographyH) return { players: [], centers: prevCenters };
 
   const fgPts = [];
+  const colHist = new Float32Array(width);
+
   for (let y = 0; y < height; y += 1) {
     const ny = y / height;
     for (let x = 0; x < width; x += 1) {
@@ -80,77 +82,83 @@ export function detectTwoPlayersFromForeground({
       const db = Math.abs(rgba[idx4 + 2] - bgRgb[idx3 + 2]);
       if (dr + dg + db >= diffThreshold) {
         fgPts.push({
+          x,
           nx,
           ny,
           r: rgba[idx4],
           g: rgba[idx4 + 1],
           b: rgba[idx4 + 2],
         });
+        colHist[x] += 1;
       }
     }
   }
 
-  // 前景像素太少（空場或無人移動）
-  if (fgPts.length < 18) {
+  if (fgPts.length < 14) {
     return { players: [], centers: prevCenters };
   }
 
-  // 初始化兩個聚類中心（優先承接上一幀兩位球員中心，確保連續穩定；否則取左右 25% / 75% 分位）
-  let c1;
-  let c2;
-  if (prevCenters && prevCenters.length === 2 && prevCenters[0] && prevCenters[1]) {
-    c1 = { ...prevCenters[0] };
-    c2 = { ...prevCenters[1] };
-  } else {
-    const sortedX = [...fgPts].sort((a, b) => a.nx - b.nx);
-    const q1 = sortedX[Math.floor(sortedX.length * 0.22)];
-    const q3 = sortedX[Math.floor(sortedX.length * 0.78)];
-    c1 = { nx: q1.nx, ny: q1.ny };
-    c2 = { nx: q3.nx, ny: q3.ny };
+  // 對 X 軸前景柱狀圖做平滑，找出兩個「彼此水平分離」的真實人影波峰（避免把同一人上下切兩半）
+  const smoothHist = new Float32Array(width);
+  for (let x = 0; x < width; x += 1) {
+    let sum = 0;
+    let cnt = 0;
+    for (let dx = -3; dx <= 3; dx += 1) {
+      const xx = x + dx;
+      if (xx >= 0 && xx < width) {
+        sum += colHist[xx];
+        cnt += 1;
+      }
+    }
+    smoothHist[x] = sum / cnt;
   }
 
-  // 4 輪輕量 K-Means (K=2) 分離兩名球員輪廓（X 權重較高，符合壁球場左右站位特徵）
-  let cluster1 = [];
-  let cluster2 = [];
-  for (let iter = 0; iter < 4; iter += 1) {
-    cluster1 = [];
-    cluster2 = [];
+  // 找第一高波峰（主球員）
+  let peak1X = -1;
+  let peak1Val = 0;
+  for (let x = 0; x < width; x += 1) {
+    if (smoothHist[x] > peak1Val) {
+      peak1Val = smoothHist[x];
+      peak1X = x;
+    }
+  }
+
+  // 在距離第一波峰至少 10% 畫面寬度以外，找第二高波峰（另一名球員，即使遠處穿淺衣變小也能抓到！）
+  const minPeakSepPx = Math.max(8, Math.round(width * 0.1));
+  let peak2X = -1;
+  let peak2Val = 0;
+  for (let x = 0; x < width; x += 1) {
+    if (Math.abs(x - peak1X) < minPeakSepPx) continue;
+    if (smoothHist[x] > peak2Val) {
+      peak2Val = smoothHist[x];
+      peak2X = x;
+    }
+  }
+
+  // 僅依 X 座標將前景分給最近的水平波峰（徹底杜絕同人上下分裂成兩個人偶！）
+  const hasTwoPeaks = peak2X >= 0 && peak2Val >= Math.max(1.2, peak1Val * 0.12);
+  let rawClusters;
+  if (hasTwoPeaks) {
+    const c1 = [];
+    const c2 = [];
+    const maxBandPx = Math.round(width * 0.18);
     for (let i = 0; i < fgPts.length; i += 1) {
       const pt = fgPts[i];
-      const d1 = Math.hypot((pt.nx - c1.nx) * 1.4, pt.ny - c1.ny);
-      const d2 = Math.hypot((pt.nx - c2.nx) * 1.4, pt.ny - c2.ny);
-      if (d1 <= d2) cluster1.push(pt);
-      else cluster2.push(pt);
+      const d1 = Math.abs(pt.x - peak1X);
+      const d2 = Math.abs(pt.x - peak2X);
+      if (d1 <= d2 && d1 <= maxBandPx) c1.push(pt);
+      else if (d2 < d1 && d2 <= maxBandPx) c2.push(pt);
     }
-    if (cluster1.length > 0) {
-      let sx = 0;
-      let sy = 0;
-      for (let i = 0; i < cluster1.length; i += 1) {
-        sx += cluster1[i].nx;
-        sy += cluster1[i].ny;
-      }
-      c1 = { nx: sx / cluster1.length, ny: sy / cluster1.length };
-    }
-    if (cluster2.length > 0) {
-      let sx = 0;
-      let sy = 0;
-      for (let i = 0; i < cluster2.length; i += 1) {
-        sx += cluster2[i].nx;
-        sy += cluster2[i].ny;
-      }
-      c2 = { nx: sx / cluster2.length, ny: sy / cluster2.length };
-    }
+    rawClusters = [c1, c2];
+  } else {
+    rawClusters = [fgPts];
   }
 
-  // 若兩個中心黏得太近（例如只有一人在畫面中），合併成單一球員
-  const centerSep = Math.hypot(c1.nx - c2.nx, c1.ny - c2.ny);
-  const rawClusters = centerSep < 0.055 ? [fgPts] : [cluster1, cluster2];
-
   const extractPlayer = (pts) => {
-    if (!pts || pts.length < 16) return null;
-    // 依 Y 由上到下排序，取最底端 88%–96% 作為球鞋踩地位置（過濾底部陰影雜訊）
+    if (!pts || pts.length < 12) return null;
     const byY = [...pts].sort((a, b) => a.ny - b.ny);
-    const footStart = Math.floor(byY.length * 0.85);
+    // 取人影最底端 86%–96% 作為真實球鞋踩地位置
+    const footStart = Math.floor(byY.length * 0.86);
     const footEnd = Math.max(footStart + 1, Math.floor(byY.length * 0.96));
     let fx = 0;
     let fy = 0;
@@ -163,9 +171,9 @@ export function detectTwoPlayersFromForeground({
     fy /= fCount;
 
     const proj = projectPointHomography(homographyH, fx, fy);
-    if (!proj || proj.x < -8 || proj.x > 108 || proj.y < -8 || proj.y > 160) return null;
+    // 嚴格限定雙腳必須落在 4 角球場地板範圍內（徹底排除玻璃門外觀眾！）
+    if (!proj || proj.x < -4 || proj.x > 104 || proj.y < -4 || proj.y > 155) return null;
 
-    // 取剪影中上段 (22%..55%) 作為球衣顏色 RGB（排除短褲與球鞋）
     const shirtStart = Math.floor(byY.length * 0.22);
     const shirtEnd = Math.max(shirtStart + 1, Math.floor(byY.length * 0.55));
     let sr = 0;
@@ -183,13 +191,16 @@ export function detectTwoPlayersFromForeground({
         x: Math.max(2, Math.min(98, +proj.x.toFixed(2))),
         y: Math.max(4, Math.min(148, +proj.y.toFixed(2))),
       },
+      screenFoot: { x: +fx.toFixed(4), y: +fy.toFixed(4) },
       color: { r: sr / sCount, g: sg / sCount, b: sb / sCount },
       area: pts.length,
     };
   };
 
   const players = rawClusters.map(extractPlayer).filter(Boolean);
-  const nextCenters = rawClusters.length === 2 ? [c1, c2] : [c1, prevCenters?.[1] || null];
+  const nextCenters = hasTwoPeaks
+    ? [{ nx: peak1X / width, ny: 0.5 }, { nx: peak2X / width, ny: 0.5 }]
+    : [{ nx: peak1X / width, ny: 0.5 }, prevCenters?.[1] || null];
   return { players, centers: nextCenters };
 }
 
