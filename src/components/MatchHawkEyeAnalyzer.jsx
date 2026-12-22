@@ -1,18 +1,23 @@
-// src/components/MatchHawkEyeAnalyzer.jsx — Two Dots AI 風格上下分屏 3D 數位孿生比賽影片分析室
+// src/components/MatchHawkEyeAnalyzer.jsx — Two Dots AI 風格 3D 數位孿生比賽影片分析室
+// 支援：可拖曳 4 角＋WSF 紅線對齊網格、球衣顏色防互換鎖定、AI 深度預掃描（雙向平滑＋依對手真實接球點重建 3D 球路）
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Upload, Play, Pause, RotateCcw, Crosshair, Radar, Scissors, FastForward,
-  Loader2, Sparkles, CheckCircle2, Activity, Eye, EyeOff
+  Loader2, Sparkles, CheckCircle2, Activity, Eye, EyeOff, Brain
 } from 'lucide-react';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
   WSF_T_LOGICAL,
   computeHomographyMatrix,
+  computeInverseHomographyMatrix,
+  getProjectedCourtGridLines,
   projectPointHomography,
   logicalDistToMeters,
   computePlayerCourtMetrics,
   detectActiveRallies,
   reconstructShot3D,
+  matchPlayersWithJerseyColor,
+  buildDeepAnalysisFromTimeline,
 } from '../features/hawkeye/courtVision';
 import HawkEye3DCourt from './HawkEye3DCourt';
 import { useFeedback } from '../context/FeedbackContext';
@@ -38,6 +43,52 @@ function formatTimeSec(sec = 0) {
   return `${mm}:${ss}`;
 }
 
+/** 從縮放畫布中取樣球員胸口區域的平均 RGB 球衣顏色，供換位時鎖定 ID */
+function sampleTorsoColor(ctx, w, h, normX, normY) {
+  if (!ctx) return null;
+  const cx = Math.max(2, Math.min(w - 3, Math.round(normX * w)));
+  const cy = Math.max(2, Math.min(h - 3, Math.round(normY * h)));
+  try {
+    const data = ctx.getImageData(cx - 2, cy - 2, 5, 5).data;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    const count = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+    }
+    return { r: r / count, g: g / count, b: b / count };
+  } catch {
+    return null;
+  }
+}
+
+/** 依時間點在預掃描時間軸中做線性插值，達成 60fps 零延遲精準回放 */
+function sampleDeepFrameAtTime(frames, t) {
+  if (!frames || frames.length === 0) return { p1: null, p2: null };
+  if (t <= frames[0].t) return { p1: frames[0].p1, p2: frames[0].p2 };
+  const last = frames[frames.length - 1];
+  if (t >= last.t) return { p1: last.p1, p2: last.p2 };
+
+  let lo = 0;
+  let hi = frames.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (frames[mid].t <= t) lo = mid;
+    else hi = mid;
+  }
+  const a = frames[lo];
+  const b = frames[hi];
+  const frac = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
+  const interp = (pa, pb) => {
+    if (pa && pb) return { x: pa.x + (pb.x - pa.x) * frac, y: pa.y + (pb.y - pa.y) * frac };
+    return pa || pb || null;
+  };
+  return { p1: interp(a.p1, b.p1), p2: interp(a.p2, b.p2) };
+}
+
 export default function MatchHawkEyeAnalyzer() {
   const { toast } = useFeedback();
 
@@ -50,6 +101,7 @@ export default function MatchHawkEyeAnalyzer() {
   const [p2Name, setP2Name] = useState('Player B');
 
   const [corners, setCorners] = useState([]);
+  const [draggingCornerIdx, setDraggingCornerIdx] = useState(null);
   const [showCornerOverlay, setShowCornerOverlay] = useState(true);
   const [trackingEnabled, setTrackingEnabled] = useState(true);
   const [showShotLine, setShowShotLine] = useState(true);
@@ -57,18 +109,23 @@ export default function MatchHawkEyeAnalyzer() {
 
   const [engineStatus, setEngineStatus] = useState('loading');
   const [isScanningRallies, setIsScanningRallies] = useState(false);
+  const [isDeepScanning, setIsDeepScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const [rallyResult, setRallyResult] = useState({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
 
-  // 雙球員即時場地位置、即時距離 T 點 (m) 與擊球狀態
+  // 深度預掃描結果（一旦建立，回放完全零延遲且球路連向對手真實接球點！）
+  const [deepAnalysis, setDeepAnalysis] = useState(null); // { frames, shots }
+
   const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null });
-  const [activeShot, setActiveShot] = useState(null); // { id, hitter: 1|2, shotType, from, wall, bounce, createdAt }
+  const [activeShot, setActiveShot] = useState(null);
   const [shotCount, setShotCount] = useState(0);
   const [p1Metrics, setP1Metrics] = useState(() => computePlayerCourtMetrics([]));
   const [p2Metrics, setP2Metrics] = useState(() => computePlayerCourtMetrics([]));
 
   const videoRef = useRef(null);
+  const videoBoxRef = useRef(null);
   const landmarkerRef = useRef(null);
+  const colorCanvasRef = useRef(null);
   const rafRef = useRef(null);
   const lastVideoTimeRef = useRef(-1);
   const lastTsRef = useRef(0);
@@ -76,15 +133,25 @@ export default function MatchHawkEyeAnalyzer() {
   const p2HistoryRef = useRef([]);
   const lastP1Ref = useRef(null);
   const lastP2Ref = useRef(null);
+  const p1ColorRef = useRef(null);
+  const p2ColorRef = useRef(null);
   const prevWristsRef = useRef({ p1: null, p2: null });
   const swingStreakRef = useRef({ p1: 0, p2: 0 });
   const lastShotTsRef = useRef(0);
   const lastHitterRef = useRef(null);
+  const lastDeepShotIdRef = useRef('');
 
   const homographyH = useMemo(
     () => (corners.length === 4 ? computeHomographyMatrix(corners) : null),
     [corners]
   );
+
+  // 逆向透視紅線對齊網格（拖曳 4 角時即時對齊真實球場短線與中線）
+  const projectedGridLines = useMemo(() => {
+    if (corners.length !== 4) return [];
+    const invH = computeInverseHomographyMatrix(corners);
+    return getProjectedCourtGridLines(invH);
+  }, [corners]);
 
   const p1DistToT = useMemo(
     () => (liveCourtPos.p1 ? logicalDistToMeters(liveCourtPos.p1, WSF_T_LOGICAL).toFixed(1) : '0.0'),
@@ -95,7 +162,7 @@ export default function MatchHawkEyeAnalyzer() {
     [liveCourtPos.p2]
   );
 
-  // 初始化雙人 MediaPipe PoseLandmarker (numPoses: 2)
+  // 初始化雙人 MediaPipe PoseLandmarker (Full 優先)
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -153,15 +220,29 @@ export default function MatchHawkEyeAnalyzer() {
     };
   }, [videoUrl]);
 
+  const getColorCtx = () => {
+    if (!colorCanvasRef.current) {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = 90;
+      colorCanvasRef.current = c;
+    }
+    return colorCanvasRef.current.getContext('2d', { willReadFrequently: true });
+  };
+
   const resetTrackingData = () => {
     p1HistoryRef.current = [];
     p2HistoryRef.current = [];
     lastP1Ref.current = null;
     lastP2Ref.current = null;
+    p1ColorRef.current = null;
+    p2ColorRef.current = null;
     prevWristsRef.current = { p1: null, p2: null };
     swingStreakRef.current = { p1: 0, p2: 0 };
     lastShotTsRef.current = 0;
     lastHitterRef.current = null;
+    lastDeepShotIdRef.current = '';
+    setDeepAnalysis(null);
     setLiveCourtPos({ p1: null, p2: null });
     setActiveShot(null);
     setShotCount(0);
@@ -169,7 +250,88 @@ export default function MatchHawkEyeAnalyzer() {
     setP2Metrics(computePlayerCourtMetrics([]));
   };
 
-  // 即時雙球員追蹤 ＋ 手腕揮拍偵測觸發 3D 球路重建 ＋ 自動跳死球
+  /** 共用單幀偵測：同時回傳雙人位置、軀幹相對手腕座標與球衣 RGB 顏色 */
+  const detectFramePlayers = useCallback((video, tsMs, H) => {
+    if (!landmarkerRef.current || !H) return [];
+    const res = landmarkerRef.current.detectForVideo(video, tsMs);
+    const poses = res?.landmarks || [];
+    if (poses.length === 0) return [];
+
+    const cCtx = getColorCtx();
+    try {
+      cCtx.drawImage(video, 0, 0, 160, 90);
+    } catch {
+      // ignore
+    }
+
+    return poses
+      .map((lm) => {
+        if (!lm || lm.length < 29) return null;
+        const ankleVis = Math.min(lm[27].visibility ?? 1, lm[28].visibility ?? 1);
+        if (ankleVis < 0.4) return null;
+
+        const fx = (lm[27].x + lm[28].x) / 2;
+        const fy = (lm[27].y + lm[28].y) / 2;
+        const proj = projectPointHomography(H, fx, fy);
+        if (!proj || proj.x < -5 || proj.x > 105 || proj.y < -5 || proj.y > 157) return null;
+
+        const shX = (lm[11].x + lm[12].x) / 2;
+        const shY = (lm[11].y + lm[12].y) / 2;
+        const hipX = (lm[23].x + lm[24].x) / 2;
+        const hipY = (lm[23].y + lm[24].y) / 2;
+        const torsoScale = Math.max(0.05, Math.hypot(shX - hipX, shY - hipY));
+
+        // 取胸口中心 RGB 作為球衣顏色鎖定特徵
+        const color = sampleTorsoColor(cCtx, 160, 90, (shX + hipX) / 2, (shY + hipY) / 2);
+        const lwVis = lm[15].visibility ?? 0;
+        const rwVis = lm[16].visibility ?? 0;
+
+        return {
+          pos: {
+            x: Math.max(2, Math.min(98, proj.x)),
+            y: Math.max(4, Math.min(148, proj.y)),
+          },
+          color,
+          relLw: lwVis >= 0.55 ? { x: (lm[15].x - shX) / torsoScale, y: (lm[15].y - shY) / torsoScale } : null,
+          relRw: rwVis >= 0.55 ? { x: (lm[16].x - shX) / torsoScale, y: (lm[16].y - shY) / torsoScale } : null,
+        };
+      })
+      .filter(Boolean);
+  }, []);
+
+  /** 若已完成「AI 深度分析」，任意時間點皆可 60fps 精準同步 3D 雙人與真實落點球路 */
+  const syncDeepAnalysisAtTime = useCallback(
+    (curT) => {
+      if (!deepAnalysis) return;
+      const pos = sampleDeepFrameAtTime(deepAnalysis.frames, curT);
+      setLiveCourtPos(pos);
+
+      if (!showShotLine) {
+        if (lastDeepShotIdRef.current) {
+          lastDeepShotIdRef.current = '';
+          setActiveShot(null);
+        }
+        return;
+      }
+
+      const curShot = deepAnalysis.shots.find((s) => curT >= s.t && curT <= s.endT) || null;
+      const shotId = curShot?.id || '';
+      if (shotId !== lastDeepShotIdRef.current) {
+        lastDeepShotIdRef.current = shotId;
+        if (curShot) {
+          setActiveShot({
+            ...curShot,
+            createdAt: performance.now() - Math.max(0, (curT - curShot.t) * 1000),
+          });
+        } else {
+          setActiveShot(null);
+        }
+      }
+    },
+    [deepAnalysis, showShotLine]
+  );
+
+  // 主播放迴圈：若有 deepAnalysis 走 60fps 精準回放；否則走即時追蹤（含球衣顏色鎖定）
   useEffect(() => {
     if (!isPlaying) return undefined;
 
@@ -188,8 +350,11 @@ export default function MatchHawkEyeAnalyzer() {
           }
         }
 
-        // 2. 雙球員 MediaPipe 腳步投影 + 揮拍峰值偵測
-        if (
+        // 2A. 深度預掃描完成 → 60fps 零延遲精準回放
+        if (deepAnalysis) {
+          syncDeepAnalysisAtTime(curT);
+        } else if (
+          // 2B. 尚未預掃描 → 即時 MediaPipe 追蹤（含球衣顏色鎖定）
           trackingEnabled &&
           homographyH &&
           engineStatus === 'ready' &&
@@ -200,100 +365,34 @@ export default function MatchHawkEyeAnalyzer() {
           const dtSec = prevVideoT >= 0 && curT > prevVideoT ? Math.min(0.2, Math.max(0.016, curT - prevVideoT)) : 0.033;
           lastVideoTimeRef.current = curT;
           const nowMs = performance.now();
-          // 若超過 1.9 秒沒有新擊球，自動清除狀態（回歸待命，不卡在舊球種）
           if (lastShotTsRef.current > 0 && nowMs - lastShotTsRef.current > 1900) {
             lastShotTsRef.current = 0;
             setActiveShot(null);
           }
+
           if (nowMs > lastTsRef.current) {
             lastTsRef.current = nowMs;
             try {
-              const res = landmarkerRef.current.detectForVideo(video, nowMs);
-              const poses = res?.landmarks || [];
+              const tracked = detectFramePlayers(video, nowMs, homographyH);
+              const { nextP1, nextP2 } = matchPlayersWithJerseyColor(
+                tracked,
+                lastP1Ref.current,
+                lastP2Ref.current,
+                p1ColorRef.current,
+                p2ColorRef.current
+              );
 
-              const tracked = poses
-                .map((lm) => {
-                  if (!lm || lm.length < 29) return null;
-                  // 過濾低信心腳部關鍵點（避免玻璃反光或觀眾誤檢）
-                  const ankleVis = Math.min(lm[27].visibility ?? 1, lm[28].visibility ?? 1);
-                  if (ankleVis < 0.4) return null;
+              const blendColor = (prev, cur) =>
+                !cur ? prev : !prev ? cur : { r: prev.r * 0.85 + cur.r * 0.15, g: prev.g * 0.85 + cur.g * 0.15, b: prev.b * 0.85 + cur.b * 0.15 };
 
-                  const fx = (lm[27].x + lm[28].x) / 2;
-                  const fy = (lm[27].y + lm[28].y) / 2;
-                  const proj = projectPointHomography(homographyH, fx, fy);
-                  if (!proj || proj.x < -5 || proj.x > 105 || proj.y < -5 || proj.y > 157) return null;
-
-                  // 計算「相對於軀幹（肩中點）」的手腕座標並以軀幹高度正規化 → 跑步不會誤觸揮拍！
-                  const shX = (lm[11].x + lm[12].x) / 2;
-                  const shY = (lm[11].y + lm[12].y) / 2;
-                  const hipX = (lm[23].x + lm[24].x) / 2;
-                  const hipY = (lm[23].y + lm[24].y) / 2;
-                  const torsoScale = Math.max(0.05, Math.hypot(shX - hipX, shY - hipY));
-
-                  const lwVis = lm[15].visibility ?? 0;
-                  const rwVis = lm[16].visibility ?? 0;
-                  return {
-                    pos: {
-                      x: Math.max(2, Math.min(98, proj.x)),
-                      y: Math.max(4, Math.min(148, proj.y)),
-                    },
-                    relLw: lwVis >= 0.55 ? { x: (lm[15].x - shX) / torsoScale, y: (lm[15].y - shY) / torsoScale } : null,
-                    relRw: rwVis >= 0.55 ? { x: (lm[16].x - shX) / torsoScale, y: (lm[16].y - shY) / torsoScale } : null,
-                  };
-                })
-                .filter(Boolean);
-
-              let nextP1 = null;
-              let nextP2 = null;
-              if (tracked.length === 1) {
-                if (lastP1Ref.current && lastP2Ref.current) {
-                  const d1 = Math.hypot(tracked[0].pos.x - lastP1Ref.current.x, tracked[0].pos.y - lastP1Ref.current.y);
-                  const d2 = Math.hypot(tracked[0].pos.x - lastP2Ref.current.x, tracked[0].pos.y - lastP2Ref.current.y);
-                  if (d1 <= d2) nextP1 = tracked[0];
-                  else nextP2 = tracked[0];
-                } else {
-                  nextP1 = tracked[0];
-                }
-              } else if (tracked.length >= 2) {
-                const [a, b] = tracked;
-                if (lastP1Ref.current && lastP2Ref.current) {
-                  const costKeep =
-                    Math.hypot(a.pos.x - lastP1Ref.current.x, a.pos.y - lastP1Ref.current.y) +
-                    Math.hypot(b.pos.x - lastP2Ref.current.x, b.pos.y - lastP2Ref.current.y);
-                  const costSwap =
-                    Math.hypot(b.pos.x - lastP1Ref.current.x, b.pos.y - lastP1Ref.current.y) +
-                    Math.hypot(a.pos.x - lastP2Ref.current.x, a.pos.y - lastP2Ref.current.y);
-                  if (costKeep <= costSwap) {
-                    nextP1 = a;
-                    nextP2 = b;
-                  } else {
-                    nextP1 = b;
-                    nextP2 = a;
-                  }
-                } else if (a.pos.x <= b.pos.x) {
-                  nextP1 = a;
-                  nextP2 = b;
-                } else {
-                  nextP1 = b;
-                  nextP2 = a;
-                }
-              }
-
-              // 軀幹相對手腕揮速（單位：軀幹長/秒）+ 必須有手臂伸展，徹底消除純跑動誤觸！
               const calcRelSwingSpeed = (prev, cur) => {
                 if (!prev || !cur) return 0;
                 let best = 0;
-                if (prev.relLw && cur.relLw) {
-                  const ext = Math.hypot(cur.relLw.x, cur.relLw.y);
-                  if (ext >= 0.55) {
-                    best = Math.max(best, Math.hypot(cur.relLw.x - prev.relLw.x, cur.relLw.y - prev.relLw.y) / dtSec);
-                  }
+                if (prev.relLw && cur.relLw && Math.hypot(cur.relLw.x, cur.relLw.y) >= 0.55) {
+                  best = Math.max(best, Math.hypot(cur.relLw.x - prev.relLw.x, cur.relLw.y - prev.relLw.y) / dtSec);
                 }
-                if (prev.relRw && cur.relRw) {
-                  const ext = Math.hypot(cur.relRw.x, cur.relRw.y);
-                  if (ext >= 0.55) {
-                    best = Math.max(best, Math.hypot(cur.relRw.x - prev.relRw.x, cur.relRw.y - prev.relRw.y) / dtSec);
-                  }
+                if (prev.relRw && cur.relRw && Math.hypot(cur.relRw.x, cur.relRw.y) >= 0.55) {
+                  best = Math.max(best, Math.hypot(cur.relRw.x - prev.relRw.x, cur.relRw.y - prev.relRw.y) / dtSec);
                 }
                 return best;
               };
@@ -301,42 +400,33 @@ export default function MatchHawkEyeAnalyzer() {
               const s1 = nextP1 ? calcRelSwingSpeed(prevWristsRef.current.p1, nextP1) : 0;
               const s2 = nextP2 ? calcRelSwingSpeed(prevWristsRef.current.p2, nextP2) : 0;
 
-              // EMA 平滑球員地板位置（降低 3D 人偶抖動）
               const smoothPos = (prev, cur) =>
-                prev
-                  ? {
-                      x: +(prev.x * 0.6 + cur.x * 0.4).toFixed(2),
-                      y: +(prev.y * 0.6 + cur.y * 0.4).toFixed(2),
-                    }
-                  : cur;
+                prev ? { x: +(prev.x * 0.6 + cur.x * 0.4).toFixed(2), y: +(prev.y * 0.6 + cur.y * 0.4).toFixed(2) } : cur;
 
               if (nextP1) {
                 const sm1 = smoothPos(lastP1Ref.current, nextP1.pos);
                 lastP1Ref.current = sm1;
+                p1ColorRef.current = blendColor(p1ColorRef.current, nextP1.color);
                 prevWristsRef.current.p1 = { relLw: nextP1.relLw, relRw: nextP1.relRw };
                 p1HistoryRef.current.push(sm1);
               }
               if (nextP2) {
                 const sm2 = smoothPos(lastP2Ref.current, nextP2.pos);
                 lastP2Ref.current = sm2;
+                p2ColorRef.current = blendColor(p2ColorRef.current, nextP2.color);
                 prevWristsRef.current.p2 = { relLw: nextP2.relLw, relRw: nextP2.relRw };
                 p2HistoryRef.current.push(sm2);
               }
 
-              // 必須連續 2 幀達到高揮拍速度（過濾單幀雜訊），且同人連擊門檻提高
               const SWING_THRESH = 5.2;
               swingStreakRef.current.p1 = s1 >= SWING_THRESH ? swingStreakRef.current.p1 + 1 : 0;
               swingStreakRef.current.p2 = s2 >= SWING_THRESH ? swingStreakRef.current.p2 + 1 : 0;
 
-              const p1Triggered =
-                swingStreakRef.current.p1 >= 2 &&
-                (lastHitterRef.current !== 1 || s1 >= SWING_THRESH * 1.45);
-              const p2Triggered =
-                swingStreakRef.current.p2 >= 2 &&
-                (lastHitterRef.current !== 2 || s2 >= SWING_THRESH * 1.45);
+              const p1Trig = swingStreakRef.current.p1 >= 2 && (lastHitterRef.current !== 1 || s1 >= SWING_THRESH * 1.45);
+              const p2Trig = swingStreakRef.current.p2 >= 2 && (lastHitterRef.current !== 2 || s2 >= SWING_THRESH * 1.45);
 
-              if (showShotLine && (p1Triggered || p2Triggered) && nowMs - lastShotTsRef.current > 1100) {
-                const hitter = p1Triggered && (!p2Triggered || s1 >= s2) ? 1 : 2;
+              if (showShotLine && (p1Trig || p2Trig) && nowMs - lastShotTsRef.current > 1100) {
+                const hitter = p1Trig && (!p2Trig || s1 >= s2) ? 1 : 2;
                 const hitterPos = hitter === 1 ? lastP1Ref.current : lastP2Ref.current;
                 const oppPos = hitter === 1 ? lastP2Ref.current : lastP1Ref.current;
                 if (hitterPos) {
@@ -374,7 +464,19 @@ export default function MatchHawkEyeAnalyzer() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, trackingEnabled, showShotLine, homographyH, engineStatus, skipDeadTime, rallyResult.rallies, shotCount]);
+  }, [
+    isPlaying,
+    deepAnalysis,
+    syncDeepAnalysisAtTime,
+    trackingEnabled,
+    showShotLine,
+    homographyH,
+    engineStatus,
+    skipDeadTime,
+    rallyResult.rallies,
+    shotCount,
+    detectFramePlayers,
+  ]);
 
   const handleVideoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -387,22 +489,178 @@ export default function MatchHawkEyeAnalyzer() {
     setRallyResult({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
     setShowCornerOverlay(true);
     resetTrackingData();
-    toast.success('比賽影片已載入！點選地板 4 角（或按「套用後牆預設」）即可啟動 Two Dots 風格 3D 追蹤。');
+    toast.success('影片已載入！對齊 4 角紅線網格後，按「AI 深度分析」即可獲得最高精度 3D 追蹤！');
+  };
+
+  // 點擊新增角點（未滿 4 點）或拖曳微調既有角點
+  const getNormalizedBoxPt = (e) => {
+    if (!videoBoxRef.current) return null;
+    const rect = videoBoxRef.current.getBoundingClientRect();
+    return {
+      x: +Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)).toFixed(4),
+      y: +Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)).toFixed(4),
+    };
   };
 
   const handleVideoCornerClick = (e) => {
-    if (!videoUrl || corners.length >= 4) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = +Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)).toFixed(4);
-    const ny = +Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)).toFixed(4);
-    const next = [...corners, { x: nx, y: ny }];
+    if (!videoUrl || corners.length >= 4 || draggingCornerIdx !== null) return;
+    const pt = getNormalizedBoxPt(e);
+    if (!pt) return;
+    const next = [...corners, pt];
     setCorners(next);
     if (next.length === 4) {
-      setShowCornerOverlay(false);
-      toast.success('🎯 4 角校正完成！已自動隱藏輔助線，按播放即可同步觀看 3D 數位孿生球場！');
+      toast.success('🎯 4 角設定完成！可拖曳 4 個黃色圓點微調，直到紅色短線／中線與球場紅線完全重合！');
     }
   };
 
+  const handleCornerPointerMove = (e) => {
+    if (draggingCornerIdx === null) return;
+    const pt = getNormalizedBoxPt(e);
+    if (!pt) return;
+    setCorners((prev) => prev.map((c, idx) => (idx === draggingCornerIdx ? pt : c)));
+  };
+
+  const handleCornerPointerUp = () => {
+    if (draggingCornerIdx !== null) {
+      setDraggingCornerIdx(null);
+    }
+  };
+
+  // 🧠 AI 深度預先分析：全片逐幀掃描（球衣顏色鎖定＋雙向平滑＋依對手下一拍真實接球點重建 3D 球路）
+  const handleDeepPreScan = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || !videoUrl || !video.duration || Number.isNaN(video.duration)) {
+      toast.warning('請先載入比賽影片！');
+      return;
+    }
+    if (!homographyH) {
+      toast.warning('請先完成 4 角紅線校正（或按「套用後牆預設」）再執行 AI 深度分析！');
+      return;
+    }
+    if (engineStatus !== 'ready' || !landmarkerRef.current) {
+      toast.warning('AI 骨架模型尚未載入完成，請稍候 2 秒。');
+      return;
+    }
+
+    video.pause();
+    setIsPlaying(false);
+    setIsDeepScanning(true);
+    setScanProgress(0);
+    setShowCornerOverlay(false);
+
+    try {
+      const dur = video.duration;
+      const maxFrames = 220;
+      const stepSec = Math.max(0.16, dur / maxFrames);
+
+      const offEnergy = document.createElement('canvas');
+      offEnergy.width = 80;
+      offEnergy.height = 45;
+      const eCtx = offEnergy.getContext('2d', { willReadFrequently: true });
+      let prevPixels = null;
+      const energySamples = [];
+
+      const rawTimeline = [];
+      let prevP1 = null;
+      let prevP2 = null;
+      let p1Col = null;
+      let p2Col = null;
+      let prevW1 = null;
+      let prevW2 = null;
+      let monoTs = performance.now() + 50;
+
+      const seekTo = (t) =>
+        new Promise((resolve) => {
+          const onSeeked = () => {
+            video.removeEventListener('seeked', onSeeked);
+            resolve();
+          };
+          video.addEventListener('seeked', onSeeked);
+          video.currentTime = Math.min(dur - 0.05, t);
+        });
+
+      const blendColor = (prev, cur) =>
+        !cur ? prev : !prev ? cur : { r: prev.r * 0.85 + cur.r * 0.15, g: prev.g * 0.85 + cur.g * 0.15, b: prev.b * 0.85 + cur.b * 0.15 };
+
+      const calcSpeed = (prev, cur, dt) => {
+        if (!prev || !cur) return 0;
+        let best = 0;
+        if (prev.relLw && cur.relLw && Math.hypot(cur.relLw.x, cur.relLw.y) >= 0.5) {
+          best = Math.max(best, Math.hypot(cur.relLw.x - prev.relLw.x, cur.relLw.y - prev.relLw.y) / dt);
+        }
+        if (prev.relRw && cur.relRw && Math.hypot(cur.relRw.x, cur.relRw.y) >= 0.5) {
+          best = Math.max(best, Math.hypot(cur.relRw.x - prev.relRw.x, cur.relRw.y - prev.relRw.y) / dt);
+        }
+        return best;
+      };
+
+      for (let t = 0; t < dur; t += stepSec) {
+        await seekTo(t);
+        monoTs += Math.round(stepSec * 1000);
+
+        // 1. 動態能量採樣（同時自動切出精華回合）
+        eCtx.drawImage(video, 0, 0, 80, 45);
+        const data = eCtx.getImageData(0, 0, 80, 45).data;
+        if (prevPixels) {
+          let diffSum = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            diffSum += Math.abs(data[i] - prevPixels[i]) + Math.abs(data[i + 1] - prevPixels[i + 1]);
+          }
+          energySamples.push({ tSec: +t.toFixed(2), energy: +(diffSum / (80 * 45 * 2)).toFixed(2) });
+        }
+        prevPixels = new Uint8ClampedArray(data);
+
+        // 2. 雙人骨架＋球衣顏色鎖定＋手腕揮速
+        const tracked = detectFramePlayers(video, monoTs, homographyH);
+        const { nextP1, nextP2 } = matchPlayersWithJerseyColor(tracked, prevP1, prevP2, p1Col, p2Col);
+
+        const s1 = nextP1 ? calcSpeed(prevW1, nextP1, stepSec) : 0;
+        const s2 = nextP2 ? calcSpeed(prevW2, nextP2, stepSec) : 0;
+
+        if (nextP1) {
+          prevP1 = nextP1.pos;
+          p1Col = blendColor(p1Col, nextP1.color);
+          prevW1 = { relLw: nextP1.relLw, relRw: nextP1.relRw };
+        }
+        if (nextP2) {
+          prevP2 = nextP2.pos;
+          p2Col = blendColor(p2Col, nextP2.color);
+          prevW2 = { relLw: nextP2.relLw, relRw: nextP2.relRw };
+        }
+
+        rawTimeline.push({ t: +t.toFixed(2), p1: prevP1, p2: prevP2, s1, s2 });
+        setScanProgress(Math.min(99, Math.round((t / dur) * 100)));
+      }
+
+      lastTsRef.current = monoTs + 50;
+      const result = buildDeepAnalysisFromTimeline(rawTimeline);
+      const detectedRallies = detectActiveRallies(energySamples, { totalDurationSec: dur });
+
+      setDeepAnalysis(result);
+      setRallyResult(detectedRallies);
+      setP1Metrics(computePlayerCourtMetrics(result.frames.map((f) => f.p1).filter(Boolean)));
+      setP2Metrics(computePlayerCourtMetrics(result.frames.map((f) => f.p2).filter(Boolean)));
+      setShotCount(result.shots.length);
+      setScanProgress(100);
+
+      const startT = detectedRallies.rallies[0]?.start || 0;
+      video.currentTime = startT;
+      setCurrentTime(startT);
+      lastDeepShotIdRef.current = '';
+      setLiveCourtPos(sampleDeepFrameAtTime(result.frames, startT));
+
+      toast.success(
+        `🧠 AI 深度分析完成！重建 ${result.shots.length} 拍真實落點 3D 球路，切出 ${detectedRallies.rallies.length} 個精華回合！`
+      );
+    } catch (err) {
+      console.error('Deep pre-scan failed:', err);
+      toast.error('AI 深度分析失敗，請重試。');
+    } finally {
+      setIsDeepScanning(false);
+    }
+  }, [videoUrl, homographyH, engineStatus, detectFramePlayers, toast]);
+
+  // 僅快速切精華回合（不跑骨架）
   const handleAutoScanRallies = useCallback(async () => {
     const video = videoRef.current;
     if (!video || !videoUrl || !video.duration || Number.isNaN(video.duration)) {
@@ -444,8 +702,7 @@ export default function MatchHawkEyeAnalyzer() {
           for (let i = 0; i < data.length; i += 4) {
             diffSum += Math.abs(data[i] - prevPixels[i]) + Math.abs(data[i + 1] - prevPixels[i + 1]);
           }
-          const avgEnergy = +(diffSum / (80 * 45 * 2)).toFixed(2);
-          samples.push({ tSec: +t.toFixed(1), energy: avgEnergy });
+          samples.push({ tSec: +t.toFixed(1), energy: +(diffSum / (80 * 45 * 2)).toFixed(2) });
         }
         prevPixels = new Uint8ClampedArray(data);
         setScanProgress(Math.min(99, Math.round((t / dur) * 100)));
@@ -480,8 +737,10 @@ export default function MatchHawkEyeAnalyzer() {
     } else {
       video.pause();
       setIsPlaying(false);
-      setP1Metrics(computePlayerCourtMetrics(p1HistoryRef.current));
-      setP2Metrics(computePlayerCourtMetrics(p2HistoryRef.current));
+      if (!deepAnalysis) {
+        setP1Metrics(computePlayerCourtMetrics(p1HistoryRef.current));
+        setP2Metrics(computePlayerCourtMetrics(p2HistoryRef.current));
+      }
     }
   };
 
@@ -490,14 +749,20 @@ export default function MatchHawkEyeAnalyzer() {
 
   return (
     <div className="max-w-3xl mx-auto rounded-[2rem] overflow-hidden bg-[#0a101d] text-white border border-slate-800 shadow-2xl">
-      {/* 頂部精簡控制列（換片、4 角校正、雙人名稱） */}
+      {/* 頂部精簡控制列 */}
       <div className="px-4 py-3 bg-[#0f172a] border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Radar size={16} className="text-violet-400" />
           <span className="text-xs font-black tracking-wide">3D 比賽數位孿生鷹眼分析</span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-            {engineStatus === 'ready' ? 'AI READY' : engineStatus === 'loading' ? 'LOADING AI...' : 'AI OFFLINE'}
-          </span>
+          {deepAnalysis ? (
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              高精度預掃描已就緒
+            </span>
+          ) : (
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+              {engineStatus === 'ready' ? 'AI READY' : engineStatus === 'loading' ? 'LOADING AI...' : 'AI OFFLINE'}
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -525,7 +790,7 @@ export default function MatchHawkEyeAnalyzer() {
         </div>
       </div>
 
-      {/* 4 角透視校正引導條 */}
+      {/* 4 角紅線對齊校正引導條 */}
       {videoUrl && (corners.length < 4 || showCornerOverlay) && (
         <div className="px-4 py-2 bg-slate-900/95 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 font-bold">
@@ -536,7 +801,7 @@ export default function MatchHawkEyeAnalyzer() {
               </span>
             ) : (
               <span className="text-emerald-400 flex items-center gap-1">
-                <CheckCircle2 size={13} /> 4 角校正完成
+                <CheckCircle2 size={13} /> 可拖曳 4 個黃點微調，讓紅色短線／中線與地板紅線完全重合
               </span>
             )}
           </div>
@@ -546,12 +811,21 @@ export default function MatchHawkEyeAnalyzer() {
                 type="button"
                 onClick={() => {
                   setCorners(DEFAULT_GLASS_CORNERS);
-                  setShowCornerOverlay(false);
-                  toast.info('已套用標準後牆玻璃門 4 角預設視角！');
+                  setShowCornerOverlay(true);
+                  toast.info('已套用後牆預設 4 角！請拖曳黃點微調，使紅色網格與球場短線／中線完全對齊。');
                 }}
                 className="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-black"
               >
                 套用後牆預設
+              </button>
+            )}
+            {corners.length === 4 && (
+              <button
+                type="button"
+                onClick={() => setShowCornerOverlay(false)}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black"
+              >
+                完成對齊
               </button>
             )}
             {corners.length > 0 && (
@@ -564,17 +838,21 @@ export default function MatchHawkEyeAnalyzer() {
                 }}
                 className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center gap-1"
               >
-                <RotateCcw size={11} /> 重設 4 角
+                <RotateCcw size={11} /> 重設
               </button>
             )}
           </div>
         </div>
       )}
 
-      {/* ===== 上半部：真實比賽影片 ===== */}
+      {/* ===== 上半部：真實比賽影片 ＋ 可拖曳 4 角與 WSF 紅線對齊網格 ===== */}
       <div
+        ref={videoBoxRef}
         onClick={handleVideoCornerClick}
-        className={`relative bg-black aspect-[16/10] flex items-center justify-center overflow-hidden ${
+        onPointerMove={handleCornerPointerMove}
+        onPointerUp={handleCornerPointerUp}
+        onPointerLeave={handleCornerPointerUp}
+        className={`relative bg-black aspect-[16/10] flex items-center justify-center overflow-hidden touch-none ${
           videoUrl && corners.length < 4 ? 'cursor-crosshair' : ''
         }`}
       >
@@ -585,34 +863,63 @@ export default function MatchHawkEyeAnalyzer() {
           muted
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
           onEnded={() => setIsPlaying(false)}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-contain pointer-events-none"
         />
 
-        {/* 4 角校正網格（校正完成後可一鍵隱藏，保持畫面如 Two Dots 般乾淨） */}
+        {/* 4 角透視多邊形 ＋ 真實 WSF 紅線對齊網格（短線、中線、發球格） */}
         {videoUrl && corners.length > 0 && (showCornerOverlay || corners.length < 4) && (
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
             {corners.length === 4 && (
               <polygon
                 points={corners.map((c) => `${c.x * 100},${c.y * 100}`).join(' ')}
-                fill="rgba(167, 139, 250, 0.14)"
+                fill="rgba(167, 139, 250, 0.1)"
                 stroke="#a78bfa"
-                strokeWidth="0.6"
-                strokeDasharray="2 1.5"
+                strokeWidth="0.5"
+                strokeDasharray="2 1.2"
               />
             )}
-            {corners.map((c, i) => (
-              <g key={i}>
-                <circle cx={c.x * 100} cy={c.y * 100} r="1.8" fill="#facc15" stroke="#0f172a" strokeWidth="0.5" />
-                <text x={c.x * 100 + 2.2} y={c.y * 100 + 1} fontSize="3.2" fontWeight="900" fill="#fde047">
-                  {i + 1}
-                </text>
-              </g>
+            {/* 投影到影片上的真實 WSF 紅線，方便 1:1 對齊 */}
+            {projectedGridLines.map((ln, idx) => (
+              <line
+                key={idx}
+                x1={ln.x1}
+                y1={ln.y1}
+                x2={ln.x2}
+                y2={ln.y2}
+                stroke="#f43f5e"
+                strokeWidth="0.7"
+                opacity="0.9"
+              />
             ))}
           </svg>
         )}
 
+        {/* 可直接拖曳微調的 4 個角點把手 */}
+        {videoUrl &&
+          corners.length > 0 &&
+          (showCornerOverlay || corners.length < 4) &&
+          corners.map((c, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                setDraggingCornerIdx(i);
+              }}
+              style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%` }}
+              className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border-2 border-slate-950 font-black text-[10px] flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing ${
+                draggingCornerIdx === i ? 'bg-white text-slate-950 scale-125' : 'bg-amber-400 text-slate-950'
+              }`}
+              title={`拖曳微調 ${CORNER_LABELS[i]}`}
+            >
+              {i + 1}
+            </button>
+          ))}
+
         {/* 影片上方懸浮播放／暫停快捷按鈕 */}
-        {videoUrl && corners.length === 4 && (
+        {videoUrl && corners.length === 4 && !showCornerOverlay && (
           <button
             type="button"
             onClick={(e) => {
@@ -631,7 +938,7 @@ export default function MatchHawkEyeAnalyzer() {
             <Sparkles size={34} className="text-violet-400" />
             <div className="text-sm font-black text-white">上傳真實壁球比賽影片（建議從後牆玻璃拍攝）</div>
             <p className="text-xs text-slate-400 max-w-sm leading-relaxed">
-              上方播放原片、下方同步 3D 深色玻璃球場數位孿生：即時追蹤雙人 T 點距離（公尺）、自動跳過死球與 3D 球路重建！
+              拖曳 4 角對齊球場紅線 → 按「AI 深度分析」→ 透過球衣顏色鎖定與對手真實接球位置，精準重建 3D 雙人跑位與球路！
             </p>
             <label className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black cursor-pointer flex items-center gap-2 shadow-lg">
               <Upload size={14} /> 選擇比賽影片
@@ -661,6 +968,7 @@ export default function MatchHawkEyeAnalyzer() {
                     if (!videoRef.current) return;
                     videoRef.current.currentTime = r.start;
                     setCurrentTime(r.start);
+                    if (deepAnalysis) syncDeepAnalysisAtTime(r.start);
                     videoRef.current.play().catch(() => {});
                     setIsPlaying(true);
                   }}
@@ -668,10 +976,7 @@ export default function MatchHawkEyeAnalyzer() {
                   style={{ flexGrow: Math.max(1, r.duration) }}
                   className="h-2 rounded-full bg-slate-800 overflow-hidden hover:bg-slate-700 transition-colors"
                 >
-                  <div
-                    className="h-full bg-white rounded-full transition-all duration-100"
-                    style={{ width: `${pct}%` }}
-                  />
+                  <div className="h-full bg-white rounded-full transition-all duration-100" style={{ width: `${pct}%` }} />
                 </button>
               );
             })}
@@ -689,6 +994,7 @@ export default function MatchHawkEyeAnalyzer() {
                 const v = Number(e.target.value);
                 if (videoRef.current) videoRef.current.currentTime = v;
                 setCurrentTime(v);
+                if (deepAnalysis) syncDeepAnalysisAtTime(v);
               }}
               className="flex-1 h-1.5 accent-white cursor-pointer"
             />
@@ -699,11 +1005,10 @@ export default function MatchHawkEyeAnalyzer() {
 
       {/* ===== 下半部：Two Dots AI 風格 3D 數位孿生球場 ＋ 即時數據抬頭 ===== */}
       <div className="p-4 sm:p-5 bg-[#0a101d] space-y-3">
-        {/* 數據抬頭：左（擊球方＋球種）｜右（紫方 & 橘方即時距離 T 點公尺數） */}
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className={`text-xs font-bold ${activeShot ? activeHitterColor : 'text-slate-400'}`}>
-              {activeShot ? activeHitterName : '等待擊球偵測'}
+              {activeShot ? activeHitterName : deepAnalysis ? '高精度同步回放中' : '等待擊球偵測'}
             </div>
             <div className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight">
               {activeShot ? activeShot.shotType : 'Live Rally'}
@@ -735,35 +1040,44 @@ export default function MatchHawkEyeAnalyzer() {
           </div>
         </div>
 
-        {/* Three.js 3D 深色線框玻璃球場 */}
         <HawkEye3DCourt
           p1Pos={liveCourtPos.p1}
           p2Pos={liveCourtPos.p2}
           activeShot={showShotLine ? activeShot : null}
         />
 
-        {/* 底部工具列：播放、自動去死球、追蹤切換、累積數據 */}
+        {/* 底部工具列 */}
         {videoUrl && (
           <div className="pt-2 border-t border-slate-800/80 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  disabled={isScanningRallies}
+                  disabled={isScanningRallies || isDeepScanning}
                   onClick={handleTogglePlay}
                   className="px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
                 >
                   {isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                  {isPlaying ? '暫停' : '播放並追蹤'}
+                  {isPlaying ? '暫停' : '播放'}
                 </button>
                 <button
                   type="button"
-                  disabled={isScanningRallies}
+                  disabled={isScanningRallies || isDeepScanning || corners.length < 4}
+                  onClick={handleDeepPreScan}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-40"
+                  title="先掃描全片：雙向平滑＋球衣鎖定＋依對手真實接球點重建 3D 球路"
+                >
+                  {isDeepScanning ? <Loader2 size={13} className="animate-spin" /> : <Brain size={13} />}
+                  {isDeepScanning ? `AI 深度分析 ${scanProgress}%` : 'AI 深度分析（高精度）'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isScanningRallies || isDeepScanning}
                   onClick={handleAutoScanRallies}
                   className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {isScanningRallies ? <Loader2 size={13} className="animate-spin" /> : <Scissors size={13} />}
-                  {isScanningRallies ? `掃描精華 ${scanProgress}%` : '自動去死球'}
+                  {isScanningRallies ? `掃描 ${scanProgress}%` : '僅去死球'}
                 </button>
               </div>
 
@@ -786,7 +1100,7 @@ export default function MatchHawkEyeAnalyzer() {
                     className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold flex items-center gap-1"
                   >
                     {showCornerOverlay ? <EyeOff size={12} /> : <Eye size={12} />}
-                    {showCornerOverlay ? '隱藏校正線' : '顯示校正線'}
+                    {showCornerOverlay ? '隱藏紅線' : '微調紅線'}
                   </button>
                 )}
                 <button
@@ -815,7 +1129,7 @@ export default function MatchHawkEyeAnalyzer() {
               </div>
             </div>
 
-            {/* 累積對戰數據條（T 點控制率、總跑動距離、場區分佈） */}
+            {/* 累積對戰數據條 */}
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-2xl bg-violet-950/35 border border-violet-500/25 flex items-center justify-between">
                 <div>
