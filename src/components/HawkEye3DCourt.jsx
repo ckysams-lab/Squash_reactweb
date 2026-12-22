@@ -354,18 +354,34 @@ export default function HawkEye3DCourt({
       }
 
       if (shot && ballSphere.visible && shot.from && shot.wall && shot.bounce) {
-        const elapsed = Math.min(1, Math.max(0, (performance.now() - shot.createdAt) / 950));
-        const pFrom = logicalToWorld(shot.from);
-        pFrom.y = shot.from.z ?? 1.05;
-        const pWall = logicalToWorld(shot.wall);
-        pWall.y = shot.wall.z ?? 2.35;
-        pWall.z = 0.04;
-        const pBounce = logicalToWorld(shot.bounce);
-        pBounce.y = 0.08;
-        if (elapsed < 0.48) {
-          ballSphere.position.lerpVectors(pFrom, pWall, elapsed / 0.48);
+        const ageMs = performance.now() - shot.createdAt;
+        // 1.8 秒後自動淡出並隱藏，絕不在沒擊球時殘留假線
+        if (ageMs > 1800) {
+          wallDot.visible = false;
+          ballSphere.visible = false;
+          shotGroup.visible = false;
         } else {
-          ballSphere.position.lerpVectors(pWall, pBounce, (elapsed - 0.48) / 0.52);
+          shotGroup.visible = true;
+          const fade = ageMs > 1250 ? Math.max(0, 1 - (ageMs - 1250) / 550) : 1;
+          shotGroup.children.forEach((child) => {
+            if (child.material) {
+              child.material.transparent = true;
+              child.material.opacity = fade * (child.isLine ? 0.5 : 0.95);
+            }
+          });
+          const elapsed = Math.min(1, Math.max(0, ageMs / 950));
+          const pFrom = logicalToWorld(shot.from);
+          pFrom.y = shot.from.z ?? 1.05;
+          const pWall = logicalToWorld(shot.wall);
+          pWall.y = shot.wall.z ?? 2.35;
+          pWall.z = 0.04;
+          const pBounce = logicalToWorld(shot.bounce);
+          pBounce.y = 0.08;
+          if (elapsed < 0.48) {
+            ballSphere.position.lerpVectors(pFrom, pWall, elapsed / 0.48);
+          } else {
+            ballSphere.position.lerpVectors(pWall, pBounce, (elapsed - 0.48) / 0.52);
+          }
         }
       }
 

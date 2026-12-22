@@ -18,6 +18,8 @@ import HawkEye3DCourt from './HawkEye3DCourt';
 import { useFeedback } from '../context/FeedbackContext';
 
 const MEDIAPIPE_WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
+const POSE_MODEL_FULL_URL =
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
 const POSE_MODEL_LITE_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
@@ -50,6 +52,7 @@ export default function MatchHawkEyeAnalyzer() {
   const [corners, setCorners] = useState([]);
   const [showCornerOverlay, setShowCornerOverlay] = useState(true);
   const [trackingEnabled, setTrackingEnabled] = useState(true);
+  const [showShotLine, setShowShotLine] = useState(true);
   const [skipDeadTime, setSkipDeadTime] = useState(true);
 
   const [engineStatus, setEngineStatus] = useState('loading');
@@ -74,7 +77,9 @@ export default function MatchHawkEyeAnalyzer() {
   const lastP1Ref = useRef(null);
   const lastP2Ref = useRef(null);
   const prevWristsRef = useRef({ p1: null, p2: null });
+  const swingStreakRef = useRef({ p1: 0, p2: 0 });
   const lastShotTsRef = useRef(0);
+  const lastHitterRef = useRef(null);
 
   const homographyH = useMemo(
     () => (corners.length === 4 ? computeHomographyMatrix(corners) : null),
@@ -98,14 +103,21 @@ export default function MatchHawkEyeAnalyzer() {
         setEngineStatus('loading');
         const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
         let landmarker = null;
-        for (const delegate of ['GPU', 'CPU']) {
+        const attempts = [
+          { model: POSE_MODEL_FULL_URL, delegate: 'GPU' },
+          { model: POSE_MODEL_FULL_URL, delegate: 'CPU' },
+          { model: POSE_MODEL_LITE_URL, delegate: 'GPU' },
+          { model: POSE_MODEL_LITE_URL, delegate: 'CPU' },
+        ];
+        for (const { model, delegate } of attempts) {
           try {
             landmarker = await PoseLandmarker.createFromOptions(vision, {
-              baseOptions: { modelAssetPath: POSE_MODEL_LITE_URL, delegate },
+              baseOptions: { modelAssetPath: model, delegate },
               runningMode: 'VIDEO',
               numPoses: 2,
-              minPoseDetectionConfidence: 0.45,
-              minTrackingConfidence: 0.45,
+              minPoseDetectionConfidence: 0.55,
+              minPosePresenceConfidence: 0.55,
+              minTrackingConfidence: 0.55,
             });
             break;
           } catch {
@@ -147,7 +159,9 @@ export default function MatchHawkEyeAnalyzer() {
     lastP1Ref.current = null;
     lastP2Ref.current = null;
     prevWristsRef.current = { p1: null, p2: null };
+    swingStreakRef.current = { p1: 0, p2: 0 };
     lastShotTsRef.current = 0;
+    lastHitterRef.current = null;
     setLiveCourtPos({ p1: null, p2: null });
     setActiveShot(null);
     setShotCount(0);
@@ -182,8 +196,15 @@ export default function MatchHawkEyeAnalyzer() {
           landmarkerRef.current &&
           curT !== lastVideoTimeRef.current
         ) {
+          const prevVideoT = lastVideoTimeRef.current;
+          const dtSec = prevVideoT >= 0 && curT > prevVideoT ? Math.min(0.2, Math.max(0.016, curT - prevVideoT)) : 0.033;
           lastVideoTimeRef.current = curT;
           const nowMs = performance.now();
+          // 若超過 1.9 秒沒有新擊球，自動清除狀態（回歸待命，不卡在舊球種）
+          if (lastShotTsRef.current > 0 && nowMs - lastShotTsRef.current > 1900) {
+            lastShotTsRef.current = 0;
+            setActiveShot(null);
+          }
           if (nowMs > lastTsRef.current) {
             lastTsRef.current = nowMs;
             try {
@@ -193,17 +214,31 @@ export default function MatchHawkEyeAnalyzer() {
               const tracked = poses
                 .map((lm) => {
                   if (!lm || lm.length < 29) return null;
+                  // 過濾低信心腳部關鍵點（避免玻璃反光或觀眾誤檢）
+                  const ankleVis = Math.min(lm[27].visibility ?? 1, lm[28].visibility ?? 1);
+                  if (ankleVis < 0.4) return null;
+
                   const fx = (lm[27].x + lm[28].x) / 2;
                   const fy = (lm[27].y + lm[28].y) / 2;
                   const proj = projectPointHomography(homographyH, fx, fy);
-                  if (!proj || proj.x < -8 || proj.x > 108 || proj.y < -8 || proj.y > 160) return null;
+                  if (!proj || proj.x < -5 || proj.x > 105 || proj.y < -5 || proj.y > 157) return null;
+
+                  // 計算「相對於軀幹（肩中點）」的手腕座標並以軀幹高度正規化 → 跑步不會誤觸揮拍！
+                  const shX = (lm[11].x + lm[12].x) / 2;
+                  const shY = (lm[11].y + lm[12].y) / 2;
+                  const hipX = (lm[23].x + lm[24].x) / 2;
+                  const hipY = (lm[23].y + lm[24].y) / 2;
+                  const torsoScale = Math.max(0.05, Math.hypot(shX - hipX, shY - hipY));
+
+                  const lwVis = lm[15].visibility ?? 0;
+                  const rwVis = lm[16].visibility ?? 0;
                   return {
                     pos: {
                       x: Math.max(2, Math.min(98, proj.x)),
                       y: Math.max(4, Math.min(148, proj.y)),
                     },
-                    lw: { x: lm[15].x, y: lm[15].y },
-                    rw: { x: lm[16].x, y: lm[16].y },
+                    relLw: lwVis >= 0.55 ? { x: (lm[15].x - shX) / torsoScale, y: (lm[15].y - shY) / torsoScale } : null,
+                    relRw: rwVis >= 0.55 ? { x: (lm[16].x - shX) / torsoScale, y: (lm[16].y - shY) / torsoScale } : null,
                   };
                 })
                 .filter(Boolean);
@@ -244,39 +279,75 @@ export default function MatchHawkEyeAnalyzer() {
                 }
               }
 
-              // 計算雙人手腕瞬時揮速，偵測擊球瞬間並即時重建 3D 球路！
-              const calcWristSpeed = (prev, cur) => {
+              // 軀幹相對手腕揮速（單位：軀幹長/秒）+ 必須有手臂伸展，徹底消除純跑動誤觸！
+              const calcRelSwingSpeed = (prev, cur) => {
                 if (!prev || !cur) return 0;
-                const dl = Math.hypot(cur.lw.x - prev.lw.x, cur.lw.y - prev.lw.y);
-                const dr = Math.hypot(cur.rw.x - prev.rw.x, cur.rw.y - prev.rw.y);
-                return Math.max(dl, dr);
+                let best = 0;
+                if (prev.relLw && cur.relLw) {
+                  const ext = Math.hypot(cur.relLw.x, cur.relLw.y);
+                  if (ext >= 0.55) {
+                    best = Math.max(best, Math.hypot(cur.relLw.x - prev.relLw.x, cur.relLw.y - prev.relLw.y) / dtSec);
+                  }
+                }
+                if (prev.relRw && cur.relRw) {
+                  const ext = Math.hypot(cur.relRw.x, cur.relRw.y);
+                  if (ext >= 0.55) {
+                    best = Math.max(best, Math.hypot(cur.relRw.x - prev.relRw.x, cur.relRw.y - prev.relRw.y) / dtSec);
+                  }
+                }
+                return best;
               };
 
-              const s1 = nextP1 ? calcWristSpeed(prevWristsRef.current.p1, nextP1) : 0;
-              const s2 = nextP2 ? calcWristSpeed(prevWristsRef.current.p2, nextP2) : 0;
+              const s1 = nextP1 ? calcRelSwingSpeed(prevWristsRef.current.p1, nextP1) : 0;
+              const s2 = nextP2 ? calcRelSwingSpeed(prevWristsRef.current.p2, nextP2) : 0;
+
+              // EMA 平滑球員地板位置（降低 3D 人偶抖動）
+              const smoothPos = (prev, cur) =>
+                prev
+                  ? {
+                      x: +(prev.x * 0.6 + cur.x * 0.4).toFixed(2),
+                      y: +(prev.y * 0.6 + cur.y * 0.4).toFixed(2),
+                    }
+                  : cur;
 
               if (nextP1) {
-                lastP1Ref.current = nextP1.pos;
-                prevWristsRef.current.p1 = { lw: nextP1.lw, rw: nextP1.rw };
-                p1HistoryRef.current.push(nextP1.pos);
+                const sm1 = smoothPos(lastP1Ref.current, nextP1.pos);
+                lastP1Ref.current = sm1;
+                prevWristsRef.current.p1 = { relLw: nextP1.relLw, relRw: nextP1.relRw };
+                p1HistoryRef.current.push(sm1);
               }
               if (nextP2) {
-                lastP2Ref.current = nextP2.pos;
-                prevWristsRef.current.p2 = { lw: nextP2.lw, rw: nextP2.rw };
-                p2HistoryRef.current.push(nextP2.pos);
+                const sm2 = smoothPos(lastP2Ref.current, nextP2.pos);
+                lastP2Ref.current = sm2;
+                prevWristsRef.current.p2 = { relLw: nextP2.relLw, relRw: nextP2.relRw };
+                p2HistoryRef.current.push(sm2);
               }
 
-              if ((s1 > 0.085 || s2 > 0.085) && nowMs - lastShotTsRef.current > 680) {
-                const hitter = s1 >= s2 ? 1 : 2;
+              // 必須連續 2 幀達到高揮拍速度（過濾單幀雜訊），且同人連擊門檻提高
+              const SWING_THRESH = 5.2;
+              swingStreakRef.current.p1 = s1 >= SWING_THRESH ? swingStreakRef.current.p1 + 1 : 0;
+              swingStreakRef.current.p2 = s2 >= SWING_THRESH ? swingStreakRef.current.p2 + 1 : 0;
+
+              const p1Triggered =
+                swingStreakRef.current.p1 >= 2 &&
+                (lastHitterRef.current !== 1 || s1 >= SWING_THRESH * 1.45);
+              const p2Triggered =
+                swingStreakRef.current.p2 >= 2 &&
+                (lastHitterRef.current !== 2 || s2 >= SWING_THRESH * 1.45);
+
+              if (showShotLine && (p1Triggered || p2Triggered) && nowMs - lastShotTsRef.current > 1100) {
+                const hitter = p1Triggered && (!p2Triggered || s1 >= s2) ? 1 : 2;
                 const hitterPos = hitter === 1 ? lastP1Ref.current : lastP2Ref.current;
                 const oppPos = hitter === 1 ? lastP2Ref.current : lastP1Ref.current;
                 if (hitterPos) {
                   lastShotTsRef.current = nowMs;
+                  lastHitterRef.current = hitter;
+                  swingStreakRef.current = { p1: 0, p2: 0 };
                   const rebuilt = reconstructShot3D({
                     hitterPos,
                     oppPos,
                     isServe: shotCount === 0,
-                    wristSpeed: Math.max(s1, s2),
+                    wristSpeed: Math.min(0.25, (hitter === 1 ? s1 : s2) / 50),
                   });
                   setActiveShot({ ...rebuilt, hitter });
                   setShotCount((c) => c + 1);
@@ -303,7 +374,7 @@ export default function MatchHawkEyeAnalyzer() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, trackingEnabled, homographyH, engineStatus, skipDeadTime, rallyResult.rallies, shotCount]);
+  }, [isPlaying, trackingEnabled, showShotLine, homographyH, engineStatus, skipDeadTime, rallyResult.rallies, shotCount]);
 
   const handleVideoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -668,7 +739,7 @@ export default function MatchHawkEyeAnalyzer() {
         <HawkEye3DCourt
           p1Pos={liveCourtPos.p1}
           p2Pos={liveCourtPos.p2}
-          activeShot={activeShot}
+          activeShot={showShotLine ? activeShot : null}
         />
 
         {/* 底部工具列：播放、自動去死球、追蹤切換、累積數據 */}
@@ -718,6 +789,20 @@ export default function MatchHawkEyeAnalyzer() {
                     {showCornerOverlay ? '隱藏校正線' : '顯示校正線'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShotLine((v) => {
+                      if (v) setActiveShot(null);
+                      return !v;
+                    });
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border flex items-center gap-1 ${
+                    showShotLine ? 'bg-amber-400/20 text-amber-300 border-amber-400/40' : 'bg-slate-800 text-slate-400 border-slate-700'
+                  }`}
+                >
+                  3D 球路 {showShotLine ? 'ON' : 'OFF'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setTrackingEnabled((t) => !t)}
