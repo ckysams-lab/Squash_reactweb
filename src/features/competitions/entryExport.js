@@ -28,7 +28,7 @@ export function buildCompetitionEntryRows({ competition, rsvpList = [], students
   return (rsvpList || [])
     .map((r) => {
       const stu = byId.get(r.studentId) || byName.get(String(r.name || '').trim()) || null;
-      const birthYear = stu ? extractBirthYear(stu) : '';
+      const birthYear = stu ? extractBirthYear(stu.dob || stu.birthYear || stu.birthday || '') : '';
       const ageGroup = inferSquashAgeGroup(birthYear, compYear);
       return {
         name: stu?.name || r.name || '未命名',
