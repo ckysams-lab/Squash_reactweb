@@ -1,8 +1,9 @@
 // src/hooks/useAuthSession.js — 集中管理 Firebase Auth 狀態、Custom Claims 角色驗證與登入/登出流程
 import { useState, useEffect, useCallback } from 'react';
-import { auth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db, signInWithEmailAndPassword, signOut, onAuthStateChanged } from '../firebase';
 import { APP_ID } from '../config';
-import { getCandidateStudentAuthEmails } from '../features/accounts/utils';
+import { getCandidateStudentAuthEmails, buildLoginDirectoryKey } from '../features/accounts/utils';
 
 export function useAuthSession({ students = [], toast, navigate }) {
   const [user, setUser] = useState(null);
@@ -103,6 +104,22 @@ export function useAuthSession({ students = [], toast, navigate }) {
         if (candidates.length === 0) {
           toast.warning('請輸入有效的班別與班號');
           return;
+        }
+        // 查詢升班／重新分班對照表（login_directory）：若該新班別學號對應舊 Auth 電郵，排在第一位嘗試
+        const dirKey = buildLoginDirectoryKey(classStr, classNo);
+        if (dirKey && db) {
+          try {
+            const dirSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'login_directory', dirKey));
+            const mappedEmail = dirSnap.exists() ? String(dirSnap.data()?.authEmail || '').trim().toLowerCase() : '';
+            if (mappedEmail && !candidates.includes(mappedEmail)) {
+              candidates.unshift(mappedEmail);
+            } else if (mappedEmail) {
+              candidates.splice(candidates.indexOf(mappedEmail), 1);
+              candidates.unshift(mappedEmail);
+            }
+          } catch {
+            // 若規則尚未部署或網路離線，靜默降級使用候選清單
+          }
         }
         try {
           let cred = null;

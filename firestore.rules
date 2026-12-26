@@ -108,6 +108,20 @@ service cloud.firestore {
         && request.resource.data.completions.diff(resource.data.get('completions', {})).affectedKeys().hasOnly([request.auth.uid]);
     }
 
+    // 驗證登入目錄文件結構（login_directory/{loginKey}）
+    function isValidLoginDirectoryEntry(data) {
+      return data.keys().hasOnly(['authEmail', 'studentId', 'updatedAt'])
+        && data.keys().hasAll(['authEmail', 'studentId'])
+        && data.authEmail is string
+        && data.authEmail.size() > 14
+        && data.authEmail.size() <= 120
+        && data.authEmail.matches('.*@bcklas\\.squash$')
+        && data.studentId is string
+        && data.studentId.size() > 0
+        && data.studentId.size() <= 128
+        && (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
     match /artifacts/{appId}/public/data {
 
       // 1. 系統設定（config/system 供成員讀取，寫入僅限總教練 Owner；config/finance 僅總教練可讀寫）
@@ -224,10 +238,19 @@ service cloud.firestore {
           || (isMemberOf(appId) && resource.data.authorUid == request.auth.uid);
       }
 
+      // 7b. 登入目錄（以 {class}_{classNo} 對應永久 @bcklas.squash 登入帳號）：
+      //     僅允許單筆精確 get 查詢（供升班／轉班學生登入前解析帳號），嚴禁未授權 list 枚舉；寫入與列表僅限教練團隊
+      match /login_directory/{loginKey} {
+        allow get: if true;
+        allow list: if isAdminOf(appId);
+        allow create, update: if isAdminOf(appId) && isValidLoginDirectoryEntry(request.resource.data);
+        allow delete: if isAdminOf(appId);
+      }
+
       // 8. 其餘集合（含 training_classes、attendance_logs、assessments 等）：讀限同租戶成員、寫限教練
       match /{col}/{docId} {
-        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students' && col != 'student_credentials';
-        allow write: if isAdminOf(appId);
+        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students' && col != 'student_credentials' && col != 'login_directory';
+        allow write: if isAdminOf(appId) && col != 'login_directory';
       }
     }
 

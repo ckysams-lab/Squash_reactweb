@@ -11,6 +11,7 @@ import KidQuestBoard from '../components/KidQuestBoard';
 import { ACHIEVEMENT_DATA } from '../constants/data';
 import { db, auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '../firebase';
 import { APP_ID } from '../config';
+import { getHkTodayStr } from '../utils/helpers';
 import { useFeedback } from '../context/FeedbackContext';
 import {
     HOME_PRACTICE_DRILLS,
@@ -48,7 +49,7 @@ export default function MyDashboardPage({
     const navigate = useNavigate();
     const { toast, promptDialog } = useFeedback();
     const activeStudent = rankedStudents.find(s => s.id === currentUserInfo?.id) || currentUserInfo;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getHkTodayStr();
     const currentUid = auth.currentUser?.uid;
 
     // 學員今日行動中樞資料

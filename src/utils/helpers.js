@@ -94,6 +94,21 @@ export const toDataURL = (url) => {
     });
 };
 
+/**
+ * 取得香港時區（Asia/Hong_Kong, UTC+8）的 YYYY-MM-DD 日期字串。
+ * 避免香港早上 00:00–07:59（例如早訓點名）使用 toISOString() 回傳英國 UTC 昨日日期。
+ */
+export const getHkTodayStr = (dateInput = new Date()) => {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(d.getTime())) return '';
+    const hkMs = d.getTime() + 8 * 60 * 60 * 1000;
+    const hk = new Date(hkMs);
+    const yyyy = hk.getUTCFullYear();
+    const mm = String(hk.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(hk.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+};
+
 export const getAcademicYear = (dateString) => {
     const date = new Date(dateString);
     const year = date.getFullYear();

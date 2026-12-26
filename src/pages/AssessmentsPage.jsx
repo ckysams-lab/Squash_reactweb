@@ -1,10 +1,12 @@
 // src/pages/AssessmentsPage.jsx (Version 4.3 - Form Optimization)
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Activity, Save, Zap, Dumbbell, BookOpen, Clock, History, Trophy, Plus, Trash2, Loader2 } from 'lucide-react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { Activity, Save, Zap, Dumbbell, BookOpen, Clock, History, Trophy, Plus, Trash2, Loader2, Users } from 'lucide-react';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import { PageHeader, Card, PrimaryButton } from '../components/ui.jsx';
 import { useFeedback } from '../context/FeedbackContext';
+import { getHkTodayStr } from '../utils/helpers';
+import { parseSquashClasses, isStudentInTrainingClass } from '../features/classes/model';
 import {
     FITNESS_BENCHMARKS,
     getBenchmarkById,
@@ -23,13 +25,111 @@ export default function AssessmentsPage({
     appId = '',
 }) {
     const { toast } = useFeedback();
-    const [activeTab, setActiveTab] = useState('comprehensive'); // 'comprehensive' | 'fitness'
+    const [activeTab, setActiveTab] = useState('comprehensive'); // 'comprehensive' | 'fitness' | 'batch'
     const [fitnessRecords, setFitnessRecords] = useState([]);
     const [selectedMetricId, setSelectedMetricId] = useState(FITNESS_BENCHMARKS[0].id);
     const [fitStudentId, setFitStudentId] = useState('');
     const [fitValue, setFitValue] = useState('');
-    const [fitDate, setFitDate] = useState(new Date().toISOString().split('T')[0]);
+    const [fitDate, setFitDate] = useState(getHkTodayStr());
     const [isSavingFitness, setIsSavingFitness] = useState(false);
+
+    // 全班極速批次打分狀態
+    const [batchClassFilter, setBatchClassFilter] = useState('ALL');
+    const [batchMode, setBatchMode] = useState('fitness'); // 'fitness' | 'tech4'
+    const [batchMetricId, setBatchMetricId] = useState(FITNESS_BENCHMARKS[0].id);
+    const [batchDate, setBatchDate] = useState(getHkTodayStr());
+    const [batchValues, setBatchValues] = useState({}); // fitness: { [sid]: val }, tech4: { [sid]: { fhDrive, bhDrive, fhVolley, bhVolley } }
+    const [isSavingBatch, setIsSavingBatch] = useState(false);
+
+    const availableBatchClasses = useMemo(() => {
+        const set = new Set();
+        (students || []).forEach((s) => parseSquashClasses(s.squashClass).forEach((c) => set.add(c)));
+        return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+    }, [students]);
+
+    const batchStudents = useMemo(() => {
+        return [...(students || [])]
+            .filter((s) => batchClassFilter === 'ALL' || isStudentInTrainingClass(s, batchClassFilter))
+            .sort((a, b) => (a.class || '').localeCompare(b.class || '') || Number(a.classNo || 0) - Number(b.classNo || 0) || (a.name || '').localeCompare(b.name || ''));
+    }, [students, batchClassFilter]);
+
+    const batchBenchmark = useMemo(() => getBenchmarkById(batchMetricId), [batchMetricId]);
+
+    const handleSaveBatchScores = async () => {
+        if (!db || !appId) return;
+        const entries = batchStudents
+            .map((s) => ({ student: s, val: batchValues[s.id] }))
+            .filter(({ val }) => {
+                if (batchMode === 'fitness') {
+                    const n = parseFloat(val);
+                    return !Number.isNaN(n) && n > 0;
+                }
+                if (!val || typeof val !== 'object') return false;
+                return ['fhDrive', 'bhDrive', 'fhVolley', 'bhVolley'].some((k) => val[k] !== '' && val[k] !== undefined);
+            });
+
+        if (entries.length === 0) {
+            toast.warning('請至少為一位學員輸入有效成績！');
+            return;
+        }
+
+        setIsSavingBatch(true);
+        try {
+            const batch = writeBatch(db);
+            let pbCount = 0;
+
+            if (batchMode === 'fitness') {
+                const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'fitness_tests');
+                entries.forEach(({ student, val }) => {
+                    const numVal = parseFloat(val);
+                    const prev = fitnessRecords.filter((r) => r.studentId === student.id && r.metricId === batchMetricId);
+                    if (prev.length > 0) {
+                        const prevBest = prev.reduce(
+                            (best, r) => (isBetterResult(batchMetricId, r.value, best) ? Number(r.value) : best),
+                            Number(prev[0].value)
+                        );
+                        if (isBetterResult(batchMetricId, numVal, prevBest)) pbCount += 1;
+                    }
+                    batch.set(doc(colRef), {
+                        studentId: student.id,
+                        studentName: student.name || '學員',
+                        studentClass: student.class || '',
+                        metricId: batchMetricId,
+                        value: numVal,
+                        date: batchDate,
+                        createdAtMs: Date.now(),
+                        createdAt: serverTimestamp(),
+                    });
+                });
+            } else {
+                const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'assessments');
+                entries.forEach(({ student, val }) => {
+                    batch.set(doc(colRef), {
+                        studentId: student.id,
+                        date: batchDate,
+                        fhDrive: val.fhDrive ?? '',
+                        bhDrive: val.bhDrive ?? '',
+                        fhVolley: val.fhVolley ?? '',
+                        bhVolley: val.bhVolley ?? '',
+                        notes: `全班批次技術評核 (${batchClassFilter === 'ALL' ? '全隊' : batchClassFilter})`,
+                        timestamp: serverTimestamp(),
+                    });
+                });
+            }
+
+            await batch.commit();
+            setBatchValues({});
+            toast.success(
+                `⚡ 已一次儲存 ${entries.length} 位學員成績！` +
+                (pbCount > 0 ? ` 其中 ${pbCount} 位打破個人最佳紀錄 (New PB)！` : '')
+            );
+        } catch (err) {
+            console.error('Batch save failed:', err);
+            toast.error('批次儲存失敗，請檢查網絡連線。');
+        } finally {
+            setIsSavingBatch(false);
+        }
+    };
 
     useEffect(() => {
         if (!db || !appId) return undefined;
@@ -114,7 +214,7 @@ export default function AssessmentsPage({
     // 核心邏輯：當選擇學生時，自動載入上一次的數據
     const handleStudentChange = (e) => {
         const selectedId = e.target.value;
-        const today = new Date().toISOString().split('T')[0];
+        const today = getHkTodayStr();
 
         if (!selectedId) {
             setNewAssessment({ studentId: '', date: today });
@@ -174,11 +274,160 @@ export default function AssessmentsPage({
                         >
                             <Trophy size={13} /> 專項體能與 PB 榜
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('batch')}
+                            className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                                activeTab === 'batch' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            <Zap size={13} /> 全班極速批次打分
+                        </button>
                     </div>
                 }
             />
 
-            {activeTab === 'fitness' ? (
+            {activeTab === 'batch' ? (
+                <Card className="space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                            <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                <Users size={18} className="text-emerald-600" /> 球場邊「全班一頁過」極速批次打分表
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                揀好訓練班同項目，邊吹哨邊填寫全班分數，按一下即可全部寫入資料庫並自動計算破紀錄 (PB)！
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={isSavingBatch}
+                            onClick={handleSaveBatchScores}
+                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
+                        >
+                            {isSavingBatch ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                            一鍵儲存全班成績
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label className="text-[11px] font-black text-slate-500 block mb-1">訓練班別</label>
+                            <select
+                                value={batchClassFilter}
+                                onChange={(e) => setBatchClassFilter(e.target.value)}
+                                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+                            >
+                                {availableBatchClasses.map((c) => (
+                                    <option key={c} value={c}>{c === 'ALL' ? `全部隊員 (${students.length}人)` : c}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="text-[11px] font-black text-slate-500 block mb-1">評核類型</label>
+                            <select
+                                value={batchMode}
+                                onChange={(e) => { setBatchMode(e.target.value); setBatchValues({}); }}
+                                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+                            >
+                                <option value="fitness">專項體能基準（單項極速）</option>
+                                <option value="tech4">壁球四項技術（正反手直線／截擊）</option>
+                            </select>
+                        </div>
+                        {batchMode === 'fitness' && (
+                            <div>
+                                <label className="text-[11px] font-black text-slate-500 block mb-1">體能測驗項目</label>
+                                <select
+                                    value={batchMetricId}
+                                    onChange={(e) => { setBatchMetricId(e.target.value); setBatchValues({}); }}
+                                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+                                >
+                                    {FITNESS_BENCHMARKS.map((b) => (
+                                        <option key={b.id} value={b.id}>{b.shortLabel} ({b.unit})</option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+                        <div>
+                            <label className="text-[11px] font-black text-slate-500 block mb-1">測試日期（香港時區）</label>
+                            <input
+                                type="date"
+                                value={batchDate}
+                                onChange={(e) => setBatchDate(e.target.value)}
+                                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-emerald-500"
+                            />
+                        </div>
+                    </div>
+
+                    {batchStudents.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                            此訓練班暫無在籍隊員。
+                        </div>
+                    ) : batchMode === 'fitness' ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {batchStudents.map((s) => (
+                                <div key={s.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-black text-slate-800 truncate">{s.name}</div>
+                                        <div className="text-[10px] text-slate-400 font-bold">{s.class || '未設班別'} {s.classNo ? `#${s.classNo}` : ''}</div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <input
+                                            type="number"
+                                            step="0.1"
+                                            placeholder={batchBenchmark.placeholder}
+                                            value={batchValues[s.id] ?? ''}
+                                            onChange={(e) => setBatchValues((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                                            className="w-24 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-mono font-black text-right outline-none focus:border-emerald-500"
+                                        />
+                                        <span className="text-[11px] text-slate-400 font-bold w-8">{batchBenchmark.unit}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr className="border-b border-slate-200 text-[11px] text-slate-500">
+                                        <th className="py-2 pr-3">隊員</th>
+                                        <th className="py-2 px-1.5 text-center">正手直線 (0-10)</th>
+                                        <th className="py-2 px-1.5 text-center">反手直線 (0-10)</th>
+                                        <th className="py-2 px-1.5 text-center">正手截擊 (0-7)</th>
+                                        <th className="py-2 px-1.5 text-center">反手截擊 (0-7)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {batchStudents.map((s) => {
+                                        const row = batchValues[s.id] || {};
+                                        const setCell = (k, v) =>
+                                            setBatchValues((prev) => ({ ...prev, [s.id]: { ...(prev[s.id] || {}), [k]: v } }));
+                                        return (
+                                            <tr key={s.id} className="hover:bg-slate-50/70">
+                                                <td className="py-2.5 pr-3 font-black text-slate-800 whitespace-nowrap">
+                                                    {s.name} <span className="text-[10px] text-slate-400 font-bold">{s.class}</span>
+                                                </td>
+                                                {['fhDrive', 'bhDrive', 'fhVolley', 'bhVolley'].map((field) => (
+                                                    <td key={field} className="py-2 px-1.5 text-center">
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            max={field.includes('Volley') ? 7 : 10}
+                                                            value={row[field] ?? ''}
+                                                            onChange={(e) => setCell(field, e.target.value)}
+                                                            placeholder="-"
+                                                            className="w-16 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-mono font-black outline-none focus:border-emerald-500"
+                                                        />
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </Card>
+            ) : activeTab === 'fitness' ? (
                 <div className="space-y-6">
                     {/* 項目切換列 */}
                     <div className="flex flex-wrap gap-2">

@@ -2,12 +2,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     Megaphone, ListChecks, Plus, Trophy as TrophyIcon, Calendar as CalendarIcon,
-    ExternalLink, Trash2, X, UserCheck, Users, Copy, Globe, RefreshCw, Sparkles, CheckCircle2, Loader2
+    ExternalLink, Trash2, X, UserCheck, Users, Copy, Globe, RefreshCw, Sparkles, CheckCircle2, Loader2,
+    FileDown, Printer
 } from 'lucide-react';
 import { collection, addDoc, doc, updateDoc, deleteField, serverTimestamp } from 'firebase/firestore';
 import { auth } from '../firebase';
-import { sanitizeHttpUrl } from '../utils/helpers';
+import { sanitizeHttpUrl, getHkTodayStr } from '../utils/helpers';
 import { parseAsfStrapiJson, deduplicateFeedItems } from '../features/competitions/feedParser';
+import { buildCompetitionEntryCsv, printCompetitionEntrySheet } from '../features/competitions/entryExport';
 import { useFeedback } from '../context/FeedbackContext';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
@@ -26,7 +28,7 @@ export default function CompetitionsPage({
     const [expandedRsvpCompId, setExpandedRsvpCompId] = useState(null);
     const [form, setForm] = useState({
         title: '',
-        date: new Date().toISOString().split('T')[0],
+        date: getHkTodayStr(),
         url: '',
         allowRsvp: true,
     });
@@ -131,7 +133,7 @@ export default function CompetitionsPage({
         try {
             await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'competitions'), {
                 title: `[${item.source === 'hksquash' ? 'HK Squash' : 'ASF'}] ${item.title}`,
-                date: item.date || new Date().toISOString().split('T')[0],
+                date: item.date || getHkTodayStr(),
                 url: safeUrl,
                 source: item.source,
                 allowRsvp: true,
@@ -179,7 +181,7 @@ export default function CompetitionsPage({
                 createdAt: serverTimestamp()
             });
             toast.success('比賽公告發佈成功！');
-            setForm({ title: '', date: new Date().toISOString().split('T')[0], url: '', allowRsvp: true });
+            setForm({ title: '', date: getHkTodayStr(), url: '', allowRsvp: true });
             setShowAddModal(false);
         } catch (err) {
             console.error("Error adding competition:", err);
@@ -433,12 +435,41 @@ export default function CompetitionsPage({
                                                                 </span>
                                                             ))}
                                                         </div>
-                                                        <button
-                                                            onClick={() => copyRsvpList(c)}
-                                                            className="self-end sm:self-center shrink-0 px-3.5 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5"
-                                                        >
-                                                            <Copy size={13} /> 複製已報名單
-                                                        </button>
+                                                        <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-center shrink-0">
+                                                            <button
+                                                                onClick={() => copyRsvpList(c)}
+                                                                className="px-3 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                            >
+                                                                <Copy size={13} /> 複製名單
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const csv = buildCompetitionEntryCsv({ competition: c, rsvpList, students });
+                                                                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                                                                    const url = URL.createObjectURL(blob);
+                                                                    const a = document.createElement('a');
+                                                                    a.href = url;
+                                                                    a.download = `比賽報名表_${(c.title || 'squash').replace(/[^\w\u4e00-\u9fff-]+/g, '_')}.csv`;
+                                                                    a.click();
+                                                                    setTimeout(() => URL.revokeObjectURL(url), 2000);
+                                                                    toast.success(`已匯出 ${rsvpList.length} 人報名表 CSV（含自動 U9/U11/U13 年齡組別）！`);
+                                                                }}
+                                                                className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                            >
+                                                                <FileDown size={13} /> 報名表 CSV
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const ok = printCompetitionEntrySheet({ competition: c, rsvpList, students });
+                                                                    if (!ok) toast.warning('瀏覽器封鎖了列印視窗，請允許彈出視窗。');
+                                                                }}
+                                                                className="px-3 py-2 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                            >
+                                                                <Printer size={13} /> 列印帶隊點名表
+                                                            </button>
+                                                        </div>
                                                     </>
                                                 )}
                                             </div>

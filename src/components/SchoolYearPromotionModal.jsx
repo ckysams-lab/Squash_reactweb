@@ -8,6 +8,7 @@ import TemplateDownloader from './TemplateDownloader';
 import { useFeedback } from '../context/FeedbackContext';
 import { readCSVFile } from '../utils/helpers';
 import { buildPromotionPlan, parseReStreamingOverrides } from '../features/promotion/model';
+import { buildLoginDirectoryKey } from '../features/accounts/utils';
 
 export default function SchoolYearPromotionModal({
   students = [],
@@ -81,6 +82,7 @@ export default function SchoolYearPromotionModal({
     try {
       const studentsCol = collection(db, 'artifacts', appId, 'public', 'data', 'students');
       const alumniCol = collection(db, 'artifacts', appId, 'public', 'data', 'alumni');
+      const loginDirCol = collection(db, 'artifacts', appId, 'public', 'data', 'login_directory');
       const ops = [];
 
       plan.items.forEach((item) => {
@@ -93,8 +95,22 @@ export default function SchoolYearPromotionModal({
           if (clearTrainingClasses) {
             updatePayload.squashClass = '';
           }
+          const dirKey = buildLoginDirectoryKey(item.nextClass, item.nextClassNo);
+          const existingAuthEmail = String(item.student.authEmail || '').trim().toLowerCase();
           ops.push((batch) => {
             batch.update(doc(studentsCol, item.student.id), updatePayload);
+            // 同步更新升班登入對照表，確保新學年輸入新班別學號仍可直接登入舊 Firebase Auth 帳號
+            if (dirKey && existingAuthEmail) {
+              batch.set(
+                doc(loginDirCol, dirKey),
+                {
+                  authEmail: existingAuthEmail,
+                  studentId: item.student.id,
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              );
+            }
           });
         } else if (item.action === 'graduate') {
           ops.push((batch) => {

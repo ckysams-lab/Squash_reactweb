@@ -4,6 +4,7 @@ import {
   generateRandomPin6,
   normalizeClassNo,
   buildStudentAuthEmail,
+  buildLoginDirectoryKey,
   getCandidateStudentAuthEmails,
   buildCredentialsCsv,
 } from './utils';
@@ -29,18 +30,17 @@ describe('accounts utils', () => {
     expect(buildStudentAuthEmail('', '1')).toBe('');
   });
 
-  it('getCandidateStudentAuthEmails includes normalized and padded forms without duplicates', () => {
-    expect(getCandidateStudentAuthEmails('6A', '01')).toEqual([
-      '6a1@bcklas.squash',
-      '6a01@bcklas.squash',
-    ]);
-    expect(getCandidateStudentAuthEmails('6A', '1')).toEqual([
-      '6a1@bcklas.squash',
-      '6a01@bcklas.squash',
-    ]);
-    expect(getCandidateStudentAuthEmails('6A', '15')).toEqual([
-      '6a15@bcklas.squash',
-    ]);
+  it('getCandidateStudentAuthEmails includes normalized, padded, and promoted previous-grade forms without duplicates', () => {
+    const c1 = getCandidateStudentAuthEmails('6A', '01');
+    expect(c1.slice(0, 2)).toEqual(['6a1@bcklas.squash', '6a01@bcklas.squash']);
+    expect(c1).toContain('5a1@bcklas.squash');
+    expect(c1).toContain('1a1@bcklas.squash');
+    expect(new Set(c1).size).toBe(c1.length);
+
+    const c2 = getCandidateStudentAuthEmails('1A', '15');
+    expect(c2).toEqual(['1a15@bcklas.squash']);
+
+    expect(buildLoginDirectoryKey('4B', '05')).toBe('4b_5');
   });
 
   it('buildCredentialsCsv formats BOM CSV safely', () => {

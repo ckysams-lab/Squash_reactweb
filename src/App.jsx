@@ -2,7 +2,7 @@
 // Version 2.0: 路由與重型元件全面導入 React.lazy 動態載入、抽離 AppShell / useAuthSession / Elo 引擎
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { Loader2, Trophy as TrophyIcon, X } from 'lucide-react';
 import {
   collection, doc, setDoc, onSnapshot, arrayUnion, arrayRemove,
@@ -30,7 +30,7 @@ import {
 import { flushOfflineAttendanceQueue } from './features/attendance/offlineSync';
 import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses, extractBirthYear } from './features/classes/model';
 import {
-  getAcademicYear, readCSVFile, compressImage, parseCsvRow
+  getAcademicYear, getHkTodayStr, readCSVFile, compressImage, parseCsvRow
 } from './utils/helpers';
 
 import AppShell from './components/AppShell';
@@ -79,13 +79,14 @@ const CURRENT_VERSION = APP_VERSION;
 function MainApp() {
   const { toast, confirmDialog, promptDialog } = useFeedback();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const {
     students, competitions, monthlyStars, leagueMatches, attendanceLogs,
     schedules, awards, achievements,
     assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
     trainingClasses, schoolStudents
-  } = useFirebaseData();
+  } = useFirebaseData(location.pathname);
 
   const {
     user, role, appId, currentUserInfo, setCurrentUserInfo,
@@ -183,7 +184,7 @@ function MainApp() {
   const [searchTerm, setSearchTerm] = useState('');
 
   const [newAssessment, setNewAssessment] = useState({
-    studentId: '', date: new Date().toISOString().split('T')[0], situps: '', shuttleRun: '', enduranceRun: '',
+    studentId: '', date: getHkTodayStr(), situps: '', shuttleRun: '', enduranceRun: '',
     gripStrength: '', flexibility: '', fhDrive: '', bhDrive: '', fhVolley: '', bhVolley: '', notes: ''
   });
 
@@ -1365,7 +1366,7 @@ function MainApp() {
               <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} students={students} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
               <Route path="/competitions" element={<CompetitionsPage role={role} currentUserInfo={currentUserInfo} students={students} competitions={competitions} generateCompetitionRoster={generateCompetitionRoster} deleteItem={deleteItem} db={db} appId={appId} />} />
 
-              <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} /> : <Navigate to="/" />} />
+              <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} attendanceLogs={attendanceLogs} awards={awards} /> : <Navigate to="/" />} />
               <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} permissions={permissions} systemConfig={systemConfig} /> : <Navigate to="/" />} />

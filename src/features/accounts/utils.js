@@ -42,7 +42,17 @@ export function buildStudentAuthEmail(classStr, classNo) {
 }
 
 /**
- * 登入時產生所有可能匹配的學員信箱候選（相容舊帳號 "01" 與標準化 "1"）
+ * 產生 login_directory 文件鍵值（例如 "4B", "05" -> "4b_5"），用於升班／重新分班後仍能以新班別學號登入。
+ */
+export function buildLoginDirectoryKey(classStr, classNo) {
+  const cls = String(classStr ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  const no = normalizeClassNo(classNo);
+  if (!cls || !no) return '';
+  return `${cls}_${no}`;
+}
+
+/**
+ * 登入時產生所有可能匹配的學員信箱候選（相容舊帳號 "01"、標準化 "1" 及同組升班前舊年級帳號）
  */
 export function getCandidateStudentAuthEmails(classStr, classNo) {
   const cls = String(classStr ?? '').trim().toLowerCase().replace(/\s+/g, '');
@@ -50,20 +60,33 @@ export function getCandidateStudentAuthEmails(classStr, classNo) {
   if (!cls || !rawNo) return [];
 
   const candidates = [];
-  const add = (no) => {
-    if (!no) return;
-    const email = `${cls}${no}@${STUDENT_EMAIL_DOMAIN}`;
+  const add = (c, no) => {
+    if (!c || !no) return;
+    const email = `${c}${no}@${STUDENT_EMAIL_DOMAIN}`;
     if (!candidates.includes(email)) candidates.push(email);
   };
 
   // 1. 優先嘗試去前導零的標準格式（例如 6a1@bcklas.squash）
   const normalized = normalizeClassNo(rawNo);
-  add(normalized);
+  add(cls, normalized);
   // 2. 嘗試原始輸入（例如 6a01@bcklas.squash）
-  add(rawNo);
+  add(cls, rawNo);
   // 3. 若為個位數字，也補嘗試兩位補零格式（相容舊資料）
   if (/^\d$/.test(normalized)) {
-    add(`0${normalized}`);
+    add(cls, `0${normalized}`);
+  }
+
+  // 4. 升班後備相容：若為小二至小六（如 4a / p4a），自動向下相容舊年級同組同號（3a, 2a, 1a）
+  const gradeMatch = cls.match(/^(p?)([2-6])([a-z]*)$/);
+  if (gradeMatch) {
+    const [, prefix, gradeStr, section] = gradeMatch;
+    const grade = parseInt(gradeStr, 10);
+    for (let g = grade - 1; g >= 1; g -= 1) {
+      add(`${prefix}${g}${section}`, normalized);
+      if (/^\d$/.test(normalized)) {
+        add(`${prefix}${g}${section}`, `0${normalized}`);
+      }
+    }
   }
   return candidates;
 }

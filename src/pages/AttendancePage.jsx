@@ -7,7 +7,7 @@ import {
   WifiOff, CloudUpload, Copy
 } from 'lucide-react';
 import { collection, doc, writeBatch, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { sanitizeCsvCell } from '../utils/helpers';
+import { sanitizeCsvCell, getHkTodayStr } from '../utils/helpers';
 import { isStudentInTrainingClass } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
 import {
@@ -36,7 +36,7 @@ export default function AttendancePage({
   appId,
 }) {
   const { toast, confirmDialog } = useFeedback();
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getHkTodayStr();
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [selectedSessionId, setSelectedSessionId] = useState('AUTO');

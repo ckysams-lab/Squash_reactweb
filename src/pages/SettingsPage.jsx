@@ -229,7 +229,7 @@ export default function SettingsPage({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `squash_backup_${new Date().toISOString().split('T')[0]}.json`;
+      link.download = `squash_backup_${new Date(Date.now() + 8 * 3600 * 1000).toISOString().split('T')[0]}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
