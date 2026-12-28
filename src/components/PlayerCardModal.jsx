@@ -18,24 +18,33 @@ const PlayerCardModal = ({
     leagueMatches, achievements, systemConfig, BADGE_DATA, ACHIEVEMENT_DATA,
     assessments, attendanceLogs, role = 'student', currentUserInfo = null
 }) => {
+    const { toast } = useFeedback();
     const cardRef = useRef(null);
     const [isDownloading, setIsDownloading] = useState(false);
 
-    if (!student) return null;
-
-    const currentIndex = rankedStudents.findIndex(s => s.id === student.id);
+    const safeRanked = Array.isArray(rankedStudents) ? rankedStudents : [];
+    const safeLeagueMatches = Array.isArray(leagueMatches) ? leagueMatches : [];
+    const currentIndex = student ? safeRanked.findIndex(s => s.id === student.id) : -1;
     const rank = currentIndex >= 0 ? currentIndex + 1 : '-';
 
-    const handlePrev = (e) => { e.stopPropagation(); if (currentIndex > 0) setShowPlayerCard(rankedStudents[currentIndex - 1]); };
-    const handleNext = (e) => { e.stopPropagation(); if (currentIndex < rankedStudents.length - 1) setShowPlayerCard(rankedStudents[currentIndex + 1]); };
+    const handlePrev = (e) => { e.stopPropagation(); if (currentIndex > 0) setShowPlayerCard(safeRanked[currentIndex - 1]); };
+    const handleNext = (e) => { e.stopPropagation(); if (currentIndex >= 0 && currentIndex < safeRanked.length - 1) setShowPlayerCard(safeRanked[currentIndex + 1]); };
     
     // -------------------------------------------------------------
-    // 1. 真實數據計算與底分調整
+    // 1. 真實數據計算與底分調整（所有 Hook 必須置於條件 return 之前，避免 React Error #310）
     // -------------------------------------------------------------
     const { stats, matchSummary, internalStats, externalStatsByYear } = useMemo(() => {
+        if (!student) {
+            return {
+                stats: { PAC: 50, FH: 50, BH: 50, EDR: 50, FLE: 50, PER: 50, OVR: 50 },
+                matchSummary: { internalWins: 0, externalWins: 0 },
+                internalStats: { winRate: 0, wins: 0, losses: 0, giantKills: 0 },
+                externalStatsByYear: [],
+            };
+        }
         
         // --- 比賽數據 (勝率與戰績) ---
-        const studentMatches = leagueMatches.filter(m => m.status === 'completed' && (m.player1Id === student.id || m.player2Id === student.id));
+        const studentMatches = safeLeagueMatches.filter(m => m.status === 'completed' && (m.player1Id === student.id || m.player2Id === student.id));
         const internalMatches = studentMatches.filter(m => m.matchType !== 'external');
         const externalMatches = studentMatches.filter(m => m.matchType === 'external' && m.player1Id === student.id);
 
@@ -143,11 +152,11 @@ const PlayerCardModal = ({
             externalStatsByYear: Object.entries(statsByYear).sort((a,b) => b[0].localeCompare(a[0]))
         };
     }, [
-        student.id, 
-        student.totalPoints, 
-        leagueMatches?.length, 
+        student?.id, 
+        student?.totalPoints, 
+        safeLeagueMatches.length, 
         // 👇 --- 這裡也改為監聽長度，確保只要有新增就會觸發更新 --- 👇
-        assessments?.filter(a => a.studentId === student.id).length, 
+        assessments?.filter(a => a.studentId === student?.id).length, 
         attendanceLogs?.length
     ]);
 
@@ -160,10 +169,11 @@ const PlayerCardModal = ({
         return { type: 'BRONZE', border: 'from-orange-400 via-orange-700 to-orange-900', bg: 'from-neutral-800 via-neutral-900 to-black', text: 'text-orange-400', glow: 'shadow-[0_0_30px_rgba(249,115,22,0.2)]', foil: 'bg-gradient-to-tr from-orange-300/10 via-transparent to-white/10' };
     }, [stats.OVR]);
 
-    const uniqueAchievements = [...new Set(achievements.filter(ach => ach.studentId === student.id).map(ach => ach.badgeId))].slice(0, 3);
+    if (!student) return null;
+
+    const uniqueAchievements = [...new Set((achievements || []).filter(ach => ach.studentId === student.id).map(ach => ach.badgeId))].slice(0, 3);
     const logoUrl = systemConfig?.schoolLogo || "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png";
 
-    const { toast } = useFeedback();
     const handleDownload = async (e) => {
       e.stopPropagation();
       if (!cardRef.current || isDownloading) return;

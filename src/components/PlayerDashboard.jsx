@@ -63,6 +63,40 @@ export default function PlayerDashboard({
         }
     }, [playerJournals]);
 
+    // --- 戰術資料處理（必須置於任何條件 return 之前，避免 React Error #310） ---
+    const myTacticalShots = useMemo(
+        () => (student && tacticalShots ? tacticalShots.filter(s => s.player === student.name) : []),
+        [student, tacticalShots]
+    );
+
+    // 2. 技巧效益條狀圖資料
+    const shotTypeData = useMemo(() => {
+        if (!myTacticalShots || myTacticalShots.length === 0) return [];
+        const counts = {};
+        myTacticalShots.forEach(shot => {
+            const type = shot.shotType || 'Drive';
+            if (!counts[type]) counts[type] = { name: type, Winner: 0, Error: 0, Neutral: 0 };
+            if (shot.shotResult === 'winner') counts[type].Winner++;
+            else if (shot.shotResult === 'error') counts[type].Error++;
+            else counts[type].Neutral++;
+        });
+        return Object.values(counts).sort((a, b) => (b.Winner + b.Error + b.Neutral) - (a.Winner + a.Error + a.Neutral));
+    }, [myTacticalShots]);
+
+    // 3. 回合拍數面積圖資料
+    const rallyLengthData = useMemo(() => {
+        if (!myTacticalShots || myTacticalShots.length === 0) return [];
+        const buckets = { '短 (1-5拍)': { name: '1-5拍', Won: 0, Lost: 0, total: 0 }, '中 (6-12拍)': { name: '6-12拍', Won: 0, Lost: 0, total: 0 }, '長 (13-20拍)': { name: '13-20拍', Won: 0, Lost: 0, total: 0 }, '極限 (20+拍)': { name: '20拍以上', Won: 0, Lost: 0, total: 0 } };
+        myTacticalShots.forEach(shot => {
+            let bucket = ''; const len = shot.rallyLength || 1;
+            if (len <= 5) bucket = '短 (1-5拍)'; else if (len <= 12) bucket = '中 (6-12拍)'; else if (len <= 20) bucket = '長 (13-20拍)'; else bucket = '極限 (20+拍)';
+            buckets[bucket].total++;
+            if (shot.shotResult === 'winner') buckets[bucket].Won++;
+            else if (shot.shotResult === 'error') buckets[bucket].Lost++;
+        });
+        return Object.values(buckets).filter(b => b.total > 0);
+    }, [myTacticalShots]);
+
     if (!student || !data) return null;
 
     // --- 日誌提交邏輯 ---
@@ -124,9 +158,6 @@ export default function PlayerDashboard({
             setIsGeneratingPDF(false);
         }
     };
-    // --- 戰術資料處理 ---
-    const myTacticalShots = tacticalShots ? tacticalShots.filter(s => s.player === student.name) : [];
-    
     // 1. 熱區圖資料過濾
     const filteredShots = myTacticalShots.filter(shot => {
         if (heatmapFilter === 'ALL') return true;
@@ -136,34 +167,6 @@ export default function PlayerDashboard({
     });
     const heatMap = { 'Front-Left':0, 'Front-Center':0, 'Front-Right':0, 'Mid-Left':0, 'T-Zone':0, 'Mid-Right':0, 'Back-Left':0, 'Back-Center':0, 'Back-Right':0 };
     filteredShots.forEach(s => { if (heatMap[s.zone] !== undefined) heatMap[s.zone]++; });
-
-    // 2. 技巧效益條狀圖資料
-    const shotTypeData = useMemo(() => {
-        if (!myTacticalShots || myTacticalShots.length === 0) return [];
-        const counts = {};
-        myTacticalShots.forEach(shot => {
-            const type = shot.shotType || 'Drive'; 
-            if (!counts[type]) counts[type] = { name: type, Winner: 0, Error: 0, Neutral: 0 };
-            if (shot.shotResult === 'winner') counts[type].Winner++;
-            else if (shot.shotResult === 'error') counts[type].Error++;
-            else counts[type].Neutral++;
-        });
-        return Object.values(counts).sort((a, b) => (b.Winner + b.Error + b.Neutral) - (a.Winner + a.Error + a.Neutral));
-    }, [myTacticalShots]);
-
-    // 3. 回合拍數面積圖資料
-    const rallyLengthData = useMemo(() => {
-        if (!myTacticalShots || myTacticalShots.length === 0) return [];
-        const buckets = { '短 (1-5拍)': { name: '1-5拍', Won: 0, Lost: 0, total: 0 }, '中 (6-12拍)': { name: '6-12拍', Won: 0, Lost: 0, total: 0 }, '長 (13-20拍)': { name: '13-20拍', Won: 0, Lost: 0, total: 0 }, '極限 (20+拍)': { name: '20拍以上', Won: 0, Lost: 0, total: 0 } };
-        myTacticalShots.forEach(shot => {
-            let bucket = ''; const len = shot.rallyLength || 1;
-            if (len <= 5) bucket = '短 (1-5拍)'; else if (len <= 12) bucket = '中 (6-12拍)'; else if (len <= 20) bucket = '長 (13-20拍)'; else bucket = '極限 (20+拍)';
-            buckets[bucket].total++;
-            if (shot.shotResult === 'winner') buckets[bucket].Won++;
-            else if (shot.shotResult === 'error') buckets[bucket].Lost++;
-        });
-        return Object.values(buckets).filter(b => b.total > 0);
-    }, [myTacticalShots]);
 
     const myJournals = playerJournals ? playerJournals.filter(j => j.studentId === student.id) : [];
 
