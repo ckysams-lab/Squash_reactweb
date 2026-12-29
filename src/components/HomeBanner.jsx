@@ -238,23 +238,17 @@ export default function HomeBanner({
         </div>
       ) : banner ? (
         <div className="relative rounded-3xl overflow-hidden border border-slate-200/90 shadow-md bg-slate-950 group">
-          {/* 橫額主視覺（點擊可放大全螢幕檢視） */}
-          <div
-            className="relative cursor-pointer"
+          {/* 橫額主視覺（非巢狀按鈕結構：圖片按鈕與右上角操作按鈕並列） */}
+          <button
+            type="button"
+            className="relative block w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
             onClick={() => setLightboxOpen(true)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setLightboxOpen(true);
-              }
-            }}
             aria-label="點擊放大檢視首頁橫額"
           >
             <img
               src={banner.imageDataUrl}
               alt={banner.title || banner.fileName || '首頁橫額'}
+              decoding="async"
               className={`w-full block ${getBannerAspectClass(banner.aspectMode)}`}
             />
 
@@ -274,51 +268,48 @@ export default function HomeBanner({
               </div>
             )}
 
-            {/* 右上角快捷操作按鈕 */}
-            <div
-              className="absolute top-3 right-3 flex items-center gap-1.5 z-10"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {safeExternalUrl && (
-                <a
-                  href={safeExternalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600/90 hover:bg-blue-600 text-white text-xs font-black backdrop-blur-md shadow-sm transition-all"
-                >
-                  <ExternalLink size={13} />
-                  <span>{banner.sourceType === 'pdf' ? '完整 PDF' : '查看詳情'}</span>
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                className="p-2 rounded-xl bg-slate-900/70 hover:bg-slate-900 text-white backdrop-blur-md shadow-sm transition-all"
-                title="全螢幕放大檢視"
-                aria-label="全螢幕放大檢視"
-              >
-                <Maximize2 size={14} />
-              </button>
-              {canEdit && (
-                <button
-                  type="button"
-                  onClick={openEditor}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 text-xs font-black backdrop-blur-md shadow-sm border border-slate-200/80 transition-all"
-                  title="更換或編輯首頁橫額"
-                >
-                  <Pencil size={12} />
-                  <span className="hidden sm:inline">更換橫額</span>
-                </button>
-              )}
-            </div>
-
-            {/* 左上角 PDF 徽章（僅在 PDF 來源且無遮擋時輕量顯示） */}
+            {/* 左上角 PDF 徽章 */}
             {banner.sourceType === 'pdf' && (
               <div className="absolute top-3 left-3 pointer-events-none">
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/65 text-white/95 text-[10px] font-black tracking-wide backdrop-blur-md">
                   <FileText size={11} /> PDF 橫額
                 </span>
               </div>
+            )}
+          </button>
+
+          {/* 右上角快捷操作按鈕（獨立於外層，避免巢狀按鈕） */}
+          <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+            {safeExternalUrl && (
+              <a
+                href={safeExternalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600/90 hover:bg-blue-600 text-white text-xs font-black backdrop-blur-md shadow-sm transition-all"
+              >
+                <ExternalLink size={13} />
+                <span>{banner.sourceType === 'pdf' ? '完整 PDF' : '查看詳情'}</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-slate-900/75 hover:bg-slate-900 text-white backdrop-blur-md shadow-sm transition-all"
+              title="全螢幕放大檢視"
+              aria-label="全螢幕放大檢視"
+            >
+              <Maximize2 size={14} />
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={openEditor}
+                className="min-h-[38px] inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-800 text-xs font-black backdrop-blur-md shadow-sm border border-slate-200/80 transition-all"
+                title="更換或編輯首頁橫額"
+              >
+                <Pencil size={12} />
+                <span className="hidden sm:inline">更換橫額</span>
+              </button>
             )}
           </div>
         </div>

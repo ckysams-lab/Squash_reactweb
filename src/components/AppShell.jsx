@@ -336,7 +336,7 @@ export default function AppShell({
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-[#0B1B3A] text-[#F3D98B] hover:bg-[#153166] transition-colors shrink-0 shadow-xs"
+              className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0B1B3A] text-[#F3D98B] hover:bg-[#153166] transition-colors shrink-0 shadow-xs"
               aria-label="開啟選單"
             >
               <Menu size={19} />
@@ -376,10 +376,11 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={onOpenUrgentAlertModal}
-                className="flex items-center gap-1.5 text-rose-700 text-xs font-bold bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition-colors"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center gap-1.5 text-rose-700 text-xs font-bold bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-xl transition-colors"
                 title="發送暴雨／颱風／改期緊急推播"
+                aria-label="發送緊急推播"
               >
-                <Megaphone size={12} />
+                <Megaphone size={14} />
                 <span className="hidden sm:inline">緊急推播</span>
               </button>
             )}
@@ -387,7 +388,7 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={requestNotificationPermission}
-                className={`relative min-h-[38px] min-w-[38px] flex items-center justify-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition-colors ${
+                className={`relative min-h-[40px] min-w-[40px] flex items-center justify-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition-colors ${
                   notifPermission === 'granted'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'

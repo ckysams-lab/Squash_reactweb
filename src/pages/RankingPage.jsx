@@ -478,7 +478,7 @@ export default function RankingPage({
                     key={tab.id}
                     type="button"
                     onClick={() => setGenderFilter(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all ${
+                    className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
                       genderFilter === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
@@ -494,7 +494,7 @@ export default function RankingPage({
                   <select
                     value={classFilter}
                     onChange={(e) => setClassFilter(e.target.value)}
-                    className="pl-8 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-700 outline-none focus:border-blue-500 cursor-pointer shadow-xs"
+                    className="min-h-[42px] pl-8 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-black text-slate-700 outline-none focus:border-blue-500 cursor-pointer shadow-xs"
                   >
                     <option value="ALL">全部訓練班</option>
                     {availableClasses.map((cls) => (
@@ -507,7 +507,7 @@ export default function RankingPage({
               <button
                 type="button"
                 onClick={handleCopyTopLineup}
-                className="px-3.5 py-2 bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-slate-600 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow-xs"
+                className="min-h-[42px] px-3.5 py-2 bg-white border border-slate-200 hover:border-blue-400 hover:text-blue-600 text-slate-600 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow-xs"
                 title="複製目前分組前 5 名出賽名單"
               >
                 <Copy size={13} /> 複製 Top 5
@@ -521,7 +521,7 @@ export default function RankingPage({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="搜尋姓名或班別..."
-                className="w-full bg-white border border-slate-200 rounded-2xl py-2.5 pl-11 pr-4 text-sm font-bold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
+                className="w-full min-h-[44px] bg-white border border-slate-200 rounded-2xl py-2.5 pl-11 pr-4 text-sm font-bold outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all shadow-xs"
               />
             </div>
           </div>
@@ -533,7 +533,94 @@ export default function RankingPage({
             找不到符合篩選條件的隊員資料。
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* 手機端免橫掃卡片版（390px 單手清晰閱讀 Elo、近 5 場與教練按鈕） */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {displayStudents.map((s, i) => {
+              const st = statsByStudentId[s.id] || { wins: 0, losses: 0, played: 0, winRate: null, streak: 0, recentFive: [] };
+              const pts = Number(s.totalPoints) || 0;
+              const powerPct = Math.max(8, Math.min(100, Math.round((pts / maxPoints) * 100)));
+              const rankBadgeStyle =
+                i === 0
+                  ? 'bg-gradient-to-br from-amber-400 to-yellow-500 text-amber-950 shadow-sm'
+                  : i === 1
+                  ? 'bg-gradient-to-br from-slate-200 to-slate-300 text-slate-800'
+                  : i === 2
+                  ? 'bg-gradient-to-br from-orange-300 to-amber-500 text-white'
+                  : 'bg-slate-100 text-slate-600';
+
+              return (
+                <div
+                  key={`mob-${s.id}`}
+                  onClick={() => setShowPlayerCard && setShowPlayerCard(s)}
+                  className={`p-4 space-y-3 active:bg-blue-50/40 transition-colors cursor-pointer ${i === 0 ? 'bg-amber-50/25' : 'bg-white'}`}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className={`inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${rankBadgeStyle}`}>
+                        {i === 0 ? <Medal size={16} /> : i + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-black text-base text-[#0B1B3A] truncate">{s.name}</span>
+                          {st.streak >= 2 && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-black">
+                              <Flame size={10} /> {st.streak}連勝
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] font-bold text-slate-400">
+                          {s.class} ({s.classNo}){s.badge ? ` · ${s.badge}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <span className={`font-mono text-2xl font-black leading-none ${i === 0 ? 'text-amber-600' : 'text-[#0B1B3A]'}`}>
+                        {pts}
+                      </span>
+                      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 ml-auto">
+                        <div
+                          className={`h-full rounded-full ${i === 0 ? 'bg-amber-400' : 'bg-[#0B1B3A]'}`}
+                          style={{ width: `${powerPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-1">
+                      {st.recentFive.length === 0 ? (
+                        <span className="text-[10px] text-slate-300 font-bold">尚無對賽</span>
+                      ) : (
+                        st.recentFive.map((m) => (
+                          <span
+                            key={m.id}
+                            className={`w-5 h-5 rounded-md text-[10px] font-black inline-flex items-center justify-center text-white ${
+                              m.isWin ? 'bg-emerald-500' : 'bg-rose-500'
+                            }`}
+                          >
+                            {m.isWin ? 'W' : 'L'}
+                          </span>
+                        ))
+                      )}
+                    </div>
+
+                    {role === 'admin' && (
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" onClick={() => openMatchModal(s)} className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-emerald-50 text-emerald-700 rounded-xl" aria-label="輸入對賽"><Swords size={15} /></button>
+                        <button type="button" onClick={() => handleManualAdjust(s, true)} className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-blue-50 text-blue-700 rounded-xl" aria-label="加分"><Plus size={15} /></button>
+                        <button type="button" onClick={() => handleManualAdjust(s, false)} className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-orange-50 text-orange-700 rounded-xl" aria-label="扣分"><Minus size={15} /></button>
+                        <button type="button" onClick={() => setCalibrationModalData(s)} className="min-w-[38px] min-h-[38px] flex items-center justify-center bg-amber-50 text-amber-700 rounded-xl" aria-label="定級"><Target size={15} /></button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="text-[10px] text-slate-400 uppercase tracking-[0.18em] bg-white border-b border-slate-100 font-black">
@@ -708,6 +795,7 @@ export default function RankingPage({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

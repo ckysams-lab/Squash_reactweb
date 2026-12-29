@@ -67,6 +67,20 @@ export default defineConfig({
     commonjsOptions: {
       // 允許 Vite 處理 CJS/ESM 混合模組，確保打包時能正確讀取 React 的 Hook
       transformMixedEsModules: true,
-    }
+    },
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('firebase')) return 'vendor-firebase'
+          if (id.includes('three')) return 'vendor-three'
+          if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts'
+          if (id.includes('jspdf') || id.includes('html-to-image')) return 'vendor-export'
+          if (id.includes('@mediapipe')) return 'vendor-mediapipe'
+          if (id.includes('react-dom') || id.includes('react-router') || id.includes('/react/')) return 'vendor-react'
+          return undefined
+        },
+      },
+    },
   }
 })

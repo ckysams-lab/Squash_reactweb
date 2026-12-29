@@ -1110,17 +1110,17 @@ export default function LeaguePage({
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
             
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0 flex-wrap">
-                <button onClick={() => setViewMode('league')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all ${viewMode === 'league' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0 flex-wrap gap-1">
+                <button onClick={() => setViewMode('league')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all ${viewMode === 'league' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
                     日常聯賽榜
                 </button>
-                <button onClick={() => setViewMode('bracket')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'bracket' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                <button onClick={() => setViewMode('bracket')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'bracket' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
                     <Trophy size={14}/> 大賽管理
                 </button>
-                <button onClick={() => setViewMode('orderOfPlay')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'orderOfPlay' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                <button onClick={() => setViewMode('orderOfPlay')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'orderOfPlay' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
                     <CalendarDays size={14}/> 球場時間表
                 </button>
-                <button onClick={() => setViewMode('friendly')} className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'friendly' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+                <button onClick={() => setViewMode('friendly')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'friendly' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
                     <Handshake size={14}/> 校際友誼賽
                 </button>
             </div>

@@ -410,7 +410,7 @@ export default function WallOfFamePage({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={activeTab === 'trophies' ? '搜尋賽事、獎項或隊員...' : '搜尋校友姓名或事蹟...'}
-              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
             />
           </div>
 
@@ -418,7 +418,7 @@ export default function WallOfFamePage({
             <select
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value)}
-              className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-700 outline-none focus:border-blue-500"
+              className="min-h-[44px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-700 outline-none focus:border-blue-500"
             >
               <option value="ALL">{activeTab === 'trophies' ? '全部年份' : '全部屆別'}</option>
               {availableYears.map((y) => (
@@ -431,7 +431,7 @@ export default function WallOfFamePage({
             <button
               type="button"
               onClick={() => (activeTab === 'trophies' ? setShowTrophyModal(true) : openAddAlumniModal())}
-              className={`px-5 py-2.5 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+              className={`min-h-[44px] px-5 py-2.5 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
                 activeTab === 'trophies' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'
               }`}
             >
@@ -452,9 +452,14 @@ export default function WallOfFamePage({
             style={{ backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,255,255,1) 10px, rgba(255,255,255,1) 20px)' }}
           />
 
-          <h2 className="text-2xl sm:text-3xl font-black text-yellow-100 text-center mb-8 relative z-10 drop-shadow-md">
-            🏆 BCKLAS 校隊典藏獎盃櫃
-          </h2>
+          <div className="text-center mb-8 relative z-10">
+            <span className="inline-block px-3 py-0.5 rounded-full bg-amber-300/15 border border-amber-300/35 text-amber-200 text-[10px] font-black tracking-[0.22em] uppercase mb-2">
+              BCKLAS SQUASH HALL OF FAME
+            </span>
+            <h2 className="text-xl sm:text-3xl font-black text-yellow-100 drop-shadow-md tracking-tight">
+              🏆 校隊典藏獎盃櫃
+            </h2>
+          </div>
 
           {groupedTrophies.length === 0 ? (
             <div className="py-16 text-center text-yellow-100/60 relative z-10 space-y-2">

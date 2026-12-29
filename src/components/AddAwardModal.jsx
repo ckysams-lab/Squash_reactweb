@@ -69,7 +69,7 @@ export default function AddAwardModal({
     if (!file) return;
     setIsUpdating(true);
     try {
-      const compressedUrl = await compressImage(file, 0.8);
+      const compressedUrl = await compressImage(file, 0.65);
       setFormData((prev) => ({ ...prev, photoUrl: compressedUrl }));
       setAwardPhotoPreview(compressedUrl);
       toast.success('照片已載入！');
