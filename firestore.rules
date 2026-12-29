@@ -122,6 +122,41 @@ service cloud.firestore {
         && (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
+    // 驗證學員密碼保險庫更新（student_credentials/{studentId}）
+    function isValidStudentCredentialUpdate(data) {
+      return data.keys().hasOnly([
+          'studentId', 'name', 'class', 'classNo', 'squashClass',
+          'authEmail', 'password', 'source',
+          'passwordChangedByStudent', 'updatedAt', 'createdAt', 'mustChangePassword'
+        ])
+        && data.password is string
+        && data.password.size() >= 6
+        && data.password.size() <= 64
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 128))
+        && (!('name' in data) || (data.name is string && data.name.size() <= 128))
+        && (!('class' in data) || (data.class is string && data.class.size() <= 128))
+        && (!('classNo' in data) || (data.classNo is string && data.classNo.size() <= 128) || (data.classNo is int && data.classNo >= 0 && data.classNo <= 999))
+        && (!('squashClass' in data) || (data.squashClass is string && data.squashClass.size() <= 128))
+        && (!('authEmail' in data) || (data.authEmail is string && data.authEmail.size() <= 128))
+        && (!('source' in data) || (data.source is string && data.source.size() <= 64))
+        && (!('passwordChangedByStudent' in data) || data.passwordChangedByStudent is bool)
+        && (!('mustChangePassword' in data) || data.mustChangePassword is bool)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 40))
+        && (!('createdAt' in data) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 40));
+    }
+
+    // 驗證動態牆留言僅允許單筆追加（防止清空／篡改他人留言與陣列膨脹 DoS）
+    function isValidFeedCommentAppend() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
+        && request.resource.data.comments is list
+        && request.resource.data.comments.size() == resource.data.get('comments', []).size() + 1
+        && request.resource.data.comments.size() <= 200
+        && request.resource.data.comments[request.resource.data.comments.size() - 1] is map
+        && request.resource.data.comments[request.resource.data.comments.size() - 1].get('text', '') is string
+        && request.resource.data.comments[request.resource.data.comments.size() - 1].get('text', '').size() > 0
+        && request.resource.data.comments[request.resource.data.comments.size() - 1].get('text', '').size() <= 1000;
+    }
+
     match /artifacts/{appId}/public/data {
 
       // 1. 系統設定（config/system 供成員讀取，寫入僅限總教練 Owner；config/finance 僅總教練可讀寫）
@@ -137,10 +172,11 @@ service cloud.firestore {
       match /financial_items/{docId} {
         allow read, write: if isOwnerOf(appId);
       }
-      // 學員登入密碼保險庫：僅總教練可讀取與刪除；學員本人僅可寫入（供改密時同步），無法讀取任何人的密碼
+      // 學員登入密碼保險庫：僅總教練可讀取與刪除；學員本人僅可寫入符合結構限制的自身紀錄（供改密時同步），無法讀取任何人的密碼
       match /student_credentials/{studentId} {
         allow read, delete: if isOwnerOf(appId);
-        allow create, update: if isOwnerOf(appId) || isStudentOwner(appId, studentId);
+        allow create, update: if isOwnerOf(appId)
+          || (isStudentOwner(appId, studentId) && isValidStudentCredentialUpdate(request.resource.data));
       }
       match /school_students/{docId} {
         allow read, write: if isAdminOf(appId);
@@ -164,7 +200,7 @@ service cloud.firestore {
           );
       }
 
-      // 4. 聯賽賽事：成員可讀與更新 cheers；其餘寫入僅限教練
+      // 4. 聯賽賽事：成員可讀與更新 cheers（上限 300 防膨脹 DoS）；其餘寫入僅限教練
       match /league_matches/{matchId} {
         allow read: if isMemberOf(appId);
         allow create, delete: if isAdminOf(appId);
@@ -173,6 +209,7 @@ service cloud.firestore {
             isMemberOf(appId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cheers'])
             && request.resource.data.cheers is list
+            && request.resource.data.cheers.size() <= 300
           );
       }
 
@@ -195,17 +232,31 @@ service cloud.firestore {
         allow update: if isAdminOf(appId) || (isMemberOf(appId) && isOwnCompletionUpdate());
       }
 
-      // 5c. AI 揮拍動作分析紀錄：成員可讀；教練可建立與刪除；學員僅可儲存屬於自己 studentId 的自練紀錄
+      // 5c. AI 揮拍動作分析紀錄：僅教練或該學員本人可讀；教練可建立與刪除；學員僅可儲存屬於自己 studentId 的自練紀錄
       match /swing_analyses/{analysisId} {
-        allow read: if isMemberOf(appId);
+        allow read: if isAdminOf(appId)
+          || (isStudentOf(appId) && resource.data.studentId is string && isStudentOwner(appId, resource.data.studentId));
         allow create: if isAdminOf(appId)
           || (isStudentOf(appId) && request.resource.data.studentId is string && isStudentOwner(appId, request.resource.data.studentId));
         allow update, delete: if isAdminOf(appId);
       }
 
-      // 6. 球員成長日誌：僅教練可建立/刪除；學生僅可回覆屬於自己的日誌
+      // 5d. 綜合能力評估與出席紀錄：屬個人私隱紀錄，僅教練團隊或該學員本人可讀；寫入僅限教練團隊
+      match /assessments/{docId} {
+        allow read: if isAdminOf(appId)
+          || (isStudentOf(appId) && resource.data.studentId is string && isStudentOwner(appId, resource.data.studentId));
+        allow write: if isAdminOf(appId);
+      }
+      match /attendance_logs/{docId} {
+        allow read: if isAdminOf(appId)
+          || (isStudentOf(appId) && resource.data.studentId is string && isStudentOwner(appId, resource.data.studentId));
+        allow write: if isAdminOf(appId);
+      }
+
+      // 6. 球員成長日誌：僅教練或該學員本人可讀；僅教練可建立/刪除；學生僅可回覆屬於自己的日誌
       match /player_journals/{journalId} {
-        allow read: if isMemberOf(appId);
+        allow read: if isAdminOf(appId)
+          || (isStudentOf(appId) && resource.data.studentId is string && isStudentOwner(appId, resource.data.studentId));
         allow create, delete: if isAdminOf(appId);
         allow update: if isAdminOf(appId)
           || (
@@ -217,7 +268,7 @@ service cloud.firestore {
           );
       }
 
-      // 7. 球隊動態牆（Social Feed）：成員可發布貼文、按讚與留言；作者或教練可刪除
+      // 7. 球隊動態牆（Social Feed）：成員可發布貼文、按讚（上限 300）與單筆追加留言（上限 200，禁刪改他人留言）；作者或教練可刪除
       match /feed_posts/{postId} {
         allow read: if isMemberOf(appId);
         allow create: if isMemberOf(appId)
@@ -230,8 +281,12 @@ service cloud.firestore {
           || (
             isMemberOf(appId)
             && (
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
-              || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comments'])
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+                && request.resource.data.likes is list
+                && request.resource.data.likes.size() <= 300
+              )
+              || isValidFeedCommentAppend()
             )
           );
         allow delete: if isAdminOf(appId)
@@ -247,9 +302,14 @@ service cloud.firestore {
         allow delete: if isAdminOf(appId);
       }
 
-      // 8. 其餘集合（含 training_classes、attendance_logs、assessments 等）：讀限同租戶成員、寫限教練
+      // 8. 其餘集合（含 training_classes、awards、achievements、monthly_stars 等）：讀限同租戶成員、寫限教練
+      //    明確排除所有受獨立權限控制的敏感與個人私隱集合，防止萬用規則繞過
       match /{col}/{docId} {
-        allow read: if isMemberOf(appId) && col != 'financial_items' && col != 'config' && col != 'school_students' && col != 'student_credentials' && col != 'login_directory';
+        allow read: if isMemberOf(appId)
+          && !(col in [
+            'financial_items', 'config', 'school_students', 'student_credentials',
+            'login_directory', 'assessments', 'attendance_logs', 'player_journals', 'swing_analyses'
+          ]);
         allow write: if isAdminOf(appId) && col != 'login_directory';
       }
     }

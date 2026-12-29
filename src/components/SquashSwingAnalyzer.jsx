@@ -7,7 +7,7 @@ import {
   CheckCircle2, AlertTriangle, XCircle, FlipHorizontal2, Video, Activity, SkipBack, SkipForward,
   Save, TrendingUp, Zap, Trash2, User, Columns2, PenTool, Eraser, X
 } from 'lucide-react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
 import {
   POSE_CONNECTIONS,
@@ -111,12 +111,14 @@ export default function SquashSwingAnalyzer({
     }
   }, [role, currentUserInfo?.id]);
 
-  // 訂閱雲端揮拍分析歷史紀錄
+  // 訂閱雲端揮拍分析歷史紀錄（學員端嚴格只查詢屬於自己 studentId 的紀錄）
   useEffect(() => {
     if (!db || !appId) return undefined;
+    if (role === 'student' && !currentUserInfo?.id) return undefined;
     const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'swing_analyses');
+    const qRef = role === 'student' ? query(colRef, where('studentId', '==', currentUserInfo.id)) : colRef;
     const unsub = onSnapshot(
-      colRef,
+      qRef,
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -126,7 +128,7 @@ export default function SquashSwingAnalyzer({
       () => {}
     );
     return () => unsub();
-  }, [db, appId]);
+  }, [db, appId, role, currentUserInfo?.id]);
 
   const studentHistory = useMemo(() => {
     if (!selectedStudentId) return [];

@@ -1,9 +1,9 @@
-// src/hooks/useFirebaseData.js (Version 3.0 - Verified Claim Tenant + Route-Aware Lazy Subscriptions)
-// 核心資料表登入即訂閱；非首頁資料表（如校友、獎盃、動態牆、評估、全校名冊等）僅於進入對應頁面時才啟用監聽，大幅節省手機流量與 Firestore 讀取額度。
+// src/hooks/useFirebaseData.js (Version 3.1 - Verified Claim Tenant + Route-Aware Lazy Subscriptions + Student-Scoped Private Queries)
+// 核心資料表登入即訂閱；非首頁資料表按需延遲載入；學員對私隱集合（attendance_logs / assessments / player_journals）嚴格僅查詢屬於自己 studentId 的紀錄。
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { db, auth } from '../firebase';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, where } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { APP_ID } from '../config';
 import { log } from '../utils/logger';
@@ -68,7 +68,7 @@ export const useFirebaseData = (pathname = '') => {
     const [trainingClasses, setTrainingClasses] = useState([]);
     const [schoolStudents, setSchoolStudents] = useState([]);
 
-    const [authContext, setAuthContext] = useState(null); // { appId, isAdmin } | null
+    const [authContext, setAuthContext] = useState(null); // { appId, isAdmin, email } | null
     const activeUnsubsRef = useRef(new Map()); // key -> unsub
 
     const clearAllListeners = () => {
@@ -78,7 +78,15 @@ export const useFirebaseData = (pathname = '') => {
         activeUnsubsRef.current.clear();
     };
 
-    // 1. 登入狀態與核心資料表訂閱（登入後立即訂閱必要集合）
+    // 學員登入時從 students 對應出本人 studentId（供私隱集合嚴格只查自己紀錄）
+    const myStudentId = useMemo(() => {
+        if (!authContext || authContext.isAdmin || !authContext.email) return null;
+        const emailLower = authContext.email.toLowerCase();
+        const found = students.find((s) => String(s.authEmail || '').toLowerCase() === emailLower);
+        return found?.id || null;
+    }, [authContext, students]);
+
+    // 1. 登入狀態與核心資料表訂閱
     useEffect(() => {
         let active = true;
 
@@ -101,7 +109,7 @@ export const useFirebaseData = (pathname = '') => {
                 }
 
                 if (!active) return;
-                log('✅ Hook: Auth confirmed, binding core listeners (lazy mode enabled).');
+                log('✅ Hook: Auth confirmed, binding core listeners (lazy + privacy scoped).');
 
                 const getCol = (name) =>
                     collection(db, 'artifacts', currentAppId, 'public', 'data', name);
@@ -116,16 +124,20 @@ export const useFirebaseData = (pathname = '') => {
                     activeUnsubsRef.current.set(key, unsub);
                 };
 
-                // 核心必要集合（首頁、點名、聯賽、賽程共用）
+                // 核心共用集合
                 bind('students', getCol('students'), setStudents);
                 bind('competitions', query(getCol('competitions'), orderBy('date', 'desc')), setCompetitions);
                 bind('league_matches', getCol('league_matches'), setLeagueMatches);
-                bind('attendance_logs', getCol('attendance_logs'), setAttendanceLogs);
                 bind('schedules', getCol('schedules'), setSchedules);
                 bind('achievements', query(getCol('achievements'), orderBy('timestamp', 'desc')), setAchievements);
                 bind('training_classes', getCol('training_classes'), setTrainingClasses);
 
-                setAuthContext({ appId: currentAppId, isAdmin });
+                // 教練可直接訂閱全隊點名；學員則於下方 effect 依 myStudentId 嚴格只查自己點名
+                if (isAdmin) {
+                    bind('attendance_logs', getCol('attendance_logs'), setAttendanceLogs);
+                }
+
+                setAuthContext({ appId: currentAppId, isAdmin, email: currentUser.email || '' });
             } else {
                 log('❌ Hook: Auth logged out, clearing ALL data.');
                 setAuthContext(null);
@@ -144,7 +156,24 @@ export const useFirebaseData = (pathname = '') => {
         };
     }, []);
 
-    // 2. 路由按需延遲訂閱（進入對應頁面時才開啟監聽，節省讀取配額）
+    // 2. 學員專屬：等 myStudentId 解析完成後，嚴格以 where('studentId', '==', myStudentId) 訂閱自己的點名紀錄
+    useEffect(() => {
+        if (!authContext || authContext.isAdmin || !myStudentId) return;
+        const key = `attendance_logs_${myStudentId}`;
+        if (activeUnsubsRef.current.has(key)) return;
+        const ref = query(
+            collection(db, 'artifacts', authContext.appId, 'public', 'data', 'attendance_logs'),
+            where('studentId', '==', myStudentId)
+        );
+        const unsub = onSnapshot(
+            ref,
+            (snap) => setAttendanceLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+            (error) => console.error('Error fetching own attendance_logs:', error)
+        );
+        activeUnsubsRef.current.set(key, unsub);
+    }, [authContext, myStudentId]);
+
+    // 3. 路由按需延遲訂閱（學員對 assessments / player_journals 嚴格只查自己 studentId，免建複合索引並於前端排序）
     useEffect(() => {
         if (!authContext) return;
         const { appId: currentAppId, isAdmin } = authContext;
@@ -160,13 +189,51 @@ export const useFirebaseData = (pathname = '') => {
             alumni: { ref: query(getCol('alumni'), orderBy('graduationYear', 'desc')), setter: setAlumni },
             feed_posts: { ref: query(getCol('feed_posts'), orderBy('timestamp', 'desc')), setter: setFeedPosts },
             awards: { ref: query(getCol('awards'), orderBy('date', 'desc')), setter: setAwards },
-            assessments: { ref: query(getCol('assessments'), orderBy('date', 'desc')), setter: setAssessments },
-            player_journals: { ref: query(getCol('player_journals'), orderBy('createdAt', 'asc')), setter: setPlayerJournals },
             tactical_shots: { ref: getCol('tactical_shots'), setter: setTacticalShots },
             school_students: { ref: getCol('school_students'), setter: setSchoolStudents },
         };
 
         needed.forEach((key) => {
+            if (key === 'assessments') {
+                const subKey = isAdmin ? 'assessments' : myStudentId ? `assessments_${myStudentId}` : null;
+                if (!subKey || activeUnsubsRef.current.has(subKey)) return;
+                const ref = isAdmin
+                    ? query(getCol('assessments'), orderBy('date', 'desc'))
+                    : query(getCol('assessments'), where('studentId', '==', myStudentId));
+                const unsub = onSnapshot(
+                    ref,
+                    (snap) => {
+                        const rows = snap.docs
+                            .map((d) => ({ id: d.id, ...d.data() }))
+                            .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+                        setAssessments(rows);
+                    },
+                    (error) => console.error('Error fetching assessments:', error)
+                );
+                activeUnsubsRef.current.set(subKey, unsub);
+                return;
+            }
+
+            if (key === 'player_journals') {
+                const subKey = isAdmin ? 'player_journals' : myStudentId ? `player_journals_${myStudentId}` : null;
+                if (!subKey || activeUnsubsRef.current.has(subKey)) return;
+                const ref = isAdmin
+                    ? query(getCol('player_journals'), orderBy('createdAt', 'asc'))
+                    : query(getCol('player_journals'), where('studentId', '==', myStudentId));
+                const unsub = onSnapshot(
+                    ref,
+                    (snap) => {
+                        const rows = snap.docs
+                            .map((d) => ({ id: d.id, ...d.data() }))
+                            .sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
+                        setPlayerJournals(rows);
+                    },
+                    (error) => console.error('Error fetching player_journals:', error)
+                );
+                activeUnsubsRef.current.set(subKey, unsub);
+                return;
+            }
+
             if (activeUnsubsRef.current.has(key) || !lazyDefs[key]) return;
             const { ref, setter } = lazyDefs[key];
             const unsub = onSnapshot(
@@ -176,7 +243,7 @@ export const useFirebaseData = (pathname = '') => {
             );
             activeUnsubsRef.current.set(key, unsub);
         });
-    }, [authContext, pathname]);
+    }, [authContext, pathname, myStudentId]);
 
     return {
         students, competitions, monthlyStars, leagueMatches,

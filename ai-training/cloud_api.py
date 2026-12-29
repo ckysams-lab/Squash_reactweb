@@ -6,19 +6,33 @@
 
 import json
 import os
+import secrets
 import tempfile
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLO
 
 app = FastAPI(title="Squash AI Hawk-Eye Tracker API")
+
+# 預設只允許本機開發與 Vercel 正式網域，部署時可透過 ALLOWED_ORIGINS 環境變數覆寫（逗號分隔）
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "ALLOWED_ORIGINS",
+        "http://localhost:5173,https://squash-reactweb.vercel.app",
+    ).split(",")
+    if o.strip()
+]
+API_KEY = os.environ.get("SQUASH_API_KEY", "").strip()
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "150")) * 1024 * 1024
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["POST", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
 
 MODEL_PATH = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s.pt")
@@ -39,14 +53,22 @@ def get_model():
 async def analyze_match_video(
     video: UploadFile = File(...),
     corners_json: str = Form(...),
+    x_api_key: str = Header(default="", alias="X-API-Key"),
 ):
+    if API_KEY and not secrets.compare_digest(x_api_key, API_KEY):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+
     corners = json.loads(corners_json)
     if not isinstance(corners, list) or len(corners) != 4:
-        return {"error": "corners_json must contain 4 normalized points [{x,y}, ...]"}
+        raise HTTPException(status_code=400, detail="corners_json must contain 4 normalized points [{x,y}, ...]")
+
+    content = await video.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded video exceeds maximum allowed size")
 
     suffix = os.path.splitext(video.filename or ".mp4")[1] or ".mp4"
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-        tmp.write(await video.read())
+        tmp.write(content)
         tmp_path = tmp.name
 
     try:
