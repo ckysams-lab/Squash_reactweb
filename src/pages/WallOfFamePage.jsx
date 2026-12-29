@@ -6,41 +6,46 @@ import {
 } from 'lucide-react';
 import { collection, addDoc, doc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { PageHeader } from '../components/ui.jsx';
+import RealisticTrophy from '../components/RealisticTrophy';
 import { useFeedback } from '../context/FeedbackContext';
 
 const getTrophyStyle = (awardText = '') => {
   const text = String(awardText || '').toLowerCase();
   if (text.includes('冠軍') || text.includes('第一') || text.includes('金') || text.includes('champion')) {
     return {
+      tier: 'gold',
       colorClass: 'text-yellow-400',
-      bgClass: 'bg-yellow-500/20',
-      glowClass: 'drop-shadow-[0_5px_15px_rgba(250,204,21,0.5)] group-hover:drop-shadow-[0_8px_25px_rgba(250,204,21,0.8)]',
+      bgClass: 'bg-amber-500/15 border border-amber-400/30',
+      glowClass: 'group-hover:scale-105',
       Icon: Trophy,
       isGold: true,
     };
   }
   if (text.includes('亞軍') || text.includes('第二') || text.includes('銀')) {
     return {
+      tier: 'silver',
       colorClass: 'text-slate-200',
-      bgClass: 'bg-slate-400/20',
-      glowClass: 'drop-shadow-[0_5px_15px_rgba(203,213,225,0.4)] group-hover:drop-shadow-[0_8px_25px_rgba(203,213,225,0.6)]',
+      bgClass: 'bg-slate-400/15 border border-slate-300/30',
+      glowClass: 'group-hover:scale-105',
       Icon: Trophy,
       isGold: false,
     };
   }
   if (text.includes('季軍') || text.includes('第三') || text.includes('銅')) {
     return {
+      tier: 'bronze',
       colorClass: 'text-orange-400',
-      bgClass: 'bg-orange-500/20',
-      glowClass: 'drop-shadow-[0_5px_15px_rgba(251,146,60,0.4)] group-hover:drop-shadow-[0_8px_25px_rgba(251,146,60,0.6)]',
+      bgClass: 'bg-orange-500/15 border border-orange-400/30',
+      glowClass: 'group-hover:scale-105',
       Icon: Trophy,
       isGold: false,
     };
   }
   return {
+    tier: 'merit',
     colorClass: 'text-blue-400',
-    bgClass: 'bg-blue-500/20',
-    glowClass: 'drop-shadow-[0_5px_15px_rgba(96,165,250,0.4)] group-hover:drop-shadow-[0_8px_25px_rgba(96,165,250,0.6)]',
+    bgClass: 'bg-blue-500/15 border border-blue-400/30',
+    glowClass: 'group-hover:scale-105',
     Icon: Medal,
     isGold: false,
   };
@@ -63,7 +68,6 @@ const TrophyInfoModal = ({ group, role, onClose, onDeleteTrophy }) => {
         <div className="p-6 sm:p-8 overflow-y-auto space-y-5">
           {group.awards.map((award) => {
             const style = getTrophyStyle(award.awardName);
-            const { Icon } = style;
             return (
               <div key={award.id} className="bg-white border-2 border-slate-100 p-5 rounded-2xl shadow-sm relative">
                 {role === 'admin' && onDeleteTrophy && (
@@ -76,11 +80,11 @@ const TrophyInfoModal = ({ group, role, onClose, onDeleteTrophy }) => {
                     <Trash2 size={16} />
                   </button>
                 )}
-                <div className="flex items-center gap-4 mb-4 pb-3 border-b border-slate-50 pr-8">
-                  <div className={`p-3 rounded-full ${style.bgClass}`}>
-                    <Icon size={28} className={style.colorClass} />
+                <div className="flex items-center gap-4 mb-4 pb-3 border-b border-slate-100 pr-8">
+                  <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${style.bgClass}`}>
+                    <RealisticTrophy tier={style.tier} size={46} />
                   </div>
-                  <h3 className="text-lg font-black text-slate-700">{award.awardName}</h3>
+                  <h3 className="text-lg font-black text-slate-800">{award.awardName}</h3>
                 </div>
 
                 {Array.isArray(award.roster) && award.roster.length > 0 ? (
@@ -470,37 +474,45 @@ export default function WallOfFamePage({
                 return (
                   <div
                     key={group.id}
-                    className="bg-black/30 rounded-3xl p-5 flex flex-col justify-between items-center cursor-pointer transition-all duration-300 hover:bg-black/50 hover:scale-105 group border border-white/5 shadow-lg"
+                    className="bg-black/35 rounded-3xl p-5 flex flex-col justify-between items-center cursor-pointer transition-all duration-300 hover:bg-black/50 hover:scale-[1.03] group border border-amber-200/10 shadow-xl relative overflow-hidden"
                     onClick={() => setSelectedGroupId(group.id)}
                   >
-                    <div className="flex-1 w-full flex items-end justify-center gap-1 mb-4 h-24 relative">
+                    {/* 典藏展示櫃頂部暖色聚光燈束 */}
+                    <div
+                      className="absolute inset-x-0 top-0 h-32 pointer-events-none opacity-65 group-hover:opacity-95 transition-opacity"
+                      style={{
+                        background:
+                          'radial-gradient(ellipse 68% 80% at 50% 0%, rgba(254, 240, 138, 0.28) 0%, rgba(254, 240, 138, 0.06) 55%, transparent 100%)',
+                      }}
+                    />
+
+                    <div className="flex-1 w-full flex items-end justify-center gap-0.5 mb-2 h-28 relative z-10">
                       {displayStyles.map((style, i) => {
-                        const { Icon } = style;
                         const isCenter =
                           displayStyles.length === 1 ||
                           (displayStyles.length === 3 && i === 1) ||
                           (displayStyles.length === 2 && i === 0);
-                        const size = isCenter ? 72 : 56;
-                        const margin = displayStyles.length > 1 ? (isCenter ? 'mx-[-10px]' : '') : '';
+                        const size = isCenter ? 96 : 74;
+                        const margin = displayStyles.length > 1 ? (isCenter ? '-mx-3' : '') : '';
 
                         return (
                           <div key={i} className={`relative ${isCenter ? 'z-10' : 'z-0'} ${margin}`}>
-                            <Icon
+                            <RealisticTrophy
+                              tier={style.tier}
                               size={size}
-                              className={`${style.colorClass} ${style.glowClass} transition-all duration-500 transform-gpu group-hover:-translate-y-2`}
-                              strokeWidth={1.5}
+                              className={`${style.glowClass} transition-all duration-500 transform-gpu group-hover:-translate-y-2`}
                             />
                           </div>
                         );
                       })}
                       {extraCount > 0 && (
-                        <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] font-black w-6 h-6 rounded-full flex items-center justify-center border-2 border-[#3b220a] z-20">
+                        <div className="absolute -top-1 -right-1 bg-gradient-to-br from-amber-400 to-amber-600 text-amber-950 text-[10px] font-black w-6 h-6 rounded-full flex items-center justify-center border-2 border-[#2d1804] shadow-md z-20">
                           +{extraCount}
                         </div>
                       )}
                     </div>
 
-                    <div className="h-2 w-[110%] bg-gradient-to-b from-[#8b5a2b] to-[#5c3a21] rounded-full shadow-[0_4px_10px_rgba(0,0,0,0.5)] mb-4 -mx-4" />
+                    <div className="h-2.5 w-[112%] bg-gradient-to-b from-[#9c6633] via-[#6e421b] to-[#3d210a] rounded-full shadow-[0_6px_14px_rgba(0,0,0,0.65)] mb-4 -mx-4 border-t border-amber-200/20" />
 
                     <div className="bg-gradient-to-b from-yellow-300 to-yellow-600 text-yellow-950 px-4 py-2.5 rounded-lg text-center w-full border-b-2 border-yellow-700 shadow-inner">
                       <p className="font-black text-xs mb-0.5 opacity-80">{group.year}</p>
