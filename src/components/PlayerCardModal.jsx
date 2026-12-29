@@ -161,12 +161,40 @@ const PlayerCardModal = ({
     ]);
 
     // -------------------------------------------------------------
-    // 2. 視覺設定
+    // 2. 視覺設定（Figma FIFA 球員卡 2.0：皇家深藍＋冠軍金限定版）
     // -------------------------------------------------------------
     const cardTheme = useMemo(() => {
-        if (stats.OVR >= 85) return { type: 'GOLD', border: 'from-yellow-300 via-yellow-600 to-yellow-800', bg: 'from-stone-900 via-stone-800 to-black', text: 'text-yellow-400', glow: 'shadow-[0_0_30px_rgba(234,179,8,0.3)]', foil: 'bg-gradient-to-tr from-yellow-300/20 via-transparent to-white/20' };
-        if (stats.OVR >= 70) return { type: 'SILVER', border: 'from-slate-300 via-slate-500 to-slate-700', bg: 'from-slate-800 via-slate-900 to-black', text: 'text-slate-300', glow: 'shadow-[0_0_30px_rgba(148,163,184,0.3)]', foil: 'bg-gradient-to-tr from-slate-200/20 via-transparent to-white/20' };
-        return { type: 'BRONZE', border: 'from-orange-400 via-orange-700 to-orange-900', bg: 'from-neutral-800 via-neutral-900 to-black', text: 'text-orange-400', glow: 'shadow-[0_0_30px_rgba(249,115,22,0.2)]', foil: 'bg-gradient-to-tr from-orange-300/10 via-transparent to-white/10' };
+        if (stats.OVR >= 85) {
+            return {
+                type: 'ELITE GOLD',
+                border: 'from-[#F3D98B] via-[#C9A227] to-[#9A7414]',
+                bg: 'from-[#071329] via-[#0B1B3A] to-[#16346C]',
+                text: 'text-[#F3D98B]',
+                pillBg: 'bg-[#D4AF37]/20 border-[#F3D98B]/50',
+                btnClass: 'bg-gradient-to-r from-[#C9A227] via-[#F3D98B] to-[#C9A227] text-[#0B1B3A]',
+                glow: 'shadow-[0_20px_50px_-10px_rgba(201,162,39,0.45)]',
+            };
+        }
+        if (stats.OVR >= 70) {
+            return {
+                type: 'ROYAL SILVER',
+                border: 'from-slate-200 via-slate-400 to-slate-600',
+                bg: 'from-[#08152E] via-[#0F244D] to-[#1A3870]',
+                text: 'text-slate-200',
+                pillBg: 'bg-white/10 border-slate-300/40',
+                btnClass: 'bg-gradient-to-r from-slate-200 via-white to-slate-300 text-[#0B1B3A]',
+                glow: 'shadow-[0_20px_50px_-10px_rgba(148,163,184,0.35)]',
+            };
+        }
+        return {
+            type: 'RISING STAR',
+            border: 'from-amber-300 via-amber-600 to-amber-800',
+            bg: 'from-[#0B1830] via-[#132548] to-[#1D3561]',
+            text: 'text-amber-300',
+            pillBg: 'bg-amber-500/15 border-amber-300/40',
+            btnClass: 'bg-gradient-to-r from-amber-500 to-amber-300 text-[#0B1B3A]',
+            glow: 'shadow-[0_20px_50px_-10px_rgba(217,119,6,0.35)]',
+        };
     }, [stats.OVR]);
 
     if (!student) return null;
@@ -179,7 +207,7 @@ const PlayerCardModal = ({
       if (!cardRef.current || isDownloading) return;
       setIsDownloading(true);
       try {
-        const dataUrl = await toPng(cardRef.current, { cacheBust: true, pixelRatio: 3, backgroundColor: '#ffffff' });
+        const dataUrl = await toPng(cardRef.current, { cacheBust: true, pixelRatio: 3, backgroundColor: '#071329' });
         const link = document.createElement('a');
         link.download = `PlayerCard_${student.name}.png`;
         link.href = dataUrl;
@@ -191,119 +219,140 @@ const PlayerCardModal = ({
       }
     };
 
+    const statItems = [
+      { code: 'PAC', label: '步法', val: stats.PAC },
+      { code: 'FH', label: '正手', val: stats.FH },
+      { code: 'BH', label: '反手', val: stats.BH },
+      { code: 'EDR', label: '耐力', val: stats.EDR },
+      { code: 'PER', label: '表現', val: stats.PER },
+      { code: 'FLE', label: '柔軟', val: stats.FLE },
+    ];
+
     return (
-      <div className="fixed inset-0 z-[300] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={onClose}>
-        
-        <button onClick={onClose} className="absolute top-6 right-6 p-3 text-white/50 hover:text-white bg-white/10 rounded-full hover:bg-white/20 transition-all z-50">
-            <X size={24}/>
+      <div className="fixed inset-0 z-[300] bg-[#040A18]/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300" onClick={onClose}>
+        <button
+          onClick={onClose}
+          aria-label="關閉球員卡"
+          className="absolute top-5 right-5 min-w-[44px] min-h-[44px] flex items-center justify-center text-white/75 hover:text-white bg-white/10 rounded-full hover:bg-white/20 transition-all z-50"
+        >
+          <X size={22}/>
         </button>
 
         <div className="relative w-full max-w-[360px] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-          
-          <div ref={cardRef} className={`w-full aspect-[2.5/3.5] rounded-3xl p-1.5 bg-gradient-to-br ${cardTheme.border} ${cardTheme.glow} relative isolate overflow-hidden`} style={{ backgroundColor: '#ffffff' }}>
-            <div className={`w-full h-full rounded-[1.25rem] bg-gradient-to-b ${cardTheme.bg} flex flex-col relative overflow-hidden isolate`}>
-                
-                <div className={`absolute inset-0 ${cardTheme.foil} mix-blend-overlay opacity-80 pointer-events-none z-30`}></div>
-                <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 mix-blend-color-dodge z-30 pointer-events-none"></div>
+          {/* Figma FIFA 球員卡 2.0 外框 */}
+          <div ref={cardRef} className={`w-full rounded-[1.85rem] p-[2.5px] bg-gradient-to-br ${cardTheme.border} ${cardTheme.glow} relative isolate overflow-hidden`}>
+            <div className={`w-full rounded-[1.72rem] bg-gradient-to-br ${cardTheme.bg} p-5 flex flex-col gap-3.5 relative overflow-hidden isolate`}>
+              {/* 頂部冠軍金皇冠細線 */}
+              <div className="h-1 w-full rounded-full bg-gradient-to-r from-[#C9A227] via-[#F3D98B] to-[#C9A227]" />
 
-                <div className="absolute top-4 left-4 z-20 flex flex-col items-center drop-shadow-md">
-                    <span className="text-4xl font-black text-white leading-none tracking-tighter" style={{ textShadow: '2px 2px 4px rgba(0,0,0,0.5)' }}>{stats.OVR}</span>
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${cardTheme.text} mt-0.5`}>
-                        {(role === 'admin' || currentUserInfo?.id === student.id) && student.squashClass
-                            ? student.squashClass.substring(0, 2)
-                            : 'SQ'}
-                    </span>
-                    <div className="w-6 h-[2px] bg-white/30 my-1.5"></div>
-                    <img src={logoUrl} alt="Logo" className="w-6 h-6 object-contain opacity-90" crossOrigin="anonymous"/>
+              {/* 頂部列：OVR 評分 ＋ 校隊排名與校徽 */}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-col leading-none">
+                  <span className={`text-5xl font-black tracking-tighter tabular-nums ${cardTheme.text}`} style={{ textShadow: '0 4px 16px rgba(0,0,0,0.45)' }}>
+                    {stats.OVR}
+                  </span>
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#C9A227] mt-1">
+                    OVR · {(role === 'admin' || currentUserInfo?.id === student.id) && student.squashClass ? student.squashClass.substring(0, 4) : 'SQUASH'}
+                  </span>
                 </div>
 
-                <div className="absolute top-28 left-4 z-20 flex flex-col gap-1 drop-shadow-md border-l-2 border-white/20 pl-2">
-                    <div className="flex items-baseline gap-1">
-                        <span className="text-[9px] font-bold text-white/60 tracking-wider">INT. WINS</span>
-                        <span className={`text-xs font-black ${cardTheme.text}`}>{matchSummary.internalWins}</span>
+                <div className={`px-3 py-2 rounded-2xl border ${cardTheme.pillBg} flex items-center gap-2.5 backdrop-blur-sm`}>
+                  <div className="text-right">
+                    <div className="text-[9px] font-black uppercase tracking-widest text-[#F3D98B]/90">BCKLAS RANK</div>
+                    <div className="text-sm font-black text-white leading-tight tabular-nums">
+                      #{rank} · {student.points ?? student.totalPoints ?? 1000}
                     </div>
-                    <div className="flex items-baseline gap-1">
-                        <span className="text-[9px] font-bold text-white/60 tracking-wider">EXT. WINS</span>
-                        <span className={`text-xs font-black ${cardTheme.text}`}>{matchSummary.externalWins}</span>
-                    </div>
+                  </div>
+                  <div className="w-8 h-8 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-xs">
+                    <img src={logoUrl} alt="School Crest" className="w-full h-full object-contain" crossOrigin="anonymous"/>
+                  </div>
                 </div>
+              </div>
 
-                <div className="absolute top-0 right-0 w-full h-[65%] flex items-end justify-center z-10">
-                    <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-black/90 z-10"></div>
+              {/* 中央球手頭像／金環徽章 ＋ 姓名 */}
+              <div className="flex flex-col items-center text-center py-1">
+                <div className="w-24 h-24 rounded-full p-1 bg-gradient-to-br from-[#F3D98B] via-[#C9A227] to-[#8C6812] shadow-lg mb-2.5">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-[#0B1B3A] flex items-center justify-center">
                     {student.photo_url ? (
-                        <img src={student.photo_url} alt={student.name} className="w-full h-full object-cover object-top opacity-90" crossOrigin="anonymous"/>
+                      <img src={student.photo_url} alt={student.name} className="w-full h-full object-cover object-top" crossOrigin="anonymous"/>
                     ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center opacity-20">
-                            <span className="text-9xl font-black text-white">{student.name[0]}</span>
-                        </div>
+                      <span className="text-4xl font-black text-[#F3D98B]">{student.name?.[0] || 'S'}</span>
                     )}
+                  </div>
                 </div>
-
-                <div className="absolute bottom-0 left-0 w-full h-[40%] bg-gradient-to-t from-black via-black/95 to-transparent z-20 flex flex-col justify-end p-5">
-                    
-                    <div className="text-center mb-3 border-b border-white/10 pb-3">
-                        <h2 className="text-3xl font-black text-white uppercase tracking-wider transform -skew-x-6" style={{ textShadow: '2px 2px 0px rgba(0,0,0,1)' }}>
-                            {student.name}
-                        </h2>
-                        {student.eng_name && <p className={`text-[9px] font-black uppercase tracking-[0.3em] ${cardTheme.text} mt-1`}>{student.eng_name}</p>}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-x-6 gap-y-1 px-2">
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.PAC}</span>
-                            <span className="text-white/50 text-[10px] font-bold">PAC (步法)</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.FH}</span>
-                            <span className="text-white/50 text-[10px] font-bold">FH (正手)</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.BH}</span>
-                            <span className="text-white/50 text-[10px] font-bold">BH (反手)</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.EDR}</span>
-                            <span className="text-white/50 text-[10px] font-bold">EDR (耐力)</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.PER}</span>
-                            <span className="text-white/50 text-[10px] font-bold">PER (表現)</span>
-                        </div>
-                        <div className="flex justify-between items-center text-sm">
-                            <span className="text-white font-bold">{stats.FLE}</span>
-                            <span className="text-white/50 text-[10px] font-bold">FLE (柔軟)</span>
-                        </div>
-                    </div>
-
-                    <div className="mt-4 pt-3 border-t border-white/10 flex justify-between items-center">
-                        <div className="flex gap-1.5">
-                            {uniqueAchievements.length > 0 ? uniqueAchievements.map(badgeId => {
-                                const badge = ACHIEVEMENT_DATA[badgeId];
-                                return badge ? <div key={badgeId} className="text-white opacity-80 scale-75 transform origin-left">{badge.icon}</div> : null;
-                            }) : <Star size={12} className="text-white/20"/>}
-                        </div>
-                        <div className={`text-[8px] font-black uppercase tracking-[0.2em] ${cardTheme.text} flex items-center gap-1`}>
-                            {cardTheme.type} PLAYER
-                        </div>
-                    </div>
-
+                <h2 className="text-2xl font-black text-white tracking-tight leading-tight">
+                  {student.name}
+                </h2>
+                <p className={`text-[10px] font-black uppercase tracking-[0.22em] ${cardTheme.text} mt-1`}>
+                  {student.eng_name || `${student.class || ''} ${student.classNo ? `#${student.classNo}` : 'BCKLAS SQUASH'}`}
+                </p>
+                <div className="mt-2 flex items-center gap-3 text-[10px] font-bold text-slate-300">
+                  <span>校內勝場 <strong className="text-[#F3D98B] tabular-nums">{matchSummary.internalWins}</strong></span>
+                  <span className="text-white/25">|</span>
+                  <span>公開賽勝場 <strong className="text-[#F3D98B] tabular-nums">{matchSummary.externalWins}</strong></span>
                 </div>
+              </div>
+
+              {/* 金色分隔線 */}
+              <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#D4AF37]/45 to-transparent" />
+
+              {/* Figma 3×2 六維戰力方格 */}
+              <div className="grid grid-cols-3 gap-2">
+                {statItems.map((s) => (
+                  <div key={s.code} className="rounded-xl bg-white/[0.07] border border-[#D4AF37]/25 py-2 px-2 text-center">
+                    <div className={`text-lg font-black leading-tight tabular-nums ${cardTheme.text}`}>{s.val}</div>
+                    <div className="text-[10px] font-bold text-slate-300 mt-0.5">{s.label} {s.code}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 底部冠軍金榮譽列 */}
+              <div className="mt-1 rounded-xl bg-gradient-to-r from-[#C9A227] via-[#F3D98B] to-[#C9A227] px-3.5 py-2 flex items-center justify-between gap-2 text-[#0B1B3A]">
+                <div className="flex items-center gap-1.5">
+                  {uniqueAchievements.length > 0 ? uniqueAchievements.map(badgeId => {
+                    const badge = ACHIEVEMENT_DATA[badgeId];
+                    return badge ? <div key={badgeId} className="scale-75 origin-left">{badge.icon}</div> : null;
+                  }) : <Star size={13} className="fill-[#0B1B3A]" />}
+                </div>
+                <span className="text-[10px] font-black uppercase tracking-[0.18em]">
+                  {cardTheme.type} · BCKLAS
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="absolute top-1/2 -translate-y-1/2 w-full flex justify-between px-[-30px] pointer-events-none z-10" style={{ width: 'calc(100% + 5rem)' }}>
-              <button onClick={(e) => { handlePrev(e); setIsDownloading(false); }} disabled={currentIndex <= 0} className="pointer-events-auto p-4 bg-white/10 backdrop-blur-md rounded-full text-white hover:bg-white/30 disabled:opacity-30 transition-all"><ChevronRight className="rotate-180" size={28}/></button>
-              <button onClick={(e) => { handleNext(e); setIsDownloading(false); }} disabled={currentIndex >= rankedStudents.length - 1} className="pointer-events-auto p-4 bg-white/10 backdrop-blur-md rounded-full text-white hover:bg-white/30 disabled:opacity-30 transition-all"><ChevronRight size={28}/></button>
-          </div>
+          {/* 左右切換球手按鈕（手機安全邊距） */}
+          <div className="flex items-center justify-between w-full mt-5 gap-3">
+            <button
+              type="button"
+              onClick={(e) => { handlePrev(e); setIsDownloading(false); }}
+              disabled={currentIndex <= 0}
+              aria-label="上一位隊員"
+              className="min-w-[46px] min-h-[46px] flex items-center justify-center bg-white/10 backdrop-blur-md rounded-2xl text-white hover:bg-white/20 disabled:opacity-30 transition-all border border-white/15"
+            >
+              <ChevronRight className="rotate-180" size={22}/>
+            </button>
 
-          <button 
-            onClick={handleDownload} disabled={isDownloading}
-            className={`mt-10 flex items-center gap-3 px-12 py-4 rounded-full font-black text-lg shadow-[0_0_20px_rgba(255,255,255,0.2)] transition-all disabled:opacity-50 hover:scale-105 active:scale-95 ${cardTheme.type === 'GOLD' ? 'bg-yellow-500 text-yellow-950' : cardTheme.type === 'SILVER' ? 'bg-slate-300 text-slate-900' : 'bg-orange-600 text-white'}`}
-          >
-            {isDownloading ? <Loader2 className="animate-spin" size={20}/> : <Download size={20}/>}
-            {isDownloading ? 'MINTING CARD...' : '獲得實體卡片'}
-          </button>
-          
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={isDownloading}
+              className={`flex-1 min-h-[48px] flex items-center justify-center gap-2 px-6 py-3 rounded-2xl font-black text-sm shadow-lg transition-all disabled:opacity-50 hover:brightness-105 active:scale-95 ${cardTheme.btnClass}`}
+            >
+              {isDownloading ? <Loader2 className="animate-spin" size={18}/> : <Download size={18}/>}
+              {isDownloading ? '匯出高清卡片中...' : '下載高清球員卡'}
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => { handleNext(e); setIsDownloading(false); }}
+              disabled={currentIndex >= safeRanked.length - 1}
+              aria-label="下一位隊員"
+              className="min-w-[46px] min-h-[46px] flex items-center justify-center bg-white/10 backdrop-blur-md rounded-2xl text-white hover:bg-white/20 disabled:opacity-30 transition-all border border-white/15"
+            >
+              <ChevronRight size={22}/>
+            </button>
+          </div>
         </div>
       </div>
     );

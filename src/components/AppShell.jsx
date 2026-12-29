@@ -315,11 +315,11 @@ export default function AppShell({
             </div>
             <button
               onClick={handleLogout}
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
               title="登出系統"
               aria-label="登出系統"
             >
-              <LogOut size={15} />
+              <LogOut size={16} />
             </button>
           </div>
         </div>
@@ -336,10 +336,10 @@ export default function AppShell({
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden p-2 rounded-xl bg-[#0B1B3A] text-[#F3D98B] hover:bg-[#153166] transition-colors shrink-0 shadow-xs"
+              className="md:hidden min-w-[42px] min-h-[42px] flex items-center justify-center rounded-xl bg-[#0B1B3A] text-[#F3D98B] hover:bg-[#153166] transition-colors shrink-0 shadow-xs"
               aria-label="開啟選單"
             >
-              <Menu size={18} />
+              <Menu size={19} />
             </button>
             <div className="flex items-center gap-1.5 text-sm min-w-0">
               <span className="hidden sm:inline font-bold text-[#0B1B3A]/60">{branding.clubName}</span>
@@ -387,7 +387,7 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={requestNotificationPermission}
-                className={`relative flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border transition-colors ${
+                className={`relative min-h-[38px] min-w-[38px] flex items-center justify-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition-colors ${
                   notifPermission === 'granted'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'

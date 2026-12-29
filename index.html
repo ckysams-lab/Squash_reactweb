@@ -33,7 +33,7 @@
         align-items: center;
         justify-content: center;
         z-index: 9999;
-        transition: opacity 0.25s ease-out;
+        transition: opacity 0.16s ease-out;
       }
       .splash-logo {
         width: 78px;
@@ -82,8 +82,8 @@
         if (splash) {
           setTimeout(() => {
             splash.style.opacity = '0';
-            setTimeout(() => splash.remove(), 260);
-          }, 180);
+            setTimeout(() => splash.remove(), 170);
+          }, 60);
         }
       });
     </script>
