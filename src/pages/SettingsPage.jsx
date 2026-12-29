@@ -10,6 +10,7 @@ import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth'
 import { collection, doc, setDoc, getDocs } from 'firebase/firestore';
 import { firebaseConfig } from '../firebase';
 import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
+import HomeBanner from '../components/HomeBanner';
 import { PageHeader, Card, PrimaryButton, DangerButton } from '../components/ui';
 import { useFeedback } from '../context/FeedbackContext';
 import {
@@ -434,6 +435,18 @@ export default function SettingsPage({
                 )}
               </div>
             </div>
+          </div>
+
+          {/* 首頁 PDF / 圖片橫額管理 */}
+          <div className="pt-2 border-t border-slate-100">
+            <label className="text-xs text-slate-500 font-bold block mb-2">首頁宣傳橫額（支援上傳 PDF 海報或圖片）</label>
+            <HomeBanner
+              systemConfig={systemConfig}
+              role="admin"
+              db={db}
+              appId={appId}
+              compactEmpty={false}
+            />
           </div>
         </div>
       </Card>

@@ -12,6 +12,7 @@ import { parseAsfStrapiJson, deduplicateFeedItems } from '../features/competitio
 import { buildCompetitionEntryCsv, printCompetitionEntrySheet } from '../features/competitions/entryExport';
 import { useFeedback } from '../context/FeedbackContext';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
+import HomeBanner from '../components/HomeBanner';
 
 export default function CompetitionsPage({
     role,
@@ -20,6 +21,7 @@ export default function CompetitionsPage({
     competitions,
     generateCompetitionRoster,
     deleteItem,
+    systemConfig,
     db,
     appId
 }) {
@@ -253,6 +255,9 @@ export default function CompetitionsPage({
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 font-bold">
+            {/* 首頁宣傳橫額（支援 PDF / 圖片，教練可直接點擊上傳或更換） */}
+            <HomeBanner systemConfig={systemConfig} role={role} db={db} appId={appId} />
+
             {showAddModal && (
                 <div className="fixed inset-0 z-[300] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowAddModal(false)}>
                     <form onSubmit={handleAddCompetition} className="bg-white rounded-3xl sm:rounded-[2.5rem] w-full max-w-lg p-6 sm:p-8 shadow-2xl relative space-y-5" onClick={(e) => e.stopPropagation()}>

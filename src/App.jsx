@@ -1348,6 +1348,7 @@ function MainApp() {
                       schedules={schedules}
                       achievements={achievements}
                       assessments={assessments}
+                      systemConfig={systemConfig}
                       appId={appId}
                     />
                   ) : (
@@ -1364,7 +1365,7 @@ function MainApp() {
               <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={() => { setEditingAward(null); setShowAddAwardModal(true); }} onEditAward={(award) => setEditingAward(award)} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
               <Route path="/season-archives" element={<SeasonArchivesPage archives={seasonArchives} handleArchiveSeason={handleArchiveSeason} role={role} deleteItem={deleteItem} />} />
               <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} students={students} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
-              <Route path="/competitions" element={<CompetitionsPage role={role} currentUserInfo={currentUserInfo} students={students} competitions={competitions} generateCompetitionRoster={generateCompetitionRoster} deleteItem={deleteItem} db={db} appId={appId} />} />
+              <Route path="/competitions" element={<CompetitionsPage role={role} currentUserInfo={currentUserInfo} students={students} competitions={competitions} generateCompetitionRoster={generateCompetitionRoster} deleteItem={deleteItem} systemConfig={systemConfig} db={db} appId={appId} />} />
 
               <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} attendanceLogs={attendanceLogs} awards={awards} /> : <Navigate to="/" />} />
               <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} db={db} appId={appId} /> : <Navigate to="/" />} />

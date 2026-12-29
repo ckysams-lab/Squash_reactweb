@@ -8,6 +8,7 @@ import {
 import { collection, onSnapshot, doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
 import KidQuestBoard from '../components/KidQuestBoard';
+import HomeBanner from '../components/HomeBanner';
 import { ACHIEVEMENT_DATA } from '../constants/data';
 import { db, auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '../firebase';
 import { APP_ID } from '../config';
@@ -44,6 +45,7 @@ export default function MyDashboardPage({
     achievements = [],
     assessments = [],
     setShowPlayerCard,
+    systemConfig,
     appId = APP_ID
 }) {
     const navigate = useNavigate();
@@ -280,6 +282,9 @@ export default function MyDashboardPage({
 
     return (
         <div className="space-y-6">
+            {/* 首頁宣傳橫額（由教練上傳之 PDF／圖片橫額，點擊可全螢幕細閱） */}
+            <HomeBanner systemConfig={systemConfig} role={role} db={db} appId={appId} />
+
             {/* 首次使用初始 6 位數密碼提醒橫幅 */}
             {activeStudent?.mustChangePassword && (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
