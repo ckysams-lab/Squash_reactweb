@@ -1,8 +1,6 @@
 // src/utils/mediaUpload.js
 // 前端統一媒體上傳工具：優先上傳至香港區 Vercel Blob CDN，離線或本機開發時自動安全回退至壓縮 Data URL
 
-import { auth } from '../firebase';
-
 const VALID_FOLDERS = ['banners', 'awards', 'avatars', 'logos', 'general'];
 
 export function isRemoteMediaUrl(url) {
@@ -37,6 +35,7 @@ export async function uploadMediaDataUrl(dataUrl, { folder = 'general', fileName
   }
 
   try {
+    const { auth } = await import('../firebase');
     const idToken = await auth.currentUser?.getIdToken?.();
     if (!idToken) {
       return { url: dataUrl, uploaded: false, provider: 'inline-fallback' };
