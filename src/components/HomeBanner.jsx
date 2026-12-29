@@ -12,6 +12,7 @@ import {
   getBannerAspectClass,
 } from '../utils/pdfBanner';
 import { sanitizeHttpUrl } from '../utils/helpers';
+import { uploadMediaDataUrl } from '../utils/mediaUpload';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function HomeBanner({
@@ -148,8 +149,13 @@ export default function HomeBanner({
 
     setIsSaving(true);
     try {
+      const uploadResult = await uploadMediaDataUrl(draft.imageDataUrl, {
+        folder: 'banners',
+        fileName: draft.fileName || 'home-banner',
+      });
       const payload = {
-        imageDataUrl: draft.imageDataUrl,
+        imageDataUrl: uploadResult.url || draft.imageDataUrl,
+        storageProvider: uploadResult.provider || 'inline',
         sourceType: draft.sourceType,
         fileName: draft.fileName || '',
         pageNumber: draft.pageNumber || 1,
@@ -165,7 +171,11 @@ export default function HomeBanner({
         { homeBanner: payload },
         { merge: true }
       );
-      toast.success('首頁橫額已發佈！全體學生及教練首頁即時同步顯示。');
+      toast.success(
+        uploadResult.uploaded
+          ? '首頁橫額已上傳至雲端 CDN 並發佈！全體學生及教練首頁即時極速同步。'
+          : '首頁橫額已發佈！全體學生及教練首頁即時同步顯示。'
+      );
       setEditorOpen(false);
     } catch (err) {
       console.error('[HomeBanner] Save failed:', err);

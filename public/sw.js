@@ -37,9 +37,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // API、版本檢查與 SW 本身永遠直連網路（絕不快取）
+  // API、Vercel 監測腳本、版本檢查與 SW 本身永遠直連網路（絕不快取）
   if (
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_vercel/') ||
     url.pathname === '/version.json' ||
     url.pathname === '/sw.js'
   ) {

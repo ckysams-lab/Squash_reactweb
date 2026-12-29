@@ -4,6 +4,7 @@ import { X, ImageIcon, Save, Loader2, Users, User, Trophy, Sparkles, Check } fro
 import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 import { getHkTodayStr } from '../utils/helpers';
+import { uploadMediaDataUrl } from '../utils/mediaUpload';
 import { isTeamAwardRecord } from '../features/awards/model';
 
 const QUICK_RANKS = ['冠軍', '亞軍', '季軍', '殿軍', '優異獎'];
@@ -69,10 +70,14 @@ export default function AddAwardModal({
     if (!file) return;
     setIsUpdating(true);
     try {
-      const compressedUrl = await compressImage(file, 0.65);
-      setFormData((prev) => ({ ...prev, photoUrl: compressedUrl }));
-      setAwardPhotoPreview(compressedUrl);
-      toast.success('照片已載入！');
+      const compressedUrl = await compressImage(file, 0.72);
+      const uploaded = await uploadMediaDataUrl(compressedUrl, {
+        folder: 'awards',
+        fileName: file.name || 'award-photo',
+      });
+      setFormData((prev) => ({ ...prev, photoUrl: uploaded.url }));
+      setAwardPhotoPreview(uploaded.url);
+      toast.success(uploaded.uploaded ? '頒獎相片已上傳至高速雲端 CDN！' : '照片已載入！');
     } catch (err) {
       console.error('Award photo upload failed:', err);
       toast.error('照片上傳或壓縮失敗。');
