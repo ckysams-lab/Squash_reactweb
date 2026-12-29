@@ -1,7 +1,7 @@
-// public/sw.js — SQUASH PRO PWA Service Worker v3
-// 支援：1) 地下室離線冷啟動（預快取 app shell + 動態更新） 2) 靜態資源 Cache-First 3) OS 推播通知點擊導向
+// public/sw.js — SQUASH PRO PWA Service Worker v4
+// 支援：1) 每次部署自動清除舊版快取並強制取得最新 HTML 2) 地下室離線冷啟動備援 3) 靜態資源 Cache-First 4) OS 推播通知點擊導向
 
-const CACHE_NAME = 'squash-pro-pwa-v3';
+const CACHE_NAME = 'squash-pro-pwa-v4';
 const APP_SHELL_URLS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -10,7 +10,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       Promise.allSettled(
         APP_SHELL_URLS.map((url) =>
-          fetch(url, { cache: 'no-cache' })
+          fetch(url, { cache: 'no-store' })
             .then((res) => (res && res.ok ? cache.put(url, res) : null))
             .catch(() => null)
         )
@@ -37,13 +37,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // API 請求永遠走網路（不快取動態賽事/資料）
-  if (url.pathname.startsWith('/api/')) return;
+  // API、版本檢查與 SW 本身永遠直連網路（絕不快取）
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/version.json' ||
+    url.pathname === '/sw.js'
+  ) {
+    return;
+  }
 
-  // SPA 頁面導覽：Network-first 並同步更新快取，離線時秒回快取中的 index.html
+  // SPA 頁面導覽：強制 no-store Network-first 並同步更新快取，僅在真正離線時回退快取中的 index.html
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -97,6 +103,12 @@ self.addEventListener('message', (event) => {
   const data = event.data || {};
   if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === 'CLEAR_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+    );
     return;
   }
   if (data.type === 'SHOW_NOTIFICATION' && data.title) {

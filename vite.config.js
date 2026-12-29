@@ -1,15 +1,35 @@
-// vite.config.js (Version 3.6 - Merged Configuration with React Flow Fix)
+// vite.config.js (Version 3.7 - Build Version Emission for PWA Auto-Update)
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// import { VitePWA } from 'vite-plugin-pwa' // 保持 PWA 插件的導入（註解狀態）
+const BUILD_ID = `${(process.env.VERCEL_GIT_COMMIT_SHA || 'local').slice(0, 8)}-${Date.now()}`
+
+function emitBuildVersionPlugin() {
+  return {
+    name: 'emit-build-version',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({
+          buildId: BUILD_ID,
+          builtAt: new Date().toISOString(),
+        }),
+      })
+    },
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: {
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
   plugins: [
     react(),
     tailwindcss(), // <-- 保留您原有的 tailwindcss 插件
+    emitBuildVersionPlugin(),
     /*
     VitePWA({
       registerType: 'autoUpdate',

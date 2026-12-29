@@ -1,6 +1,9 @@
-// src/components/ErrorBoundary.jsx — 全站防白屏錯誤邊界
+// src/components/ErrorBoundary.jsx — 全站防白屏錯誤邊界（支援舊版 Chunk 自動清快取重載）
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { clearAllAppCaches, isChunkLoadError } from '../utils/appUpdater';
+
+const BOUNDARY_CHUNK_RELOAD_KEY = 'squash_pro_boundary_chunk_reload_ts';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -17,10 +20,29 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('[ErrorBoundary] Caught rendering error:', error, errorInfo);
+    if (isChunkLoadError(error)) {
+      let lastTs = 0;
+      try {
+        lastTs = Number(window.sessionStorage?.getItem(BOUNDARY_CHUNK_RELOAD_KEY) || 0);
+      } catch {
+        lastTs = 0;
+      }
+      if (Date.now() - lastTs > 15000) {
+        try {
+          window.sessionStorage?.setItem(BOUNDARY_CHUNK_RELOAD_KEY, String(Date.now()));
+        } catch {
+          // ignore
+        }
+        clearAllAppCaches().finally(() => {
+          window.location.reload();
+        });
+      }
+    }
   }
 
-  handleReload = () => {
+  handleReload = async () => {
     this.setState({ hasError: false, errorMessage: '' });
+    await clearAllAppCaches();
     window.location.reload();
   };
 
