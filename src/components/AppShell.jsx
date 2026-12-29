@@ -4,7 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Activity, AlertTriangle, Archive, Award, Bell, BellRing, Calendar as CalendarIcon, ChevronRight,
   ClipboardCheck, Clock, CloudUpload, Crown, DollarSign, Download,
-  Layers, LayoutDashboard, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
+  Layers, LayoutDashboard, LayoutGrid, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
   Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
@@ -116,6 +116,58 @@ export default function AppShell({
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
+  const [showMobileMoreSheet, setShowMobileMoreSheet] = useState(false);
+
+  const mobilePrimaryTabs =
+    role === 'student'
+      ? [
+          { to: '/my-dashboard', label: '主頁', icon: UserCheck },
+          { to: '/schedules', label: '日程', icon: CalendarIcon },
+          { to: '/league', label: '聯賽', icon: Swords },
+          { to: '/rankings', label: '排行', icon: Trophy },
+        ]
+      : [
+          { to: '/dashboard', label: '概況', icon: LayoutDashboard },
+          { to: '/admin/attendance', label: '點名', icon: ClipboardCheck },
+          { to: '/league', label: '聯賽', icon: Swords },
+          { to: '/admin/students', label: '隊員', icon: Users },
+        ];
+
+  const isMoreTabActive =
+    showMobileMoreSheet || !mobilePrimaryTabs.some((t) => t.to === location.pathname);
+
+  const mobileTeamItems = [
+    ...(role === 'student' ? [{ to: '/my-dashboard', label: '我的表現', icon: UserCheck }] : []),
+    { to: '/competitions', label: '比賽與公告', icon: Megaphone },
+    { to: '/feed', label: '球隊動態牆', icon: MessageSquare },
+    { to: '/monthly-stars', label: '每月之星', icon: Star },
+    { to: '/rankings', label: '積分排行榜', icon: Trophy },
+    { to: '/league', label: '聯賽中心', icon: Swords },
+    { to: '/tactics', label: '戰術動畫', icon: Activity },
+    { to: '/schedules', label: '訓練日程', icon: CalendarIcon },
+    { to: '/awards', label: '獎項成就', icon: Award },
+    { to: '/wall-of-fame', label: '榮譽殿堂', icon: Crown },
+    { to: '/season-archives', label: '歷年賽季', icon: Archive },
+  ];
+
+  const mobileAdminItems =
+    role === 'admin'
+      ? [
+          { to: '/dashboard', label: '管理概況', icon: LayoutDashboard },
+          { to: '/admin/attendance', label: '快速點名', icon: ClipboardCheck },
+          { to: '/admin/training-classes', label: '訓練班名冊', icon: Layers },
+          { to: '/admin/students', label: '隊員檔案庫', icon: Users },
+          { to: '/admin/parent-center', label: '家長通告', icon: Mail },
+          { to: '/assessments', label: '能力評估', icon: Activity },
+          { to: '/admin/monthly-stars', label: '每月之星管理', icon: Crown },
+          ...(permissions.canViewFinance !== false
+            ? [{ to: '/admin/financial', label: '財務收支', icon: DollarSign }]
+            : []),
+          ...(permissions.canManageSettings !== false
+            ? [{ to: '/admin/settings', label: '系統設定', icon: Settings2 }]
+            : []),
+        ]
+      : [];
 
   const isStandalone =
     typeof window !== 'undefined' &&
@@ -445,36 +497,24 @@ export default function AppShell({
         </div>
       </main>
 
-      {/* 手機端原生風格底部 5 大導覽列（支援 iPhone Safe Area） */}
+      {/* 手機端原生風格底部 5 大導覽列（支援 iPhone Safe Area + 全部功能面板） */}
       <nav
         aria-label="手機底部導覽"
         className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
-          {(role === 'student'
-            ? [
-                { to: '/my-dashboard', label: '主頁', icon: UserCheck },
-                { to: '/schedules', label: '日程', icon: CalendarIcon },
-                { to: '/league', label: '聯賽', icon: Swords },
-                { to: '/rankings', label: '排行', icon: Trophy },
-                { to: '/feed', label: '動態', icon: MessageSquare },
-              ]
-            : [
-                { to: '/dashboard', label: '概況', icon: LayoutDashboard },
-                { to: '/admin/attendance', label: '點名', icon: ClipboardCheck },
-                { to: '/league', label: '聯賽', icon: Swords },
-                { to: '/rankings', label: '排行', icon: Trophy },
-                { to: '/admin/students', label: '隊員', icon: Users },
-              ]
-          ).map((item) => {
+          {mobilePrimaryTabs.map((item) => {
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active = !showMobileMoreSheet && location.pathname === item.to;
             return (
               <button
                 key={item.to}
                 type="button"
-                onClick={() => navigate(item.to)}
+                onClick={() => {
+                  setShowMobileMoreSheet(false);
+                  navigate(item.to);
+                }}
                 className="relative flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
                 style={{ color: active ? 'var(--theme-accent)' : '#64748b' }}
               >
@@ -491,8 +531,149 @@ export default function AppShell({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setShowMobileMoreSheet((prev) => !prev)}
+            className="relative flex flex-col items-center justify-center gap-0.5 transition-colors active:scale-95"
+            style={{ color: isMoreTabActive ? 'var(--theme-accent)' : '#64748b' }}
+            aria-expanded={showMobileMoreSheet}
+            aria-label="展開全部功能選單"
+          >
+            {isMoreTabActive && (
+              <span
+                className="absolute top-0 w-7 h-[2.5px] rounded-b-full"
+                style={{ backgroundColor: 'var(--theme-accent)' }}
+              />
+            )}
+            <LayoutGrid size={19} strokeWidth={isMoreTabActive ? 2.4 : 1.9} />
+            <span className={`text-[10px] leading-tight ${isMoreTabActive ? 'font-black' : 'font-semibold'}`}>
+              更多
+            </span>
+          </button>
         </div>
       </nav>
+
+      {/* 手機端「全部功能」快速選單面板（一鍵直達所有子頁面） */}
+      {showMobileMoreSheet && (
+        <div
+          className="md:hidden fixed inset-0 z-[55] bg-slate-900/50 backdrop-blur-[2px] flex items-end animate-in fade-in duration-150"
+          onClick={() => setShowMobileMoreSheet(false)}
+        >
+          <div
+            className="w-full bg-white rounded-t-3xl shadow-2xl border-t border-slate-200 max-h-[82vh] flex flex-col animate-in slide-in-from-bottom-6 duration-200"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center">
+                  <LayoutGrid size={15} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">全部功能與子頁面</h3>
+                  <p className="text-[11px] text-slate-400 font-medium">點擊即可切換任何專區</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobileMoreSheet(false)}
+                className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200"
+                aria-label="關閉全部功能選單"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto px-4 py-4 space-y-5">
+              {(role === 'admin' || role === 'student') && (
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1 mb-2.5">
+                    校隊專區
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {mobileTeamItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = location.pathname === item.to;
+                      return (
+                        <button
+                          key={item.to}
+                          type="button"
+                          onClick={() => {
+                            setShowMobileMoreSheet(false);
+                            navigate(item.to);
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border text-center transition-all active:scale-95 ${
+                            active
+                              ? 'bg-blue-50 border-blue-300 text-blue-700 shadow-xs'
+                              : 'bg-slate-50/80 border-slate-200/70 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon size={18} strokeWidth={active ? 2.4 : 1.9} />
+                          <span className={`text-[11px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                            {item.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {mobileAdminItems.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1 mb-2.5">
+                    教練管理
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {mobileAdminItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = location.pathname === item.to;
+                      return (
+                        <button
+                          key={item.to}
+                          type="button"
+                          onClick={() => {
+                            setShowMobileMoreSheet(false);
+                            navigate(item.to);
+                          }}
+                          className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border text-center transition-all active:scale-95 ${
+                            active
+                              ? 'bg-indigo-50 border-indigo-300 text-indigo-700 shadow-xs'
+                              : 'bg-slate-50/80 border-slate-200/70 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon size={18} strokeWidth={active ? 2.4 : 1.9} />
+                          <span className={`text-[11px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                            {item.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-xs font-semibold text-slate-500 truncate">
+                  {role === 'admin'
+                    ? (staffProfile?.name || permissions.roleLabel || '校隊教練')
+                    : (currentUserInfo?.name || '學員')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMobileMoreSheet(false);
+                    handleLogout();
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100"
+                >
+                  <LogOut size={13} /> 登出系統
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* iOS Safari 加入主畫面引導視窗 */}
       {showIosInstallGuide && (
