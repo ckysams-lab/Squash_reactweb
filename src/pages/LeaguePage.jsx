@@ -1097,13 +1097,15 @@ export default function LeaguePage({
 
   return (
     <div className="space-y-0 animate-in fade-in duration-300 relative">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 md:p-6 mb-6">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_6px_24px_-8px_rgba(11,27,58,0.08)] overflow-hidden mb-6">
+        <div className="h-1 w-full gold-accent-line" />
+        <div className="p-5 md:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-             <div className="w-10 h-10 bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0"><Medal size={20}/></div>
+             <div className="w-11 h-11 bg-gradient-to-br from-[#0B1B3A] to-[#163168] text-[#F3D98B] ring-1 ring-[#D4AF37]/45 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"><Medal size={20}/></div>
              <div>
-               <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">專業賽事與聯賽中心</h3>
-               <p className="text-slate-500 text-xs sm:text-sm mt-0.5 font-normal">積分榜、對戰交叉矩陣、淘汰賽籤表與球場排程</p>
+               <h3 className="text-xl sm:text-2xl font-black text-[#0B1B3A] tracking-tight">專業賽事與聯賽中心</h3>
+               <p className="text-slate-500 text-xs sm:text-sm mt-0.5 font-medium">積分榜、對戰交叉矩陣、淘汰賽籤表、球場排程與校際友誼賽</p>
              </div>
           </div>
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -1183,6 +1185,7 @@ export default function LeaguePage({
               </>
             )}
           </div>
+        </div>
         </div>
       </div>
 

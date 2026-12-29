@@ -319,39 +319,44 @@ export default function CompetitionsPage({
                 </div>
             )}
 
-            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs relative overflow-hidden">
-                <div className="absolute -right-10 -top-10 text-slate-50 rotate-12 pointer-events-none">
-                    <Megaphone size={120}/>
-                </div>
-                
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 sm:mb-10 relative z-10">
-                    <div>
-                        <h3 className="text-2xl sm:text-3xl font-black">最新比賽與公告</h3>
-                        <p className="text-slate-400 text-xs mt-1">追蹤校隊最新動態、賽程詳情與線上報名意向</p>
+            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_8px_30px_-10px_rgba(11,27,58,0.08)] relative overflow-hidden">
+                {/* 皇家深藍＋冠軍金頂部英雄橫幅 */}
+                <div className="royal-hero px-6 sm:px-8 py-6 sm:py-7 text-white relative overflow-hidden border-0 rounded-none">
+                    <div className="absolute -right-8 -top-8 text-[#D4AF37]/10 rotate-12 pointer-events-none">
+                        <Megaphone size={140}/>
                     </div>
-                    {role === 'admin' && (
-                        <div className="flex gap-2 w-full sm:w-auto">
-                            <button 
-                                onClick={generateCompetitionRoster} 
-                                className="flex-1 sm:flex-none px-4 py-3.5 bg-emerald-500 text-white rounded-2xl shadow-lg shadow-emerald-100 hover:bg-emerald-600 transition-all flex items-center justify-center gap-2" 
-                                title="生成推薦名單"
-                            >
-                                <ListChecks size={20}/>
-                                <span className="text-xs font-black">推薦名單</span>
-                            </button>
-                            <button 
-                                onClick={() => setShowAddModal(true)} 
-                                className="px-4 py-3.5 bg-blue-600 text-white rounded-2xl shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all flex items-center justify-center gap-1.5"
-                                title="新增公告"
-                            >
-                                <Plus size={20}/>
-                                <span className="text-xs font-black sm:hidden">新增</span>
-                            </button>
+                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
+                        <div>
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-black tracking-[0.18em] uppercase mb-2">
+                                OFFICIAL BULLETIN · 校隊官方資訊
+                            </div>
+                            <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white">最新比賽與公告</h3>
+                            <p className="text-slate-300 text-xs sm:text-sm font-medium mt-1">追蹤校隊最新動態、賽程詳情與線上報名意向</p>
                         </div>
-                    )}
+                        {role === 'admin' && (
+                            <div className="flex gap-2 w-full sm:w-auto">
+                                <button
+                                    onClick={generateCompetitionRoster}
+                                    className="flex-1 sm:flex-none px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl transition-all flex items-center justify-center gap-2 backdrop-blur-sm"
+                                    title="生成推薦名單"
+                                >
+                                    <ListChecks size={17} className="text-[#F3D98B]" />
+                                    <span className="text-xs font-black">推薦名單</span>
+                                </button>
+                                <button
+                                    onClick={() => setShowAddModal(true)}
+                                    className="px-4 py-2.5 bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] text-[#0B1B3A] rounded-xl shadow-md hover:brightness-105 transition-all flex items-center justify-center gap-1.5"
+                                    title="新增公告"
+                                >
+                                    <Plus size={17}/>
+                                    <span className="text-xs font-black">新增公告</span>
+                                </button>
+                            </div>
+                        )}
+                    </div>
                 </div>
-                
-                <div className="space-y-4 relative z-10">
+
+                <div className="p-5 sm:p-8 space-y-4 relative z-10">
                     {competitions.length === 0 && (
                         <div className="text-center py-16 sm:py-20 bg-slate-50 rounded-3xl border border-dashed border-slate-200">
                             <p className="text-slate-300 font-black">目前暫無公告發佈</p>

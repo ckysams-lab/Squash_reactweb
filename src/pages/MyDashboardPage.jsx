@@ -285,6 +285,47 @@ export default function MyDashboardPage({
             {/* 首頁宣傳橫額（由教練上傳之 PDF／圖片橫額，點擊可全螢幕細閱） */}
             <HomeBanner systemConfig={systemConfig} role={role} db={db} appId={appId} />
 
+            {/* 皇家深藍＋冠軍金：隊員專屬榮譽歡迎卡 */}
+            {activeStudent && (
+                <div className="royal-hero rounded-3xl p-5 sm:p-7 text-white relative overflow-hidden">
+                    <div className="absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-[#D4AF37]/10 blur-2xl pointer-events-none" />
+                    <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="min-w-0">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-black tracking-[0.18em] uppercase mb-2">
+                                SQUASH ATHLETE PORTAL · 校隊隊員專區
+                            </div>
+                            <h2 className="text-2xl sm:text-3xl font-black tracking-tight truncate">
+                                {activeStudent.name}
+                                <span className="ml-2.5 text-sm sm:text-base font-bold text-[#F3D98B]">
+                                    {activeStudent.class || ''} {activeStudent.classNo ? `(${activeStudent.classNo})` : ''}
+                                </span>
+                            </h2>
+                            <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1">
+                                {activeStudent.squashClass ? `${activeStudent.squashClass} · ` : ''}
+                                持續訓練、突破極限，向全港前列進發！
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 flex-wrap">
+                            <div className="px-4 py-2.5 rounded-2xl bg-white/8 border border-[#D4AF37]/35 backdrop-blur-sm text-center min-w-[96px]">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#F3D98B]/90">Elo 戰力</div>
+                                <div className="text-xl font-black text-white tabular-nums leading-tight mt-0.5">
+                                    {activeStudent.points ?? 1000}
+                                </div>
+                            </div>
+                            {setShowPlayerCard && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPlayerCard(activeStudent)}
+                                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] text-[#0B1B3A] text-xs font-black shadow-md hover:brightness-105 transition-all active:scale-95"
+                                >
+                                    <CreditCard size={15} /> 我的球員卡
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* 首次使用初始 6 位數密碼提醒橫幅 */}
             {activeStudent?.mustChangePassword && (
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
