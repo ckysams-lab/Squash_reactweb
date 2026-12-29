@@ -60,6 +60,7 @@ const ParentCenterPage = lazy(() => import('./pages/ParentCenterPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MyDashboardPage = lazy(() => import('./pages/MyDashboardPage'));
 const TacticalAcademyPage = lazy(() => import('./pages/TacticalAcademyPage'));
+const PublicFriendlyMatchPage = lazy(() => import('./pages/PublicFriendlyMatchPage'));
 
 // --- 動態載入互動彈窗與重型圖表/PDF 元件 ---
 const PlayerDashboard = lazy(() => import('./components/PlayerDashboard'));
@@ -1387,7 +1388,17 @@ export default function AppWrapper() {
     <ErrorBoundary>
       <Router>
         <FeedbackProvider>
-          <MainApp />
+          <Routes>
+            <Route
+              path="/friendly/:matchId"
+              element={(
+                <Suspense fallback={<PageLoader />}>
+                  <PublicFriendlyMatchPage />
+                </Suspense>
+              )}
+            />
+            <Route path="/*" element={<MainApp />} />
+          </Routes>
         </FeedbackProvider>
       </Router>
     </ErrorBoundary>

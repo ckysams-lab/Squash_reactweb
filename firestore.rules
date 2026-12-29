@@ -302,15 +302,25 @@ service cloud.firestore {
         allow delete: if isAdminOf(appId);
       }
 
+      // 7c. 校際友誼賽即時記分板：
+      //     僅允許單筆精確 get 查詢（供到訪學校教練與家長透過專屬 /friendly/{friendlyId} 連結即時觀賽），
+      //     嚴禁未授權 list 枚舉；列表限同租戶成員；建立／更新／刪除限教練團隊
+      match /inter_school_friendlies/{friendlyId} {
+        allow get: if true;
+        allow list: if isMemberOf(appId);
+        allow create, update, delete: if isAdminOf(appId);
+      }
+
       // 8. 其餘集合（含 training_classes、awards、achievements、monthly_stars 等）：讀限同租戶成員、寫限教練
       //    明確排除所有受獨立權限控制的敏感與個人私隱集合，防止萬用規則繞過
       match /{col}/{docId} {
         allow read: if isMemberOf(appId)
           && !(col in [
             'financial_items', 'config', 'school_students', 'student_credentials',
-            'login_directory', 'assessments', 'attendance_logs', 'player_journals', 'swing_analyses'
+            'login_directory', 'inter_school_friendlies', 'assessments', 'attendance_logs',
+            'player_journals', 'swing_analyses'
           ]);
-        allow write: if isAdminOf(appId) && col != 'login_directory';
+        allow write: if isAdminOf(appId) && !(col in ['login_directory', 'inter_school_friendlies']);
       }
     }
 
