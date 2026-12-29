@@ -14,10 +14,10 @@
   --theme-accent-text: #ffffff;
   --theme-gold: #c9a227;
   --theme-gold-light: #f3d98b;
-  --theme-sidebar-bg: #0b1b3a;
-  --theme-sidebar-text: #cbd5e1;
-  --theme-sidebar-active-bg: rgba(212, 175, 55, 0.16);
-  --theme-sidebar-active-text: #fde68a;
+  --theme-sidebar-bg: #ffffff;
+  --theme-sidebar-text: #475569;
+  --theme-sidebar-active-bg: #f1f5f9;
+  --theme-sidebar-active-text: #0b1b3a;
   --theme-header-bg: rgba(255, 255, 255, 0.92);
 }
 
@@ -69,8 +69,8 @@
 }
 
 .royal-sidebar {
-  background: linear-gradient(180deg, #071329 0%, #0b1b3a 60%, #10244d 100%);
-  border-right: 1px solid rgba(212, 175, 55, 0.18);
+  background-color: var(--theme-sidebar-bg);
+  border-right: 1px solid var(--theme-border);
 }
 
 .gold-accent-line {
