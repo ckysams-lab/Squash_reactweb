@@ -17,6 +17,7 @@ import { db, auth } from '../firebase';
 import { APP_ID } from '../config';
 import { useFeedback } from '../context/FeedbackContext';
 import { isStudentInTrainingClass } from '../features/classes/model';
+import { getHkTodayStr } from '../utils/helpers';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
 const localizer = momentLocalizer(moment);
@@ -138,9 +139,8 @@ export default function CalendarPage({
 
     const handleCopyWeeklyWhatsApp = () => {
         const now = new Date();
-        const startStr = now.toISOString().slice(0, 10);
-        const endDate = new Date(now.getTime() + 7 * 86400000);
-        const endStr = endDate.toISOString().slice(0, 10);
+        const startStr = getHkTodayStr(now);
+        const endStr = getHkTodayStr(new Date(now.getTime() + 7 * 86400000));
 
         const upcoming = schedules
             .filter((s) => {

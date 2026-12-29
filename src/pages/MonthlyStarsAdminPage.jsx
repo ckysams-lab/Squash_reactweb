@@ -4,7 +4,7 @@ import { Image as ImageIcon, Loader2, Printer, Save } from 'lucide-react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { toPng } from 'html-to-image';
 import PosterGenerator from '../components/PosterGenerator';
-import { compressImage, toDataURL } from '../utils/helpers';
+import { compressImage, toDataURL, getHkTodayStr } from '../utils/helpers';
 import { useFeedback } from '../context/FeedbackContext';
 
 export default function MonthlyStarsAdminPage({
@@ -15,7 +15,7 @@ export default function MonthlyStarsAdminPage({
   appId,
 }) {
   const { toast } = useFeedback();
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(getHkTodayStr().slice(0, 7));
   const [editData, setEditData] = useState({
     month: selectedMonth,
     maleWinner: { studentId: '', studentName: '', studentClass: '', reason: '', goals: '', fullBodyPhotoUrl: null },

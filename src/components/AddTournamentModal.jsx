@@ -5,6 +5,7 @@ import { X, Swords, Users, Target, LayoutTemplate } from 'lucide-react';
 import { collection, doc, writeBatch, serverTimestamp } from 'firebase/firestore';
 
 import { generateRoundRobinSchedule, generateKnockoutSchedule } from '../utils/scheduler';
+import { getHkTodayStr } from '../utils/helpers';
 import { PrimaryButton, SecondaryButton } from './ui';
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -19,8 +20,8 @@ export default function AddTournamentModal({ onClose, db, appId, students, setSe
 
     // --- 聯賽/淘汰賽共用狀態 ---
     const [numGroups, setNumGroups] = useState(1);
-    const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-    const [endDate, setEndDate] = useState(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
+    const [startDate, setStartDate] = useState(getHkTodayStr());
+    const [endDate, setEndDate] = useState(getHkTodayStr(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)));
     const [defaultTime, setDefaultTime] = useState('16:00');
 
     // --- 團體賽專屬狀態 ---

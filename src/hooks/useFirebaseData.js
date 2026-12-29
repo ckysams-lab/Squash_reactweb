@@ -23,7 +23,12 @@ export function resolveLazyCollectionsForPath(pathname = '', isAdmin = false) {
     if (path.startsWith('/feed')) {
         needed.add('feed_posts');
     }
-    if (path.startsWith('/awards') || path.startsWith('/dashboard') || path.startsWith('/admin/parent-center')) {
+    if (
+        path.startsWith('/awards') ||
+        path.startsWith('/dashboard') ||
+        path.startsWith('/admin/parent-center') ||
+        path.startsWith('/season-archives')
+    ) {
         needed.add('awards');
     }
     if (

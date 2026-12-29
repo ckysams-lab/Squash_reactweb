@@ -213,7 +213,6 @@ function MainApp() {
       link.rel = 'icon';
       link.href = logoUrl;
       document.getElementsByTagName('head')[0].appendChild(link);
-      document.title = 'BCKLAS 壁球校隊系統';
     } catch (e) {
       console.error('Favicon error', e);
     }

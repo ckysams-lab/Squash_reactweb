@@ -3,6 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { X, ImageIcon, Save, Loader2, Users, User, Trophy, Sparkles, Check } from 'lucide-react';
 import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
+import { getHkTodayStr } from '../utils/helpers';
 import { isTeamAwardRecord } from '../features/awards/model';
 
 const QUICK_RANKS = ['冠軍', '亞軍', '季軍', '殿軍', '優異獎'];
@@ -25,7 +26,7 @@ export default function AddAwardModal({
   const [formData, setFormData] = useState({
     title: editingAward?.title || '',
     studentName: editingAward?.studentName || '',
-    date: editingAward?.date || new Date().toISOString().split('T')[0],
+    date: editingAward?.date || getHkTodayStr(),
     rank: editingAward?.rank || '',
     description: editingAward?.description || '',
     photoUrl: editingAward?.photoUrl || null,

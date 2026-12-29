@@ -8,7 +8,7 @@ import { collection, doc, addDoc, updateDoc, deleteDoc, writeBatch, serverTimest
 import { PageHeader, Card } from '../components/ui';
 import TemplateDownloader from '../components/TemplateDownloader';
 import { useFeedback } from '../context/FeedbackContext';
-import { readCSVFile } from '../utils/helpers';
+import { readCSVFile, getHkTodayStr } from '../utils/helpers';
 import {
   parseMasterStudentCsv,
   mergeMasterStudents,
@@ -83,12 +83,8 @@ export default function TrainingClassesPage({
 
   // 一鍵批次產生整學期日程 Modal
   const [scheduleGenClass, setScheduleGenClass] = useState(null);
-  const [genStartDate, setGenStartDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [genEndDate, setGenEndDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 90);
-    return d.toISOString().split('T')[0];
-  });
+  const [genStartDate, setGenStartDate] = useState(() => getHkTodayStr());
+  const [genEndDate, setGenEndDate] = useState(() => getHkTodayStr(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)));
   const [genExcludedText, setGenExcludedText] = useState('');
 
   // 建立統一的全校 + 校隊學生池（同一人以 identityKey 合併，保留 students 記錄優先）

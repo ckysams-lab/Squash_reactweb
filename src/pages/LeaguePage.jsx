@@ -7,6 +7,7 @@ import { toPng } from 'html-to-image';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
+import { getHkTodayStr } from '../utils/helpers';
 
 import TournamentBracket from '../components/TournamentBracket';
 
@@ -43,7 +44,7 @@ export default function LeaguePage({
   const [isUpdatingMatch, setIsUpdatingMatch] = useState(false);
   
   const [showAddSingleMatch, setShowAddSingleMatch] = useState(false);
-  const [newMatch, setNewMatch] = useState({ tournamentName: '', groupName: 'Group A', date: new Date().toISOString().split('T')[0], time: '16:00', player1Id: '', isExternal: false, player2Id: '', extName: '', extElo: '1000' });
+  const [newMatch, setNewMatch] = useState({ tournamentName: '', groupName: 'Group A', date: getHkTodayStr(), time: '16:00', player1Id: '', isExternal: false, player2Id: '', extName: '', extElo: '1000' });
   
   const [showAddDailyLeague, setShowAddDailyLeague] = useState(false);
   const [dailyLeaguePlayers, setDailyLeaguePlayers] = useState([]);
@@ -89,7 +90,7 @@ export default function LeaguePage({
   const [tournFormat, setTournFormat] = useState('knockout'); 
   const [tournPools, setTournPools] = useState(2); 
 
-  const [bracketStartDate, setBracketStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [bracketStartDate, setBracketStartDate] = useState(getHkTodayStr());
   const [bracketStartTime, setBracketStartTime] = useState('09:00');
   const [bracketCourts, setBracketCourts] = useState(2);
   const [bracketMatchDuration, setBracketMatchDuration] = useState(20);
@@ -652,7 +653,7 @@ export default function LeaguePage({
                   score1: isBye ? 3 : 0, score2: 0,
                   winnerId,
                   rubbers: isTeam && !isBye ? createEmptyRubbers(currentTeamSize) : null,
-                  date: new Date().toISOString().split('T')[0],
+                  date: getHkTodayStr(),
                   time: matchTime, venue: matchVenue, timestamp: serverTimestamp()
               };
               currentRoundNodes.push(matchObj);
@@ -684,7 +685,7 @@ export default function LeaguePage({
                       player2Id: p2Id, player2Name: p2Name, player2Seed: null, team2Roster: p2Roster,
                       status: 'scheduled', score1: 0, score2: 0, winnerId: null,
                       rubbers: isTeam ? createEmptyRubbers(currentTeamSize) : null,
-                      date: new Date().toISOString().split('T')[0], time: matchTime, venue: matchVenue, timestamp: serverTimestamp()
+                      date: getHkTodayStr(), time: matchTime, venue: matchVenue, timestamp: serverTimestamp()
                   };
                   
                   m1.nextMatchId = matchObj.id; m1.nextMatchSlot = 'player1';
@@ -702,7 +703,7 @@ export default function LeaguePage({
                           player1Id: null, player1Name: null, player2Id: null, player2Name: null,
                           status: 'scheduled', score1: 0, score2: 0, winnerId: null,
                           rubbers: isTeam ? createEmptyRubbers(currentTeamSize) : null,
-                          date: new Date().toISOString().split('T')[0], time: bronzeTime, venue: bronzeVenue, timestamp: serverTimestamp()
+                          date: getHkTodayStr(), time: bronzeTime, venue: bronzeVenue, timestamp: serverTimestamp()
                       };
                       m1.nextLoserMatchId = bronzeMatchRef.id; m1.nextLoserMatchSlot = 'player1'; m2.nextLoserMatchId = bronzeMatchRef.id; m2.nextLoserMatchSlot = 'player2';
                       matchesToCreate.push({ ref: bronzeMatchRef, data: bronzeMatchObj });
@@ -946,7 +947,7 @@ export default function LeaguePage({
         roundsIds.push(Array.from({ length: count }, () => doc(collection(db, 'artifacts', appId, 'public', 'data', 'league_matches')).id));
       }
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = getHkTodayStr();
       const batch = writeBatch(db);
       for (let r = 1; r <= totalRounds; r += 1) {
         const ids = roundsIds[r - 1];
