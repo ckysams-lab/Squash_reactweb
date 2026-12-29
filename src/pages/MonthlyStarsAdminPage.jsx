@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Image as ImageIcon, Loader2, Printer, Save } from 'lucide-react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { toPng } from 'html-to-image';
 import PosterGenerator from '../components/PosterGenerator';
 import { compressImage, toDataURL, getHkTodayStr } from '../utils/helpers';
 import { useFeedback } from '../context/FeedbackContext';
@@ -114,6 +113,7 @@ export default function MonthlyStarsAdminPage({
           return;
         }
         try {
+          const { toPng } = await import('html-to-image');
           const image = await toPng(posterElement, {
             pixelRatio: 2,
             backgroundColor: '#ffffff',

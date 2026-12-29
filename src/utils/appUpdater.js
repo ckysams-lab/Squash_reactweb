@@ -51,6 +51,7 @@ export async function clearAllAppCaches() {
 }
 
 let lastCheckAt = 0;
+let lastSwUpdateAt = 0;
 let isReloading = false;
 let swRegistration = null;
 
@@ -172,10 +173,14 @@ export function initAppUpdater() {
     forceFreshReload('');
   });
 
-  // 3. 主畫面書籤每次從背景喚醒 / 切回頁面 / 恢復連線時立即檢查新版本
+  // 3. 主畫面書籤每次從背景喚醒 / 切回頁面 / 恢復連線時立即檢查新版本（統一納入 30 秒節流，避免 focus + visibilitychange 重複請求 /sw.js）
   const triggerCheck = () => {
     if (document.visibilityState === 'hidden') return;
-    swRegistration?.update?.().catch(() => null);
+    const now = Date.now();
+    if (now - lastSwUpdateAt >= CHECK_THROTTLE_MS) {
+      lastSwUpdateAt = now;
+      swRegistration?.update?.().catch(() => null);
+    }
     checkForAppUpdate();
   };
 

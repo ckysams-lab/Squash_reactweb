@@ -1,7 +1,7 @@
 // src/hooks/useUrgentAlerts.js — 即時暴雨／颱風／改期推播訂閱與 PWA OS 通知觸發
 
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { shouldShowAlertToUser } from '../features/alerts/model';
 
@@ -71,7 +71,11 @@ export function useUrgentAlerts({ user, role, currentUserInfo, appId, toast }) {
       return undefined;
     }
 
-    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'urgent_alerts');
+    const colRef = query(
+      collection(db, 'artifacts', appId, 'public', 'data', 'urgent_alerts'),
+      orderBy('createdAtMs', 'desc'),
+      limit(30)
+    );
     const unsub = onSnapshot(
       colRef,
       (snap) => {

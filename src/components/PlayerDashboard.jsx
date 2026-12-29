@@ -12,8 +12,6 @@ import {
     BarChart, Bar, AreaChart, Area, Legend 
 } from 'recharts';
 import { ACHIEVEMENT_DATA } from '../constants/data';
-import { toJpeg } from 'html-to-image';
-import jsPDF from 'jspdf';
 import PortfolioGenerator from './PortfolioGenerator'; 
 import { useFeedback } from '../context/FeedbackContext';
 
@@ -124,7 +122,11 @@ export default function PlayerDashboard({
             const charts = element.querySelectorAll('.recharts-wrapper');
             charts.forEach(chart => { chart.style.transform = 'translateZ(0)'; });
 
-            // 2. 使用 html-to-image 替換 html2canvas，完美支援 Tailwind v4
+            // 2. 使用 html-to-image 替換 html2canvas，完美支援 Tailwind v4（按需動態載入以縮小首屏體積）
+            const [{ toJpeg }, { default: jsPDF }] = await Promise.all([
+                import('html-to-image'),
+                import('jspdf'),
+            ]);
             const dataUrl = await toJpeg(element, { 
                 quality: 0.95,       // 95% JPEG 品質
                 pixelRatio: 3,       // 等同於 scale: 3，達到 300DPI 印刷級別

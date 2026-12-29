@@ -4,8 +4,6 @@ import {
   Mail, Copy, Share2, CloudRain, Calendar as CalendarIcon, Trophy,
   AlertTriangle, FileDown, Loader2, CheckCircle2, UserCheck, MessageCircle
 } from 'lucide-react';
-import { toJpeg } from 'html-to-image';
-import jsPDF from 'jspdf';
 import { PageHeader, Card } from '../components/ui';
 import { useFeedback } from '../context/FeedbackContext';
 import {
@@ -119,6 +117,10 @@ export default function ParentCenterPage({
     if (!reportRef.current || !reportStudent) return;
     setIsExportingPdf(true);
     try {
+      const [{ toJpeg }, { default: jsPDF }] = await Promise.all([
+        import('html-to-image'),
+        import('jspdf'),
+      ]);
       const dataUrl = await toJpeg(reportRef.current, {
         quality: 0.95,
         pixelRatio: 2,

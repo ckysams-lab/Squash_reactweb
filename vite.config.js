@@ -77,6 +77,8 @@ export default defineConfig({
           if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts'
           if (id.includes('jspdf') || id.includes('html-to-image')) return 'vendor-export'
           if (id.includes('@mediapipe')) return 'vendor-mediapipe'
+          if (id.includes('@xyflow')) return 'vendor-xyflow'
+          if (id.includes('react-big-calendar') || id.includes('dayjs')) return 'vendor-calendar'
           if (id.includes('react-dom') || id.includes('react-router') || id.includes('/react/')) return 'vendor-react'
           return undefined
         },

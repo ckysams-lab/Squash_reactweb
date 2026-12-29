@@ -1,8 +1,8 @@
 // public/sw.js — SQUASH PRO PWA Service Worker v4
 // 支援：1) 每次部署自動清除舊版快取並強制取得最新 HTML 2) 地下室離線冷啟動備援 3) 靜態資源 Cache-First 4) OS 推播通知點擊導向
 
-const CACHE_NAME = 'squash-pro-pwa-v4';
-const APP_SHELL_URLS = ['/', '/index.html', '/manifest.json'];
+const CACHE_NAME = 'squash-pro-pwa-v5';
+const APP_SHELL_URLS = ['/', '/index.html', '/manifest.json', '/school-logo.png'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -63,8 +63,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Vite 雜湊靜態資源 (/assets/)：Cache-first，確保地下室離線可完整載入 JS/CSS
-  if (url.pathname.startsWith('/assets/')) {
+  // Vite 雜湊靜態資源 (/assets/) 與同源校徽：Cache-first，確保地下室離線可完整載入 JS/CSS/Logo
+  if (url.pathname.startsWith('/assets/') || url.pathname === '/school-logo.png') {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

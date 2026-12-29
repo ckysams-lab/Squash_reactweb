@@ -43,6 +43,15 @@
       ]
     },
     {
+      "source": "/school-logo\\.png",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/(sw\\.js|version\\.json|manifest\\.json)",
       "headers": [
         {
@@ -54,7 +63,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|_vercel/|sw\\.js|manifest\\.json|version\\.json).*)",
+      "source": "/((?!api/|assets/|_vercel/|sw\\.js|manifest\\.json|version\\.json|school-logo\\.png).*)",
       "destination": "/index.html"
     }
   ]

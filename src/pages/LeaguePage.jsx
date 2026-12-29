@@ -1,15 +1,14 @@
 // File: src/pages/LeaguePage.jsx
 // Version 9.0: 拆分為 features/league/ 結構（子元件與純函式各自獨立、可測試）
 
-import React, { useRef, useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Handshake } from 'lucide-react';
-import { toPng } from 'html-to-image';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 import { getHkTodayStr } from '../utils/helpers';
 
-import TournamentBracket from '../components/TournamentBracket';
+const TournamentBracket = lazy(() => import('../components/TournamentBracket'));
 
 // 拆分後的子元件與純函式（見 features/league/）
 import { StandingsTable, StatusPill } from '../features/league/components/StandingsTable';
@@ -1075,6 +1074,7 @@ export default function LeaguePage({
       }
       setIsRenderingPoster(true);
       try {
+          const { toPng } = await import('html-to-image');
           const dataUrl = await toPng(posterRef.current, {
               pixelRatio: 2,
               backgroundColor: '#ffffff',
@@ -1315,14 +1315,22 @@ export default function LeaguePage({
                                   <button onClick={() => handleDeleteCollection('group', groupName, 'bracket')} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"><Trash2 size={18}/></button>
                               )}
                           </div>
-                          <TournamentBracket 
-                              bracketMatches={groupedKOMatches[groupName]} 
-                              students={students} 
-                              role={role} 
-                              onMatchClick={role === 'admin' ? (match => match.isTeamMatch ? setActiveTeamMatchForLineup(match) : handleScoreUpdateIntercept(match)) : null} 
-                              liveMatches={liveBracketMatches} 
-                              onStartLiveBroadcast={(match) => { setActiveLeagueMatch(match); setShowUmpirePanel(true); }}
-                          />
+                          <Suspense
+                              fallback={
+                                  <div className="p-10 text-center text-sm font-bold text-slate-400">
+                                      載入淘汰賽簽表引擎中...
+                                  </div>
+                              }
+                          >
+                              <TournamentBracket 
+                                  bracketMatches={groupedKOMatches[groupName]} 
+                                  students={students} 
+                                  role={role} 
+                                  onMatchClick={role === 'admin' ? (match => match.isTeamMatch ? setActiveTeamMatchForLineup(match) : handleScoreUpdateIntercept(match)) : null} 
+                                  liveMatches={liveBracketMatches} 
+                                  onStartLiveBroadcast={(match) => { setActiveLeagueMatch(match); setShowUmpirePanel(true); }}
+                              />
+                          </Suspense>
                       </div>
                   ))}
               </div>

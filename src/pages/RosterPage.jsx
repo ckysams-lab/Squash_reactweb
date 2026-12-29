@@ -29,10 +29,8 @@ async function commitInChunks(db, ops) {
 
 export default function RosterPage({
   students = [],
-  filteredStudents = [],
+  rankedStudents = [],
   birthYearStats = {},
-  selectedYearFilter,
-  setSelectedYearFilter,
   uniqueTrainingClasses = [],
   setViewingStudent,
   handleManualAward,
@@ -49,6 +47,7 @@ export default function RosterPage({
   const { toast } = useFeedback();
 
   const [rosterSearch, setRosterSearch] = useState('');
+  const [selectedYearFilter, setSelectedYearFilter] = useState('ALL');
   const [selectedClassFilter, setSelectedClassFilter] = useState('ALL');
   const [showMergeModal, setShowMergeModal] = useState(false);
   const [showBulkAccountModal, setShowBulkAccountModal] = useState(false);
@@ -73,8 +72,14 @@ export default function RosterPage({
 
   const displayedStudents = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
-    return [...filteredStudents]
+    const sourceList = rankedStudents.length > 0 ? rankedStudents : students;
+    return [...sourceList]
       .filter((s) => {
+        if (selectedYearFilter !== 'ALL') {
+          const birthYear = extractBirthYear(s.dob);
+          const matchYear = selectedYearFilter === '未知' ? !birthYear : birthYear === selectedYearFilter;
+          if (!matchYear) return false;
+        }
         if (selectedClassFilter === 'UNASSIGNED') {
           if (parseSquashClasses(s.squashClass).length > 0) return false;
         } else if (selectedClassFilter !== 'ALL') {
@@ -94,7 +99,7 @@ export default function RosterPage({
           Number(a.classNo || 0) - Number(b.classNo || 0) ||
           (a.name || '').localeCompare(b.name || '')
       );
-  }, [filteredStudents, rosterSearch, selectedClassFilter]);
+  }, [rankedStudents, students, rosterSearch, selectedYearFilter, selectedClassFilter]);
 
   const handleMergeDuplicates = async () => {
     if (!db || !appId || duplicateGroups.length === 0) return;
@@ -399,7 +404,7 @@ export default function RosterPage({
             {/* 姓名頭像 */}
             <div className="w-24 h-24 bg-slate-50 rounded-[2rem] flex items-center justify-center text-4xl mb-4 text-slate-300 border-2 border-slate-100 group-hover:bg-blue-600 group-hover:text-white group-hover:border-blue-600 transition-all duration-300 font-black uppercase shadow-inner overflow-hidden">
               {s.photo_url ? (
-                <img src={s.photo_url} alt={s.name} className="w-full h-full object-cover" />
+                <img src={s.photo_url} alt={s.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
               ) : (
                 s.name?.[0]
               )}

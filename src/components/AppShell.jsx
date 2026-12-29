@@ -8,8 +8,9 @@ import {
   Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
+import { DEFAULT_SCHOOL_LOGO_URL } from '../config';
 
-const DEFAULT_LOGO_URL = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
+const DEFAULT_LOGO_URL = DEFAULT_SCHOOL_LOGO_URL;
 
 export function SchoolLogo({ size = 28, className = '', systemConfig }) {
   const [error, setError] = useState(false);

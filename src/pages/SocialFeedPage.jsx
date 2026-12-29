@@ -9,6 +9,8 @@ export default function SocialFeedPage({
     role,
     currentUserInfo,
     feedPosts,
+    hasMoreFeedPosts = false,
+    onLoadMoreFeed,
     setShowCreatePostModal,
     handleLikePost,
     handleAddComment
@@ -66,7 +68,7 @@ export default function SocialFeedPage({
                                 <div className="flex items-center gap-4 mb-6">
                                     <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center text-xl font-black text-slate-400 shadow-inner">
                                         {post.authorPhotoUrl ? (
-                                            <img src={post.authorPhotoUrl} alt="author" className="w-full h-full rounded-full object-cover"/>
+                                            <img src={post.authorPhotoUrl} alt="author" loading="lazy" decoding="async" className="w-full h-full rounded-full object-cover"/>
                                         ) : (
                                             post.authorName?.[0] || '?'
                                         )}
@@ -90,7 +92,7 @@ export default function SocialFeedPage({
                                 {/* 貼文附圖 (如果有的話) */}
                                 {post.imageUrl && (
                                     <div className="mb-6 rounded-2xl overflow-hidden border border-slate-100 shadow-sm max-h-[500px]">
-                                        <img src={post.imageUrl} alt="Post attachment" className="w-full h-full object-cover" />
+                                        <img src={post.imageUrl} alt="Post attachment" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                     </div>
                                 )}
 
@@ -152,6 +154,18 @@ export default function SocialFeedPage({
                             </Card>
                         );
                     })
+                )}
+
+                {hasMoreFeedPosts && onLoadMoreFeed && (
+                    <div className="flex justify-center pt-2">
+                        <button
+                            type="button"
+                            onClick={onLoadMoreFeed}
+                            className="px-6 py-3 rounded-full bg-white border border-slate-200 text-slate-600 text-sm font-black shadow-sm hover:bg-slate-50 hover:border-blue-300 hover:text-blue-600 transition-all"
+                        >
+                            載入更多動態
+                        </button>
+                    </div>
                 )}
             </div>
         </div>

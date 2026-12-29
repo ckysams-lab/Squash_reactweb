@@ -214,8 +214,6 @@ export default function AwardsPage({
   role,
   awards = [],
   students = [],
-  awardsViewMode,
-  setAwardsViewMode,
   setShowAddAwardModal,
   onEditAward,
   setShowPlayerCard,
@@ -224,6 +222,7 @@ export default function AwardsPage({
   const { toast } = useFeedback();
 
   // --- 智能篩選與搜尋 ---
+  const [awardsViewMode, setAwardsViewMode] = useState('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterYear, setFilterYear] = useState('ALL');
   const [filterMedal, setFilterMedal] = useState('ALL');

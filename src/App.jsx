@@ -12,7 +12,7 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 
 import { ACHIEVEMENT_DATA, BADGE_DATA } from './constants/data';
-import { APP_VERSION } from './config';
+import { APP_VERSION, DEFAULT_SCHOOL_LOGO_URL } from './config';
 import { log } from './utils/logger';
 import { db, firebaseConfig, createUserWithEmailAndPassword } from './firebase';
 import { FeedbackProvider, useFeedback } from './context/FeedbackContext';
@@ -30,7 +30,7 @@ import {
 import { flushOfflineAttendanceQueue } from './features/attendance/offlineSync';
 import { isStudentInTrainingClass, parseSquashClasses, formatSquashClasses, extractBirthYear } from './features/classes/model';
 import {
-  getAcademicYear, getHkTodayStr, readCSVFile, compressImage, parseCsvRow
+  getAcademicYear, readCSVFile, compressImage, parseCsvRow
 } from './utils/helpers';
 
 import AppShell from './components/AppShell';
@@ -83,19 +83,23 @@ function MainApp() {
   const location = useLocation();
 
   const {
-    students, competitions, monthlyStars, leagueMatches, attendanceLogs,
-    schedules, awards, achievements,
-    assessments, tacticalShots, playerJournals, feedPosts, trophies, alumni,
-    trainingClasses, schoolStudents
-  } = useFirebaseData(location.pathname);
+    user, role, appId, currentUserInfo, setCurrentUserInfo, syncStudentProfile,
+    loading, showLoginModal, handleLogin, handleLogout
+  } = useAuthSession({ toast, navigate });
 
   const {
-    user, role, appId, currentUserInfo, setCurrentUserInfo,
-    loading, showLoginModal, handleLogin, handleLogout
-  } = useAuthSession({ students, toast, navigate });
+    students, competitions, monthlyStars, leagueMatches, attendanceLogs,
+    schedules, awards, achievements,
+    assessments, tacticalShots, playerJournals,
+    feedPosts, hasMoreFeedPosts, loadMoreFeedPosts,
+    trophies, alumni, trainingClasses, schoolStudents, seasonArchives
+  } = useFirebaseData(location.pathname, { user, role, appId });
+
+  useEffect(() => {
+    syncStudentProfile(students);
+  }, [syncStudentProfile, students]);
 
   const [liveMatches, setLiveMatches] = useState([]);
-  const [seasonArchives, setSeasonArchives] = useState([]);
   const [systemConfig, setSystemConfig] = useState({ announcements: [], theme: 'default', schoolLogo: null });
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -176,27 +180,13 @@ function MainApp() {
   const [selectedFeaturedBadges, setSelectedFeaturedBadges] = useState([]);
 
   const [selectedTournament, setSelectedTournament] = useState('');
-  const [awardsViewMode, setAwardsViewMode] = useState('grid');
-
   const [importEncoding, setImportEncoding] = useState('AUTO');
-  const [selectedClassFilter, setSelectedClassFilter] = useState('ALL');
-  const [attendanceClassFilter, setAttendanceClassFilter] = useState('ALL');
-  const [selectedYearFilter, setSelectedYearFilter] = useState('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
-
-  const [newAssessment, setNewAssessment] = useState({
-    studentId: '', date: getHkTodayStr(), situps: '', shuttleRun: '', enduranceRun: '',
-    gripStrength: '', flexibility: '', fhDrive: '', bhDrive: '', fhVolley: '', bhVolley: '', notes: ''
-  });
 
   useEffect(() => {
     const storedVersion = localStorage.getItem('app_version');
     if (storedVersion !== CURRENT_VERSION) {
       log(`[System] Detected new version: ${CURRENT_VERSION}. Updating version marker...`);
       localStorage.setItem('app_version', CURRENT_VERSION);
-      if ('caches' in window) {
-        caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
-      }
     }
   }, []);
 
@@ -206,8 +196,7 @@ function MainApp() {
   }, [systemConfig?.theme]);
 
   useEffect(() => {
-    const defaultLogoUrl = 'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
-    const logoUrl = systemConfig?.schoolLogo || defaultLogoUrl;
+    const logoUrl = systemConfig?.schoolLogo || DEFAULT_SCHOOL_LOGO_URL;
     try {
       const link = document.querySelector("link[rel~='icon']") || document.createElement('link');
       link.type = 'image/png';
@@ -245,15 +234,6 @@ function MainApp() {
           liveMatchesRef,
           (snap) => setLiveMatches(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
           (e) => console.error('Live matches err', e)
-        )
-      );
-
-      const archivesRef = collection(db, 'artifacts', appId, 'public', 'data', 'season_archives');
-      listeners.push(
-        onSnapshot(
-          archivesRef,
-          (snap) => setSeasonArchives(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-          (e) => console.error('Archives err', e)
         )
       );
 
@@ -356,53 +336,6 @@ function MainApp() {
 
     return { thisMonthTrainings, daysToNextMatch, awardsThisYear };
   }, [schedules, competitions, awards]);
-
-  const handleSaveAssessment = useCallback(async () => {
-    const {
-      studentId, date, notes = '', situps = 0, shuttleRun = 0, enduranceRun = 0,
-      gripStrength = 0, flexibility = 0, fhDrive = 0, bhDrive = 0, fhVolley = 0, bhVolley = 0,
-      rankT1 = '', rankT2 = '', rankT3 = '', hoursT1 = '', hoursT2 = '', hoursT3 = ''
-    } = newAssessment;
-    if (!studentId || !date) {
-      toast.warning('請選擇學員並填寫評估日期！');
-      return;
-    }
-    setIsUpdating(true);
-    try {
-      const cleanDataToSave = {
-        studentId,
-        date,
-        notes: notes || '',
-        situps: Number(situps) || 0,
-        shuttleRun: Number(shuttleRun) || 0,
-        enduranceRun: Number(enduranceRun) || 0,
-        gripStrength: Number(gripStrength) || 0,
-        flexibility: Number(flexibility) || 0,
-        fhDrive: Number(fhDrive) || 0,
-        bhDrive: Number(bhDrive) || 0,
-        fhVolley: Number(fhVolley) || 0,
-        bhVolley: Number(bhVolley) || 0,
-        rankT1: String(rankT1 || ''),
-        rankT2: String(rankT2 || ''),
-        rankT3: String(rankT3 || ''),
-        hoursT1: String(hoursT1 || ''),
-        hoursT2: String(hoursT2 || ''),
-        hoursT3: String(hoursT3 || ''),
-        timestamp: serverTimestamp(),
-      };
-      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'assessments'), cleanDataToSave);
-      toast.success('綜合能力評估儲存成功！');
-      setNewAssessment({
-        studentId: '', date: new Date().toISOString().split('T')[0], situps: '', shuttleRun: '', enduranceRun: '',
-        gripStrength: '', flexibility: '', fhDrive: '', bhDrive: '', fhVolley: '', bhVolley: '', notes: '',
-        rankT1: '', rankT2: '', rankT3: '', hoursT1: '', hoursT2: '', hoursT3: ''
-      });
-    } catch (e) {
-      console.error('Failed to save assessment:', e);
-      toast.error(`儲存失敗：${e.message}`);
-    }
-    setIsUpdating(false);
-  }, [newAssessment, appId, toast]);
 
   const handleAddJournalEntry = useCallback(async (studentId, content) => {
     if (!content.trim()) return;
@@ -627,20 +560,6 @@ function MainApp() {
     return stats;
   }, [rankedStudents]);
 
-  const filteredStudents = useMemo(() => {
-    return rankedStudents.filter((s) => {
-      const matchSearch =
-        searchTerm === '' ||
-        (s.name || '').includes(searchTerm) ||
-        (s.class || '').includes(searchTerm.toUpperCase());
-      const birthYear = extractBirthYear(s.dob);
-      const matchYear =
-        selectedYearFilter === 'ALL' ||
-        (selectedYearFilter === '未知' ? !birthYear : birthYear === selectedYearFilter);
-      return matchSearch && matchYear;
-    });
-  }, [rankedStudents, searchTerm, selectedYearFilter]);
-
   const adjustPoints = useCallback(async (id, amount) => {
     if (role !== 'admin' || !user) return;
     setIsUpdating(true);
@@ -777,21 +696,6 @@ function MainApp() {
     const fromStudents = students.flatMap((st) => parseSquashClasses(st.squashClass));
     return ['ALL', ...new Set([...fromConfigured, ...fromSchedules, ...fromStudents])];
   }, [trainingClasses, schedules, students]);
-
-  const calendarEvents = useMemo(() => {
-    const filtered = selectedClassFilter === 'ALL' ? schedules : schedules.filter((s) => s.trainingClass === selectedClassFilter);
-    return filtered.map((s) => {
-      const [year, month, day] = s.date.split('-').map(Number);
-      const startTime = s.time ? s.time.split(':').map(Number) : [16, 0];
-      const endTime = [startTime[0] + 2, startTime[1] || 0];
-      return {
-        title: `[${s.trainingClass}] ${s.time || ''}`,
-        start: new Date(year, month - 1, day, startTime[0], startTime[1] || 0),
-        end: new Date(year, month - 1, day, endTime[0], endTime[1]),
-        resource: s,
-      };
-    });
-  }, [schedules, selectedClassFilter]);
 
   const tournamentList = useMemo(() => {
     if (leagueMatches.length === 0) return [];
@@ -994,11 +898,12 @@ function MainApp() {
   const tournamentStandings = useMemo(() => {
     if (!filteredMatches || filteredMatches.length === 0) return {};
     const standingsData = {};
+    const studentMap = new Map((students || []).map((s) => [s.id, s]));
 
     const getOrCreateStanding = (playerId, playerName, groupKey) => {
       if (!standingsData[groupKey]) standingsData[groupKey] = {};
       if (!standingsData[groupKey][playerId]) {
-        const student = students?.find((s) => s.id === playerId);
+        const student = studentMap.get(playerId);
         standingsData[groupKey][playerId] = {
           id: playerId,
           name: student ? student.name : (playerName || '外部選手'),
@@ -1356,24 +1261,24 @@ function MainApp() {
                   )
                 }
               />
-              <Route path="/feed" element={<SocialFeedPage role={role} currentUserInfo={currentUserInfo} feedPosts={feedPosts} setShowCreatePostModal={setShowCreatePostModal} handleLikePost={handleLikePost} handleAddComment={handleAddComment} />} />
+              <Route path="/feed" element={<SocialFeedPage role={role} currentUserInfo={currentUserInfo} feedPosts={feedPosts} hasMoreFeedPosts={hasMoreFeedPosts} onLoadMoreFeed={loadMoreFeedPosts} setShowCreatePostModal={setShowCreatePostModal} handleLikePost={handleLikePost} handleAddComment={handleAddComment} />} />
               <Route path="/wall-of-fame" element={<WallOfFamePage role={role} trophies={trophies} alumni={alumni} db={db} appId={appId} />} />
               <Route path="/monthly-stars" element={<MonthlyStarsPage monthlyStarsData={monthlyStars} />} />
-              <Route path="/rankings" element={<RankingPage role={role} rankedStudents={rankedStudents} filteredStudents={filteredStudents} searchTerm={searchTerm} setSearchTerm={setSearchTerm} setShowPlayerCard={setShowPlayerCard} adjustPoints={adjustPoints} deleteItem={deleteItem} leagueMatches={leagueMatches} />} />
+              <Route path="/rankings" element={<RankingPage role={role} rankedStudents={rankedStudents} setShowPlayerCard={setShowPlayerCard} adjustPoints={adjustPoints} deleteItem={deleteItem} leagueMatches={leagueMatches} />} />
               <Route path="/league" element={<LeaguePage role={role} currentUserInfo={currentUserInfo} setShowTacticalBoard={setShowTacticalBoard} setShowUmpirePanel={setShowUmpirePanel} setActiveLeagueMatch={setActiveLeagueMatch} setShowTournamentModal={setShowTournamentModal} selectedTournament={selectedTournament} setSelectedTournament={setSelectedTournament} tournamentList={tournamentList} leagueMatches={leagueMatches} myTournamentStats={myTournamentStats} myUpcomingMatches={myUpcomingMatches} groupedMatches={groupedMatches} tournamentStandings={tournamentStandings} handleCheerMatch={handleCheerMatch} handleUpdateLeagueMatchScore={handleUpdateLeagueMatchScore} handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} schoolLogo={systemConfig.schoolLogo} students={students} db={db} appId={appId} />} />
               <Route path="/tactics" element={<TacticalAcademyPage role={role} currentUserInfo={currentUserInfo} db={db} appId={appId} students={students} tacticalShots={tacticalShots} />} />
-              <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} awardsViewMode={awardsViewMode} setAwardsViewMode={setAwardsViewMode} setShowAddAwardModal={() => { setEditingAward(null); setShowAddAwardModal(true); }} onEditAward={(award) => setEditingAward(award)} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
+              <Route path="/awards" element={<AwardsPage role={role} awards={awards} students={students} setShowAddAwardModal={() => { setEditingAward(null); setShowAddAwardModal(true); }} onEditAward={(award) => setEditingAward(award)} deleteItem={deleteItem} setShowPlayerCard={setShowPlayerCard} />} />
               <Route path="/season-archives" element={<SeasonArchivesPage archives={seasonArchives} handleArchiveSeason={handleArchiveSeason} role={role} deleteItem={deleteItem} />} />
-              <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} students={students} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} selectedClassFilter={selectedClassFilter} setSelectedClassFilter={setSelectedClassFilter} calendarEvents={calendarEvents} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
+              <Route path="/schedules" element={<CalendarPage role={role} currentUserInfo={currentUserInfo} students={students} schedules={schedules} uniqueTrainingClasses={uniqueTrainingClasses} handleCSVImportSchedules={handleCSVImportSchedules} deleteItem={deleteItem} appId={appId} />} />
               <Route path="/competitions" element={<CompetitionsPage role={role} currentUserInfo={currentUserInfo} students={students} competitions={competitions} generateCompetitionRoster={generateCompetitionRoster} deleteItem={deleteItem} systemConfig={systemConfig} db={db} appId={appId} />} />
 
               <Route path="/dashboard" element={role === 'admin' ? <DashboardPage dashboardStats={dashboardStats} assessments={assessments} students={students} competitions={competitions} schedules={schedules} attendanceLogs={attendanceLogs} awards={awards} /> : <Navigate to="/" />} />
-              <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} newAssessment={newAssessment} setNewAssessment={setNewAssessment} handleSaveAssessment={handleSaveAssessment} isUpdating={isUpdating} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/assessments" element={role === 'admin' ? <AssessmentsPage students={students} assessments={assessments} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/monthly-stars" element={role === 'admin' ? <MonthlyStarsAdminPage students={students} monthlyStars={monthlyStars} systemConfig={systemConfig} db={db} appId={appId} /> : <Navigate to="/" />} />
-              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} filteredStudents={filteredStudents} birthYearStats={birthYearStats} selectedYearFilter={selectedYearFilter} setSelectedYearFilter={setSelectedYearFilter} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} permissions={permissions} systemConfig={systemConfig} /> : <Navigate to="/" />} />
+              <Route path="/admin/students" element={role === 'admin' ? <RosterPage students={students} rankedStudents={rankedStudents} birthYearStats={birthYearStats} uniqueTrainingClasses={uniqueTrainingClasses} setViewingStudent={setViewingStudent} handleManualAward={handleManualAward} handleUpdateSquashClass={handleUpdateSquashClass} setEditingStudent={setEditingStudent} deleteItem={deleteItem} setShowAddPlayerModal={setShowAddPlayerModal} db={db} appId={appId} permissions={permissions} systemConfig={systemConfig} /> : <Navigate to="/" />} />
               <Route path="/admin/training-classes" element={role === 'admin' ? <TrainingClassesPage students={students} schoolStudents={schoolStudents} trainingClasses={trainingClasses} schedules={schedules} importEncoding={importEncoding} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/parent-center" element={role === 'admin' ? <ParentCenterPage students={students} schedules={schedules} competitions={competitions} attendanceLogs={attendanceLogs} leagueMatches={leagueMatches} achievements={achievements} playerJournals={playerJournals} assessments={assessments} /> : <Navigate to="/" />} />
-              <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} attendanceClassFilter={attendanceClassFilter} setAttendanceClassFilter={setAttendanceClassFilter} db={db} appId={appId} /> : <Navigate to="/" />} />
+              <Route path="/admin/attendance" element={role === 'admin' ? <AttendancePage students={students} schedules={schedules} attendanceLogs={attendanceLogs} uniqueTrainingClasses={uniqueTrainingClasses} db={db} appId={appId} /> : <Navigate to="/" />} />
               <Route path="/admin/financial" element={role === 'admin' && permissions.canViewFinance ? <FinancialPage appId={appId} /> : <Navigate to="/dashboard" />} />
               <Route path="/admin/settings" element={role === 'admin' && permissions.canManageSettings ? <SettingsPage systemConfig={systemConfig} setSystemConfig={setSystemConfig} importEncoding={importEncoding} setImportEncoding={setImportEncoding} handleSeasonReset={handleSeasonReset} setIsUpdating={setIsUpdating} db={db} appId={appId} students={students} /> : <Navigate to="/dashboard" />} />
             </Routes>

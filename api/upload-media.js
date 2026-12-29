@@ -20,17 +20,28 @@ function getFirebaseApiKey() {
   return process.env.FIREBASE_API_KEY || '';
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function verifyFirebaseUser(idToken) {
   const apiKey = getFirebaseApiKey();
   if (!apiKey || !idToken) return null;
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken }),
-    }
+    },
+    8000
   );
   if (!res.ok) return null;
   const json = await res.json();
@@ -102,18 +113,22 @@ export default async function handler(req, res) {
     const safeName = sanitizeBaseName(body.fileName || folder);
     const pathname = `bcklas/${folder}/${safeName}-${Date.now()}.${ext}`;
 
-    // 3. 上傳至香港區 Vercel Blob CDN
-    const uploadRes = await fetch(`https://blob.vercel-storage.com/${pathname}`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${blobToken}`,
-        'x-api-version': '7',
-        'x-content-type': contentType,
-        'x-add-random-suffix': '1',
-        'x-cache-control-max-age': '31536000',
+    // 3. 上傳至香港區 Vercel Blob CDN（加入逾時保護避免函式長掛）
+    const uploadRes = await fetchWithTimeout(
+      `https://blob.vercel-storage.com/${pathname}`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${blobToken}`,
+          'x-api-version': '7',
+          'x-content-type': contentType,
+          'x-add-random-suffix': '1',
+          'x-cache-control-max-age': '31536000',
+        },
+        body: buffer,
       },
-      body: buffer,
-    });
+      15000
+    );
 
     if (!uploadRes.ok) {
       const errText = await uploadRes.text().catch(() => '');

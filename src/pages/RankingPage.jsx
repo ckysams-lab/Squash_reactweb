@@ -13,9 +13,6 @@ import { useFeedback } from '../context/FeedbackContext';
 export default function RankingPage({
   role,
   rankedStudents = [],
-  filteredStudents = [],
-  searchTerm,
-  setSearchTerm,
   setShowPlayerCard,
   deleteItem,
   adjustPoints,
@@ -23,7 +20,8 @@ export default function RankingPage({
 }) {
   const { toast, confirmDialog, promptDialog } = useFeedback();
 
-  // --- 新增：性別與訓練班快速分組篩選 ---
+  // --- 頁面專屬搜尋與分組篩選（下放至本頁避免打字時重繪整個 AppShell）---
+  const [searchTerm, setSearchTerm] = useState('');
   const [genderFilter, setGenderFilter] = useState('ALL'); // 'ALL' | 'M' | 'F'
   const [classFilter, setClassFilter] = useState('ALL');
 
@@ -106,9 +104,14 @@ export default function RankingPage({
     return map;
   }, [rankedStudents, leagueMatches]);
 
-  // 套用性別與訓練班篩選後的排行榜
+  // 套用搜尋、性別與訓練班篩選後的排行榜
   const displayStudents = useMemo(() => {
-    return (filteredStudents || []).filter((s) => {
+    const q = searchTerm.trim();
+    const qUpper = q.toUpperCase();
+    return (rankedStudents || []).filter((s) => {
+      if (q && !(s.name || '').includes(q) && !(s.class || '').toUpperCase().includes(qUpper)) {
+        return false;
+      }
       if (genderFilter !== 'ALL') {
         const g = String(s.gender || '').toUpperCase();
         if (genderFilter === 'M' && g !== 'M' && g !== '男') return false;
@@ -119,7 +122,7 @@ export default function RankingPage({
       }
       return true;
     });
-  }, [filteredStudents, genderFilter, classFilter, role]);
+  }, [rankedStudents, searchTerm, genderFilter, classFilter, role]);
 
   // 頒獎台依目前分組（未搜尋時）動態呈現該組前三名
   const podiumStudents = useMemo(() => {
@@ -420,7 +423,7 @@ export default function RankingPage({
                         }`}
                       >
                         {s.photo_url ? (
-                          <img src={s.photo_url} alt={s.name} className="w-full h-full object-cover" />
+                          <img src={s.photo_url} alt={s.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         ) : (
                           <span className={accentText}>{s.name?.[0]}</span>
                         )}
@@ -680,7 +683,7 @@ export default function RankingPage({
                         <div className="flex items-center gap-3.5">
                           <div className="w-12 h-12 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200 flex shrink-0 items-center justify-center text-lg font-black text-slate-500 border-2 border-white shadow-sm group-hover:ring-2 group-hover:ring-blue-400 transition-all">
                             {s.photo_url ? (
-                              <img src={s.photo_url} alt={s.name} className="w-full h-full object-cover" />
+                              <img src={s.photo_url} alt={s.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             ) : (
                               s.name?.[0]
                             )}

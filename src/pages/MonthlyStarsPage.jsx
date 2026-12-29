@@ -66,12 +66,16 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                                     src={winner.fullBodyPhotoUrl}
                                     alt=""
                                     aria-hidden="true"
+                                    loading="lazy"
+                                    decoding="async"
                                     className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none"
                                 />
                             )}
                             <img
                                 src={winner.fullBodyPhotoUrl}
                                 alt={winner.studentName}
+                                loading="lazy"
+                                decoding="async"
                                 className={`relative z-10 w-full h-full transition-transform duration-700 group-hover:scale-[1.03] ${
                                     (winner.photoFit || 'contain') === 'contain' ? 'object-contain' : 'object-cover'
                                 }`}

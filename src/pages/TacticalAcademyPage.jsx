@@ -9,8 +9,8 @@ import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimest
 import { auth } from '../firebase';
 import { PageHeader, Card } from '../components/ui.jsx';
 import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
-import SquashAiDuelArena from '../components/SquashAiDuelArena';
 
+const SquashAiDuelArena = lazy(() => import('../components/SquashAiDuelArena'));
 const SquashSwingAnalyzer = lazy(() => import('../components/SquashSwingAnalyzer'));
 const MatchHawkEyeAnalyzer = lazy(() => import('../components/MatchHawkEyeAnalyzer'));
 import { useFeedback } from '../context/FeedbackContext';
@@ -705,7 +705,15 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
           />
         </Suspense>
       ) : academyMode === 'ai_duel' ? (
-        <SquashAiDuelArena />
+        <Suspense
+          fallback={
+            <div className="p-10 text-center text-sm font-bold text-slate-400">
+              載入 AI 實戰對弈場中...
+            </div>
+          }
+        >
+          <SquashAiDuelArena />
+        </Suspense>
       ) : academyMode === 'referee' ? (
         /* ===== WSF 裁判判罰動畫模擬器（Let / Stroke / No Let 大挑戰） ===== */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

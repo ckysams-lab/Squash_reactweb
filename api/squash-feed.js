@@ -38,21 +38,24 @@ async function fetchHkSquashFeed() {
     'https://www.hksquash.org.hk/public/index.php/tournaments/list/type/1/status/2.html',
   ];
 
-  const collected = [];
-  let anySucceeded = false;
-
-  for (const url of candidates) {
-    try {
+  const results = await Promise.allSettled(
+    candidates.map(async (url) => {
       const raw = await fetchWithTimeout(url, 8500);
-      anySucceeded = true;
-      const items = parseHkSquashTournaments(raw, {
+      return parseHkSquashTournaments(raw, {
         source: 'hksquash',
         sourceLabel: 'HK Squash 港壁總',
         baseUrl: url,
       });
-      collected.push(...items);
-    } catch {
-      // 單一狀態頁逾時時繼續抓另一個狀態頁
+    })
+  );
+
+  const collected = [];
+  let anySucceeded = false;
+
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      anySucceeded = true;
+      collected.push(...result.value);
     }
   }
 

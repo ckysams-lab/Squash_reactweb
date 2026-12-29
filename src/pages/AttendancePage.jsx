@@ -30,14 +30,13 @@ export default function AttendancePage({
   schedules = [],
   attendanceLogs = [],
   uniqueTrainingClasses = ['ALL'],
-  attendanceClassFilter,
-  setAttendanceClassFilter,
   db,
   appId,
 }) {
   const { toast, confirmDialog } = useFeedback();
   const todayStr = getHkTodayStr();
 
+  const [attendanceClassFilter, setAttendanceClassFilter] = useState('ALL');
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [selectedSessionId, setSelectedSessionId] = useState('AUTO');
   const [viewMode, setViewMode] = useState('grid');

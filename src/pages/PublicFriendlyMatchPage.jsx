@@ -2,12 +2,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { toPng } from 'html-to-image';
 import {
   Trophy, Calendar, MapPin, Radio, Download, Copy, Loader2, Star, ArrowLeft, ShieldCheck
 } from 'lucide-react';
 import { db } from '../firebase';
-import { APP_ID } from '../config';
+import { APP_ID, DEFAULT_SCHOOL_LOGO_URL } from '../config';
 import {
   computeFriendlyTieSummary,
   buildFriendlyPublicUrl,
@@ -15,8 +14,7 @@ import {
 } from '../features/friendly/model';
 import { useFeedback } from '../context/FeedbackContext';
 
-const DEFAULT_LOGO_URL =
-  'https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png';
+const DEFAULT_LOGO_URL = DEFAULT_SCHOOL_LOGO_URL;
 
 export default function PublicFriendlyMatchPage() {
   const { matchId } = useParams();
@@ -93,6 +91,7 @@ export default function PublicFriendlyMatchPage() {
     if (!posterRef.current || isExporting) return;
     setIsExporting(true);
     try {
+      const { toPng } = await import('html-to-image');
       const dataUrl = await toPng(posterRef.current, {
         cacheBust: true,
         pixelRatio: 2.5,

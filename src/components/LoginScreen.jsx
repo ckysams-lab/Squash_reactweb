@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { Lock, Mail, User, Hash, ArrowRight } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
+import { DEFAULT_SCHOOL_LOGO_URL } from '../config';
 
 export default function LoginScreen({ onLogin, systemConfig }) {
     const branding = resolveBranding(systemConfig);
@@ -28,8 +29,7 @@ export default function LoginScreen({ onLogin, systemConfig }) {
     };
 
     const Logo = ({ size = 72 }) => {
-        const defaultLogoUrl = "https://cdn.jsdelivr.net/gh/ckysams-lab/Squash_reactweb@56552b6e92b3e5d025c5971640eeb4e5b1973e13/image%20(1).png";
-        const logoUrl = systemConfig?.schoolLogo || defaultLogoUrl;
+        const logoUrl = systemConfig?.schoolLogo || DEFAULT_SCHOOL_LOGO_URL;
         return (
             <div className="relative inline-flex items-center justify-center">
                 <div className="absolute -inset-3 bg-[#D4AF37]/20 blur-2xl rounded-full pointer-events-none" />

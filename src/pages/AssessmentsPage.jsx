@@ -14,17 +14,80 @@ import {
     buildBenchmarkLeaderboard,
 } from '../features/fitness/benchmarks';
 
+const createEmptyAssessment = () => ({
+    studentId: '',
+    date: getHkTodayStr(),
+    situps: '',
+    shuttleRun: '',
+    enduranceRun: '',
+    gripStrength: '',
+    flexibility: '',
+    fhDrive: '',
+    bhDrive: '',
+    fhVolley: '',
+    bhVolley: '',
+    notes: '',
+    rankT1: '',
+    rankT2: '',
+    rankT3: '',
+    hoursT1: '',
+    hoursT2: '',
+    hoursT3: '',
+});
+
 export default function AssessmentsPage({
     students = [],
     assessments,
-    newAssessment,
-    setNewAssessment,
-    handleSaveAssessment,
-    isUpdating,
     db = null,
     appId = '',
 }) {
     const { toast } = useFeedback();
+    const [newAssessment, setNewAssessment] = useState(createEmptyAssessment);
+    const [isUpdating, setIsUpdating] = useState(false);
+
+    const handleSaveAssessment = async () => {
+        const {
+            studentId, date, notes = '', situps = 0, shuttleRun = 0, enduranceRun = 0,
+            gripStrength = 0, flexibility = 0, fhDrive = 0, bhDrive = 0, fhVolley = 0, bhVolley = 0,
+            rankT1 = '', rankT2 = '', rankT3 = '', hoursT1 = '', hoursT2 = '', hoursT3 = ''
+        } = newAssessment;
+        if (!studentId || !date) {
+            toast.warning('請選擇學員並填寫評估日期！');
+            return;
+        }
+        setIsUpdating(true);
+        try {
+            const cleanDataToSave = {
+                studentId,
+                date,
+                notes: notes || '',
+                situps: Number(situps) || 0,
+                shuttleRun: Number(shuttleRun) || 0,
+                enduranceRun: Number(enduranceRun) || 0,
+                gripStrength: Number(gripStrength) || 0,
+                flexibility: Number(flexibility) || 0,
+                fhDrive: Number(fhDrive) || 0,
+                bhDrive: Number(bhDrive) || 0,
+                fhVolley: Number(fhVolley) || 0,
+                bhVolley: Number(bhVolley) || 0,
+                rankT1: String(rankT1 || ''),
+                rankT2: String(rankT2 || ''),
+                rankT3: String(rankT3 || ''),
+                hoursT1: String(hoursT1 || ''),
+                hoursT2: String(hoursT2 || ''),
+                hoursT3: String(hoursT3 || ''),
+                timestamp: serverTimestamp(),
+            };
+            await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'assessments'), cleanDataToSave);
+            toast.success('綜合能力評估儲存成功！');
+            setNewAssessment(createEmptyAssessment());
+        } catch (e) {
+            console.error('Failed to save assessment:', e);
+            toast.error(`儲存失敗：${e.message}`);
+        } finally {
+            setIsUpdating(false);
+        }
+    };
     const [activeTab, setActiveTab] = useState('comprehensive'); // 'comprehensive' | 'fitness' | 'batch'
     const [fitnessRecords, setFitnessRecords] = useState([]);
     const [selectedMetricId, setSelectedMetricId] = useState(FITNESS_BENCHMARKS[0].id);

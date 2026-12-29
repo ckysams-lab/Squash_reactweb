@@ -6,8 +6,8 @@ import {
     Calendar as CalendarIcon, Clock, MapPin, Upload, Filter, ChevronDown,
     Trash2, User, CheckCircle2, AlertCircle, X, Copy
 } from 'lucide-react';
-import { Calendar, momentLocalizer } from 'react-big-calendar';
-import moment from 'moment';
+import { Calendar, dayjsLocalizer } from 'react-big-calendar';
+import dayjs from 'dayjs';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import { doc, updateDoc } from 'firebase/firestore';
 
@@ -20,7 +20,7 @@ import { isStudentInTrainingClass } from '../features/classes/model';
 import { getHkTodayStr } from '../utils/helpers';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
-const localizer = momentLocalizer(moment);
+const localizer = dayjsLocalizer(dayjs);
 
 export default function CalendarPage({
     role,
@@ -28,9 +28,6 @@ export default function CalendarPage({
     students = [],
     schedules = [],
     uniqueTrainingClasses,
-    selectedClassFilter,
-    setSelectedClassFilter,
-    calendarEvents,
     handleCSVImportSchedules,
     deleteItem,
     appId = APP_ID
@@ -38,6 +35,22 @@ export default function CalendarPage({
     const navigate = useNavigate();
     const { toast, promptDialog } = useFeedback();
     const [selectedScheduleId, setSelectedScheduleId] = useState(null);
+    const [selectedClassFilter, setSelectedClassFilter] = useState('ALL');
+
+    const calendarEvents = useMemo(() => {
+        const filtered = selectedClassFilter === 'ALL' ? schedules : schedules.filter((s) => s.trainingClass === selectedClassFilter);
+        return filtered.map((s) => {
+            const [year, month, day] = s.date.split('-').map(Number);
+            const startTime = s.time ? s.time.split(':').map(Number) : [16, 0];
+            const endTime = [startTime[0] + 2, startTime[1] || 0];
+            return {
+                title: `[${s.trainingClass}] ${s.time || ''}`,
+                start: new Date(year, month - 1, day, startTime[0], startTime[1] || 0),
+                end: new Date(year, month - 1, day, endTime[0], endTime[1]),
+                resource: s,
+            };
+        });
+    }, [schedules, selectedClassFilter]);
 
     // 始終由即時 schedules 陣列取得最新資料（讓學員點擊報名/請假後立即反映於畫面）
     const activeSchedule = useMemo(
