@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Activity, AlertTriangle, Archive, Award, Bell, BellRing, Calendar as CalendarIcon, ChevronRight,
-  ClipboardCheck, Clock, CloudUpload, Crown, DollarSign, Download,
+  ClipboardCheck, CloudUpload, Crown, DollarSign, Download,
   Layers, LayoutDashboard, LayoutGrid, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
   Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
@@ -37,12 +37,14 @@ function NavButton({ to, setSidebarOpen, icon, children }) {
 
   return (
     <button
+      type="button"
+      aria-current={isActive ? 'page' : undefined}
       onClick={() => {
         navigate(to);
         setSidebarOpen(false);
       }}
-      className={`relative w-full flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-150 text-left text-[13px] ${
-        isActive ? 'font-bold shadow-2xs' : 'font-medium hover:bg-slate-100/80'
+      className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-lg transition-colors duration-150 text-left text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/25 ${
+        isActive ? 'font-semibold' : 'font-medium hover:bg-slate-100/80'
       }`}
       style={
         isActive
@@ -55,11 +57,11 @@ function NavButton({ to, setSidebarOpen, icon, children }) {
     >
       {isActive && (
         <span
-          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full"
+          className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full"
           style={{ backgroundColor: 'var(--theme-gold, #C9A227)' }}
         />
       )}
-      <span className={`shrink-0 ${isActive ? 'text-[#B8901E]' : 'opacity-70'}`}>{icon}</span>
+      <span className={`shrink-0 ${isActive ? 'text-[#B8901E]' : 'text-slate-400'}`}>{icon}</span>
       <span className="truncate">{children}</span>
     </button>
   );
@@ -229,22 +231,23 @@ export default function AppShell({
         } md:translate-x-0`}
       >
         <div className="px-4 py-4 h-full flex flex-col" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}>
-          {/* 品牌標頭（校徽＋冠軍金邊框） */}
-          <div className="flex items-center justify-between gap-2.5 px-2 pb-4 mb-3 border-b" style={{ borderColor: 'var(--theme-border)' }}>
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white p-1.5 ring-1 ring-[#D4AF37]/60 shadow-xs flex items-center justify-center shrink-0">
-                <SchoolLogo size={28} systemConfig={systemConfig} />
+          {/* 品牌標頭（簡潔校徽與隊名） */}
+          <div className="flex items-center justify-between gap-2.5 px-2 pb-3.5 mb-3 border-b" style={{ borderColor: 'var(--theme-border)' }}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-white p-1 border border-slate-200/90 flex items-center justify-center shrink-0">
+                <SchoolLogo size={26} systemConfig={systemConfig} />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm font-black tracking-tight text-[#0B1B3A] truncate">{branding.clubName}</h2>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-[#B8901E] truncate">
+                <h2 className="text-[13px] font-bold tracking-tight text-[#0B1B3A] truncate">{branding.clubName}</h2>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400 truncate">
                   {branding.clubSubtitle} · v{version}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={() => setSidebarOpen(false)}
-              className="md:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="md:hidden min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               aria-label="關閉選單"
             >
               <X size={18} />
@@ -252,10 +255,10 @@ export default function AppShell({
           </div>
 
           {/* 導覽選單 */}
-          <nav className="space-y-0.5 flex-1 overflow-y-auto pr-0.5">
+          <nav className="space-y-0.5 flex-1 overflow-y-auto pr-0.5" aria-label="主導覽選單">
             {(role === 'admin' || role === 'student') && (
               <>
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] px-3 pt-1 pb-1.5 text-[#B8901E]">
+                <div className="text-[11px] font-semibold tracking-wide px-3 pt-1 pb-1.5 text-slate-400">
                   校隊專區
                 </div>
                 {role === 'student' && (
@@ -277,7 +280,7 @@ export default function AppShell({
             {role === 'admin' && (
               <>
                 <div
-                  className="text-[10px] font-bold uppercase tracking-[0.14em] mt-4 mb-1.5 px-3 pt-4 border-t text-[#B8901E]"
+                  className="text-[11px] font-semibold tracking-wide mt-4 mb-1.5 px-3 pt-3.5 border-t text-slate-400"
                   style={{ borderColor: 'var(--theme-border)' }}
                 >
                   教練管理
@@ -302,25 +305,26 @@ export default function AppShell({
           {/* 底部身份與登出 */}
           <div className="pt-3 mt-3 border-t flex items-center justify-between gap-2 px-1" style={{ borderColor: 'var(--theme-border)' }}>
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-[#0B1B3A] ring-1 ring-[#D4AF37]/50 flex items-center justify-center text-[#F3D98B] shrink-0">
-                {role === 'admin' ? <ShieldCheck size={15} /> : <User size={15} />}
+              <div className="w-8 h-8 rounded-full bg-[#0B1B3A] flex items-center justify-center text-[#F3D98B] shrink-0">
+                {role === 'admin' ? <ShieldCheck size={14} /> : <User size={14} />}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#0B1B3A] truncate">
+                <p className="text-xs font-semibold text-[#0B1B3A] truncate">
                   {role === 'admin' ? (staffProfile?.name || permissions.roleLabel || '校隊教練') : (currentUserInfo?.name || '學員')}
                 </p>
-                <p className="text-[10px] text-slate-400 truncate">
+                <p className="text-[11px] text-slate-400 truncate">
                   {role === 'admin' ? (permissions.roleBadge || 'Owner 完整權限') : (currentUserInfo?.class || '現役隊員')}
                 </p>
               </div>
             </div>
             <button
+              type="button"
               onClick={handleLogout}
-              className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0"
               title="登出系統"
               aria-label="登出系統"
             >
-              <LogOut size={16} />
+              <LogOut size={15} />
             </button>
           </div>
         </div>
@@ -328,34 +332,34 @@ export default function AppShell({
 
       {/* 主內容區 */}
       <main className="flex-1 h-screen overflow-y-auto relative min-w-0" style={{ backgroundColor: 'var(--theme-bg)' }}>
-        {/* 頂部冠軍金細線 + 輕薄 56px 麵包屑頂欄 */}
-        <div className="h-[2.5px] w-full gold-accent-line sticky top-0 z-50" />
+        {/* 簡潔 56px 麵包屑頂欄 */}
         <header
-          className="h-14 px-4 sm:px-6 lg:px-8 sticky top-[2.5px] backdrop-blur-md z-40 border-b flex items-center justify-between gap-3 shadow-[0_1px_12px_rgba(11,27,58,0.04)]"
+          className="h-14 px-4 sm:px-6 lg:px-8 sticky top-0 backdrop-blur-md z-40 border-b flex items-center justify-between gap-3"
           style={{ backgroundColor: 'var(--theme-header-bg)', borderColor: 'var(--theme-border)' }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
-              className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0B1B3A] text-[#F3D98B] hover:bg-[#153166] transition-colors shrink-0 shadow-xs"
+              className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white border border-slate-200/90 text-[#0B1B3A] hover:bg-slate-50 transition-colors shrink-0"
               aria-label="開啟選單"
             >
-              <Menu size={19} />
+              <Menu size={18} />
             </button>
             <div className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className="hidden sm:inline font-bold text-[#0B1B3A]/60">{branding.clubName}</span>
-              <ChevronRight size={14} className="hidden sm:inline text-[#C9A227] shrink-0" />
-              <span className="font-black tracking-tight text-[#0B1B3A] truncate">{pageTitle}</span>
+              <span className="hidden sm:inline font-medium text-slate-400">{branding.clubName}</span>
+              <ChevronRight size={14} className="hidden sm:inline text-slate-300 shrink-0" />
+              <span className="font-semibold tracking-tight text-[#0B1B3A] truncate">{pageTitle}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {isOffline && (
-              <div className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
-                <WifiOff size={12} />
+              <div className="flex items-center gap-1.5 text-amber-800 text-xs font-medium bg-amber-50 border border-amber-200/90 px-2.5 py-1.5 rounded-lg">
+                <WifiOff size={13} />
                 <span className="hidden sm:inline">地下室離線</span>
                 {offlineQueueCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded bg-amber-200 text-amber-900 text-[10px] font-black tabular-nums">
+                  <span className="px-1.5 rounded bg-amber-200/90 text-amber-950 text-[10px] font-semibold tabular-nums">
                     {offlineQueueCount}
                   </span>
                 )}
@@ -365,23 +369,29 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={onSyncOfflineQueue}
-                className="flex items-center gap-1.5 text-blue-700 text-xs font-bold bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 text-[#0B1B3A] text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors"
                 title="點擊立即同步地下室離線點名"
               >
-                <CloudUpload size={12} />
+                <CloudUpload size={13} className="text-blue-600" />
                 <span className="hidden sm:inline">同步點名</span>
-                <span className="tabular-nums font-black">{offlineQueueCount}</span>
+                <span className="tabular-nums font-semibold text-blue-600">{offlineQueueCount}</span>
               </button>
+            )}
+            {isUpdating && (
+              <div className="flex items-center gap-1.5 text-slate-500 text-xs font-medium px-2 py-1">
+                <Loader2 size={13} className="animate-spin text-[#0B1B3A]" />
+                <span className="hidden sm:inline">同步中</span>
+              </div>
             )}
             {role === 'admin' && onOpenUrgentAlertModal && (
               <button
                 type="button"
                 onClick={onOpenUrgentAlertModal}
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center gap-1.5 text-rose-700 text-xs font-bold bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 rounded-xl transition-colors"
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center gap-1.5 text-slate-700 text-xs font-medium bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors"
                 title="發送暴雨／颱風／改期緊急推播"
                 aria-label="發送緊急推播"
               >
-                <Megaphone size={14} />
+                <Megaphone size={14} className="text-rose-600" />
                 <span className="hidden sm:inline">緊急推播</span>
               </button>
             )}
@@ -389,18 +399,22 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={requestNotificationPermission}
-                className={`relative min-h-[40px] min-w-[40px] flex items-center justify-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-xl border transition-colors ${
-                  notifPermission === 'granted'
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
+                className="relative min-h-[38px] min-w-[38px] flex items-center justify-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-white text-slate-600 border border-slate-200/90 hover:bg-slate-50 hover:text-slate-900 transition-colors"
                 title={
                   notifPermission === 'granted'
                     ? '已開啟暴雨／改期推播通知'
                     : '點擊開啟手機推播通知（暴雨停課／改期提醒）'
                 }
+                aria-label={notifPermission === 'granted' ? '推播通知已開啟' : '開啟推播通知'}
               >
-                {notifPermission === 'granted' ? <BellRing size={12} /> : <Bell size={12} />}
+                {notifPermission === 'granted' ? (
+                  <>
+                    <BellRing size={14} className="text-emerald-600" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 absolute top-1.5 right-1.5 sm:hidden" />
+                  </>
+                ) : (
+                  <Bell size={14} className="text-slate-500" />
+                )}
                 <span className="hidden lg:inline">{notifPermission === 'granted' ? '推播已開' : '開啟通知'}</span>
               </button>
             )}
@@ -408,23 +422,13 @@ export default function AppShell({
               <button
                 type="button"
                 onClick={handleInstallPwa}
-                className="flex items-center gap-1.5 text-blue-700 text-xs font-semibold bg-blue-50 hover:bg-blue-100 border border-blue-200/80 px-2.5 py-1 rounded-lg transition-colors"
+                className="min-h-[38px] flex items-center gap-1.5 text-slate-700 text-xs font-medium bg-white hover:bg-slate-50 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors"
                 title="安裝至手機或平板主畫面（支援離線開啟）"
               >
-                <Download size={12} />
+                <Download size={13} className="text-[#0B1B3A]" />
                 <span className="hidden sm:inline">安裝 App</span>
               </button>
             )}
-            {isUpdating && (
-              <div className="flex items-center gap-1.5 text-blue-700 text-xs font-medium bg-blue-50 px-2.5 py-1 rounded-lg">
-                <Loader2 size={12} className="animate-spin" />
-                <span className="hidden sm:inline">同步中</span>
-              </div>
-            )}
-            <div className="hidden md:flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100/80 px-2.5 py-1 rounded-lg font-mono">
-              <Clock size={12} className="text-slate-400" />
-              {new Date().toLocaleDateString()}
-            </div>
           </div>
         </header>
 
@@ -499,13 +503,13 @@ export default function AppShell({
         </div>
       </main>
 
-      {/* 手機端原生風格底部 5 大導覽列（皇家金藍配 iPhone Safe Area） */}
+      {/* 手機端原生風格底部 5 大導覽列（克制純白配 iPhone Safe Area） */}
       <nav
         aria-label="手機底部導覽"
-        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-6px_24px_rgba(11,27,58,0.08)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-200/90"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-1">
+        <div className="grid grid-cols-5 h-15 max-w-lg mx-auto px-1">
           {mobilePrimaryTabs.map((item) => {
             const Icon = item.icon;
             const active = !showMobileMoreSheet && location.pathname === item.to;
@@ -513,6 +517,7 @@ export default function AppShell({
               <button
                 key={item.to}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   setShowMobileMoreSheet(false);
                   navigate(item.to);
@@ -521,10 +526,10 @@ export default function AppShell({
                 style={{ color: active ? '#0B1B3A' : '#64748b' }}
               >
                 {active && (
-                  <span className="absolute top-0 w-8 h-[3px] rounded-b-full bg-gradient-to-r from-[#C9A227] via-[#E5C158] to-[#C9A227]" />
+                  <span className="absolute top-0 w-7 h-[2px] rounded-b-full bg-[#C9A227]" />
                 )}
-                <Icon size={19} strokeWidth={active ? 2.4 : 1.9} />
-                <span className={`text-[10px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                <Icon size={19} strokeWidth={active ? 2.2 : 1.75} />
+                <span className={`text-[10px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>
                   {item.label}
                 </span>
               </button>
@@ -539,54 +544,57 @@ export default function AppShell({
             aria-label="展開全部功能選單"
           >
             {isMoreTabActive && (
-              <span className="absolute top-0 w-8 h-[3px] rounded-b-full bg-gradient-to-r from-[#C9A227] via-[#E5C158] to-[#C9A227]" />
+              <span className="absolute top-0 w-7 h-[2px] rounded-b-full bg-[#C9A227]" />
             )}
-            <LayoutGrid size={19} strokeWidth={isMoreTabActive ? 2.4 : 1.9} />
-            <span className={`text-[10px] leading-tight ${isMoreTabActive ? 'font-black' : 'font-semibold'}`}>
+            <LayoutGrid size={19} strokeWidth={isMoreTabActive ? 2.2 : 1.75} />
+            <span className={`text-[10px] leading-tight ${isMoreTabActive ? 'font-semibold' : 'font-medium'}`}>
               更多
             </span>
           </button>
         </div>
       </nav>
 
-      {/* 手機端「全部功能」快速選單面板（皇家深藍標題列＋三欄卡片） */}
+      {/* 手機端「全部功能」原生抽屜面板（與桌面側邊欄視覺統一） */}
       {showMobileMoreSheet && (
         <div
-          className="md:hidden fixed inset-0 z-[55] bg-[#060E20]/65 backdrop-blur-[2px] flex items-end animate-in fade-in duration-150"
+          className="md:hidden fixed inset-0 z-[55] bg-slate-950/45 backdrop-blur-[2px] flex items-end animate-in fade-in duration-150"
           onClick={() => setShowMobileMoreSheet(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="全部功能選單"
         >
           <div
-            className="w-full bg-white rounded-t-3xl shadow-2xl border-t border-[#D4AF37]/40 max-h-[82vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 duration-200"
+            className="w-full bg-white rounded-t-2xl shadow-2xl border-t border-slate-200 max-h-[82vh] flex flex-col overflow-hidden overscroll-contain animate-in slide-in-from-bottom-6 duration-200"
             style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="royal-hero flex items-center justify-between px-5 py-4 shrink-0 border-0 rounded-none">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#D4AF37]/20 ring-1 ring-[#D4AF37]/50 text-[#F3D98B] flex items-center justify-center">
-                  <LayoutGrid size={16} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-white">全部功能與子頁面</h3>
-                  <p className="text-[11px] text-[#F3D98B]/80 font-medium">{branding.clubName} · 一鍵直達</p>
-                </div>
+            {/* 原生頂部拖曳條 */}
+            <div className="flex justify-center pt-2.5 pb-1 shrink-0">
+              <span className="w-9 h-1 rounded-full bg-slate-200" aria-hidden="true" />
+            </div>
+
+            <div className="flex items-center justify-between px-5 py-3 shrink-0 border-b border-slate-100">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-[#0B1B3A]">全部功能</h3>
+                <p className="text-[11px] text-slate-400 font-normal truncate">{branding.clubName}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMobileMoreSheet(false)}
-                className="p-2 rounded-xl bg-white/10 text-white hover:bg-white/20"
+                className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 aria-label="關閉全部功能選單"
               >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="overflow-y-auto px-4 py-4 space-y-5">
+            <div className="overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
               {(role === 'admin' || role === 'student') && (
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1 mb-2.5">
+                  <p className="text-[11px] font-semibold tracking-wide text-slate-400 px-1 mb-2">
                     校隊專區
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {mobileTeamItems.map((item) => {
                       const Icon = item.icon;
                       const active = location.pathname === item.to;
@@ -594,18 +602,19 @@ export default function AppShell({
                         <button
                           key={item.to}
                           type="button"
+                          aria-current={active ? 'page' : undefined}
                           onClick={() => {
                             setShowMobileMoreSheet(false);
                             navigate(item.to);
                           }}
-                          className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border text-center transition-all active:scale-95 ${
+                          className={`flex items-center gap-2.5 py-2.5 px-3 rounded-xl border text-left transition-colors active:scale-[0.99] ${
                             active
-                              ? 'bg-blue-50 border-blue-300 text-blue-700 shadow-xs'
-                              : 'bg-slate-50/80 border-slate-200/70 text-slate-700 hover:bg-slate-100'
+                              ? 'bg-slate-100 border-slate-300/90 text-[#0B1B3A]'
+                              : 'bg-white border-slate-200/70 text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <Icon size={18} strokeWidth={active ? 2.4 : 1.9} />
-                          <span className={`text-[11px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                          <Icon size={16} strokeWidth={active ? 2.2 : 1.8} className={active ? 'text-[#B8901E] shrink-0' : 'text-slate-400 shrink-0'} />
+                          <span className={`text-xs truncate ${active ? 'font-semibold' : 'font-medium'}`}>
                             {item.label}
                           </span>
                         </button>
@@ -617,10 +626,10 @@ export default function AppShell({
 
               {mobileAdminItems.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1 mb-2.5">
+                  <p className="text-[11px] font-semibold tracking-wide text-slate-400 px-1 mb-2">
                     教練管理
                   </p>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {mobileAdminItems.map((item) => {
                       const Icon = item.icon;
                       const active = location.pathname === item.to;
@@ -628,18 +637,19 @@ export default function AppShell({
                         <button
                           key={item.to}
                           type="button"
+                          aria-current={active ? 'page' : undefined}
                           onClick={() => {
                             setShowMobileMoreSheet(false);
                             navigate(item.to);
                           }}
-                          className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border text-center transition-all active:scale-95 ${
+                          className={`flex items-center gap-2.5 py-2.5 px-3 rounded-xl border text-left transition-colors active:scale-[0.99] ${
                             active
-                              ? 'bg-indigo-50 border-indigo-300 text-indigo-700 shadow-xs'
-                              : 'bg-slate-50/80 border-slate-200/70 text-slate-700 hover:bg-slate-100'
+                              ? 'bg-slate-100 border-slate-300/90 text-[#0B1B3A]'
+                              : 'bg-white border-slate-200/70 text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          <Icon size={18} strokeWidth={active ? 2.4 : 1.9} />
-                          <span className={`text-[11px] leading-tight ${active ? 'font-black' : 'font-semibold'}`}>
+                          <Icon size={16} strokeWidth={active ? 2.2 : 1.8} className={active ? 'text-[#B8901E] shrink-0' : 'text-slate-400 shrink-0'} />
+                          <span className={`text-xs truncate ${active ? 'font-semibold' : 'font-medium'}`}>
                             {item.label}
                           </span>
                         </button>
@@ -649,8 +659,8 @@ export default function AppShell({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-500 truncate">
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500 truncate">
                   {role === 'admin'
                     ? (staffProfile?.name || permissions.roleLabel || '校隊教練')
                     : (currentUserInfo?.name || '學員')}
@@ -661,7 +671,7 @@ export default function AppShell({
                     setShowMobileMoreSheet(false);
                     handleLogout();
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-100"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-600 text-xs font-medium hover:bg-rose-50"
                 >
                   <LogOut size={13} /> 登出系統
                 </button>

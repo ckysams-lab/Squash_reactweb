@@ -1,24 +1,24 @@
-// src/components/ui.jsx — 名校校隊典雅金藍設計系統共用元件庫（Royal Navy & Championship Gold）
+// src/components/ui.jsx — 名校校隊克制專業設計系統共用元件庫（Royal Navy & Championship Gold）
 import React from 'react';
 import { Loader2 } from 'lucide-react';
 
 // --- 1. 統一的頁面標題 ---
 export const PageHeader = ({ title, subtitle, icon: Icon, actions }) => (
-  <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-    <div className="flex items-start gap-3.5 min-w-0">
+  <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-slate-200/80">
+    <div className="flex items-start gap-3 min-w-0">
       {Icon && (
-        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0B1B3A] to-[#163168] text-[#F3D98B] ring-1 ring-[#D4AF37]/40 flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-          <Icon size={20} strokeWidth={2.1} />
+        <div className="w-10 h-10 rounded-xl bg-slate-100/90 text-[#0B1B3A] border border-slate-200/80 flex items-center justify-center shrink-0 mt-0.5">
+          <Icon size={18} strokeWidth={2} />
         </div>
       )}
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl sm:text-2xl font-black tracking-tight text-[#0B1B3A] leading-tight truncate">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1B3A] leading-snug truncate">
             {title}
           </h2>
         </div>
         {subtitle && (
-          <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm font-normal text-slate-500 mt-1 leading-relaxed">
             {subtitle}
           </p>
         )}
@@ -31,7 +31,7 @@ export const PageHeader = ({ title, subtitle, icon: Icon, actions }) => (
 // --- 2. 統一的卡片容器 (Card) ---
 export const Card = ({ children, className = '', noPadding = false }) => (
   <div
-    className={`bg-white rounded-2xl border border-slate-200/80 shadow-[0_4px_20px_-6px_rgba(11,27,58,0.06)] overflow-hidden ${
+    className={`bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] overflow-hidden ${
       noPadding ? '' : 'p-5 sm:p-6'
     } ${className}`}
   >
@@ -39,48 +39,51 @@ export const Card = ({ children, className = '', noPadding = false }) => (
   </div>
 );
 
-// --- 3. 統一的主要按鈕 (Primary Button — 皇家深藍配冠軍金細節) ---
-export const PrimaryButton = ({ children, onClick, disabled, loading, icon: Icon, className = '' }) => (
+// --- 3. 統一的主要按鈕 (Primary Button — 純色皇家深藍) ---
+export const PrimaryButton = ({ children, onClick, disabled, loading, icon: Icon, className = '', type = 'button' }) => (
   <button
+    type={type}
     onClick={onClick}
     disabled={disabled || loading}
-    className={`bg-gradient-to-r from-[#0B1B3A] to-[#153166] text-white border border-[#D4AF37]/35 px-5 py-2.5 rounded-xl text-sm font-bold shadow-sm hover:from-[#122952] hover:to-[#1C3D7A] transition-all duration-150 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
+    className={`bg-[#0B1B3A] text-white border border-[#0B1B3A] px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xs hover:bg-[#132954] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/40 focus-visible:ring-offset-2 transition-colors duration-150 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
   >
-    {loading ? <Loader2 size={16} className="animate-spin text-[#F3D98B]" /> : Icon && <Icon size={16} className="text-[#F3D98B]" />}
+    {loading ? <Loader2 size={15} className="animate-spin text-[#F3D98B]" /> : Icon && <Icon size={15} className="text-[#F3D98B]" />}
     {children}
   </button>
 );
 
 // --- 4. 統一的次要按鈕 (Secondary Button) ---
-export const SecondaryButton = ({ children, onClick, disabled, icon: Icon, className = '' }) => (
+export const SecondaryButton = ({ children, onClick, disabled, icon: Icon, className = '', type = 'button' }) => (
   <button
+    type={type}
     onClick={onClick}
     disabled={disabled}
-    className={`bg-white text-[#0B1B3A] border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 hover:border-[#D4AF37]/60 transition-all duration-150 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
+    className={`bg-white text-slate-700 border border-slate-200/90 px-4 py-2.5 rounded-xl text-sm font-medium hover:bg-slate-50 hover:text-[#0B1B3A] hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/25 focus-visible:ring-offset-1 transition-colors duration-150 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
   >
-    {Icon && <Icon size={16} className="text-[#B8901E]" />}
+    {Icon && <Icon size={15} className="text-slate-500" />}
     {children}
   </button>
 );
 
 // --- 5. 統一的危險操作按鈕 (Danger Button) ---
-export const DangerButton = ({ children, onClick, disabled, icon: Icon, className = '' }) => (
+export const DangerButton = ({ children, onClick, disabled, icon: Icon, className = '', type = 'button' }) => (
   <button
+    type={type}
     onClick={onClick}
     disabled={disabled}
-    className={`bg-white text-rose-600 border border-rose-200 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-colors duration-150 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
+    className={`bg-white text-rose-600 border border-rose-200 px-4 py-2.5 rounded-xl text-sm font-medium hover:bg-rose-600 hover:text-white hover:border-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35 focus-visible:ring-offset-1 transition-colors duration-150 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${className}`}
   >
-    {Icon && <Icon size={16} />}
+    {Icon && <Icon size={15} />}
     {children}
   </button>
 );
 
 // --- 6. 路由動態載入骨架過渡元件 (PageLoader) ---
 export const PageLoader = () => (
-  <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
-    <div className="w-11 h-11 rounded-2xl bg-[#0B1B3A] text-[#F3D98B] flex items-center justify-center shadow-md ring-1 ring-[#D4AF37]/40">
-      <Loader2 size={20} className="animate-spin" />
+  <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400" role="status" aria-live="polite">
+    <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/90 text-[#0B1B3A] flex items-center justify-center shadow-xs">
+      <Loader2 size={18} className="animate-spin" />
     </div>
-    <p className="text-xs font-bold tracking-widest uppercase text-[#0B1B3A]/60">載入頁面中...</p>
+    <p className="text-xs font-medium tracking-wide text-slate-500">載入頁面中…</p>
   </div>
 );

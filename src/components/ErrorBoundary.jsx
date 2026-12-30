@@ -49,18 +49,18 @@ export default class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-bold">
-          <div className="bg-white border border-slate-200 rounded-[2rem] shadow-xl max-w-md w-full p-8 text-center space-y-5">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <AlertTriangle size={34} />
+        <div className="min-h-screen bg-[#f5f6fa] flex items-center justify-center p-6">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-lg max-w-md w-full p-7 text-center space-y-5">
+            <div className="w-12 h-12 mx-auto rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center">
+              <AlertTriangle size={24} />
             </div>
             <div>
-              <h2 className="text-2xl font-black text-slate-800">畫面載入發生意外</h2>
-              <p className="text-sm text-slate-500 mt-2">
+              <h2 className="text-xl font-bold text-[#0B1B3A]">畫面載入發生意外</h2>
+              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
                 系統已自動攔截異常，您的資料庫內容安全無虞。請點擊下方按鈕重新載入頁面。
               </p>
               {this.state.errorMessage && (
-                <p className="mt-3 text-[11px] font-mono bg-slate-100 text-slate-500 p-3 rounded-xl break-all">
+                <p className="mt-3 text-[11px] font-mono bg-slate-50 border border-slate-200/80 text-slate-500 p-3 rounded-xl break-all">
                   {this.state.errorMessage}
                 </p>
               )}
@@ -68,9 +68,9 @@ export default class ErrorBoundary extends React.Component {
             <button
               type="button"
               onClick={this.handleReload}
-              className="w-full py-3.5 px-6 bg-blue-600 text-white rounded-2xl font-black text-sm hover:bg-blue-700 shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
+              className="w-full py-3 px-5 bg-[#0B1B3A] text-white rounded-xl font-semibold text-sm hover:bg-[#132954] shadow-xs flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
             >
-              <RotateCcw size={16} /> 重新載入系統
+              <RotateCcw size={15} /> 重新載入系統
             </button>
           </div>
         </div>
