@@ -1,6 +1,6 @@
 // src/pages/SettingsPage.jsx (Version 4.0 - White-Label Branding Studio + Multi-Coach RBAC Staff Directory)
 
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import {
   ImageIcon, Trash2, History, Save, Settings2, GraduationCap, Download, Database,
   Loader2, Palette, ShieldCheck, UserPlus, Check, X as XIcon, Users, KeyRound
@@ -9,8 +9,9 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, doc, setDoc, getDocs } from 'firebase/firestore';
 import { firebaseConfig } from '../firebase';
-import SchoolYearPromotionModal from '../components/SchoolYearPromotionModal';
 import HomeBanner from '../components/HomeBanner';
+
+const SchoolYearPromotionModal = lazy(() => import('../components/SchoolYearPromotionModal'));
 import { PageHeader, Card, PrimaryButton, DangerButton } from '../components/ui';
 import { useFeedback } from '../context/FeedbackContext';
 import {
@@ -663,13 +664,15 @@ export default function SettingsPage({
       </div>
 
       {showPromotionModal && (
-        <SchoolYearPromotionModal
-          students={students}
-          importEncoding={importEncoding}
-          db={db}
-          appId={appId}
-          onClose={() => setShowPromotionModal(false)}
-        />
+        <Suspense fallback={null}>
+          <SchoolYearPromotionModal
+            students={students}
+            importEncoding={importEncoding}
+            db={db}
+            appId={appId}
+            onClose={() => setShowPromotionModal(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -4,7 +4,7 @@
 import React, { useRef, useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Handshake } from 'lucide-react';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
-import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 import { getHkTodayStr } from '../utils/helpers';
 
@@ -20,8 +20,11 @@ import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreM
 import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
-import { VenueTvBoardModal } from '../features/league/components/VenueTvBoardModal';
 import { InterSchoolFriendlyTab } from '../features/friendly/components/InterSchoolFriendlyTab';
+
+const VenueTvBoardModal = lazy(() =>
+  import('../features/league/components/VenueTvBoardModal').then((m) => ({ default: m.VenueTvBoardModal }))
+);
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
   createEmptyRubbers, addMins, getEarliestCourt, getMaxTime,
@@ -33,7 +36,7 @@ import {
 export default function LeaguePage({
   role, currentUserInfo, setShowTacticalBoard, setShowUmpirePanel,
   setActiveLeagueMatch, setShowTournamentModal, selectedTournament, 
-  setSelectedTournament, tournamentList, leagueMatches, myTournamentStats,
+  setSelectedTournament, tournamentList, leagueMatches, liveMatches = [], myTournamentStats,
   myUpcomingMatches, handleCheerMatch, 
   handleUpdateLeagueMatchScore, handleEditLeagueMatch, deleteItem, schoolLogo,
   students, db, appId 
@@ -55,17 +58,8 @@ export default function LeaguePage({
   const [matchToOverride, setMatchToOverride] = useState(null);
   const [overrideScores, setOverrideScores] = useState({ s1: 0, s2: 0, details: '' });
 
-  const [liveBracketMatches, setLiveBracketMatches] = useState([]);
-
-  useEffect(() => {
-      if (!db || !appId) return;
-      const q = collection(db, 'artifacts', appId, 'public', 'data', 'live_matches');
-      const unsub = onSnapshot(q, (snap) => {
-          const liveData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          setLiveBracketMatches(liveData);
-      });
-      return () => unsub();
-  }, [db, appId]);
+  // 複用 App.jsx 的 liveMatches，避免重複開啟第二條 live_matches onSnapshot 連線
+  const liveBracketMatches = liveMatches;
 
   const [viewMode, setViewMode] = useState('league'); // 'league' | 'bracket' | 'orderOfPlay'
   const [proScoreMatch, setProScoreMatch] = useState(null);
@@ -1720,13 +1714,17 @@ export default function LeaguePage({
               />
           </div>
       )}
-      <VenueTvBoardModal
-        open={venueTvOpen}
-        onClose={() => setVenueTvOpen(false)}
-        tournamentName={viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament || '壁球聯賽')}
-        matches={activeScopeMatches}
-        liveMatches={liveBracketMatches}
-      />
+      {venueTvOpen && (
+        <Suspense fallback={null}>
+          <VenueTvBoardModal
+            open={venueTvOpen}
+            onClose={() => setVenueTvOpen(false)}
+            tournamentName={viewMode === 'league' ? selectedTournament : (selectedBracket || selectedTournament || '壁球聯賽')}
+            matches={activeScopeMatches}
+            liveMatches={liveBracketMatches}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import {
     X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, MapPin,
     CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell, ClipboardCheck
 } from 'lucide-react';
-import { collection, onSnapshot, doc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, updateDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import PlayerDashboard from '../components/PlayerDashboard';
 import KidQuestBoard from '../components/KidQuestBoard';
 import HomeBanner from '../components/HomeBanner';
@@ -79,7 +79,11 @@ export default function MyDashboardPage({
 
     useEffect(() => {
         if (!db || !appId || !currentUid) return undefined;
-        const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments');
+        const colRef = query(
+            collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments'),
+            orderBy('createdAtMs', 'desc'),
+            limit(40)
+        );
         const unsub = onSnapshot(
             colRef,
             (snap) => {

@@ -5,7 +5,7 @@ import {
   Sparkles, PlayCircle, Plus, Save, Undo2, Trash2, BookOpen, Wand2, Loader2,
   Scale, CheckCircle2, XCircle, Trophy, RotateCcw, Flame, Bot, ClipboardCheck, Send, Activity, Radar
 } from 'lucide-react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { auth } from '../firebase';
 import { PageHeader, Card } from '../components/ui.jsx';
 import SquashTacticsSimulator from '../components/SquashTacticsSimulator';
@@ -125,7 +125,11 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
   // 訂閱教練指派的戰術功課清單
   useEffect(() => {
     if (!db || !appId) return undefined;
-    const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments');
+    const colRef = query(
+      collection(db, 'artifacts', appId, 'public', 'data', 'tactical_assignments'),
+      orderBy('createdAtMs', 'desc'),
+      limit(40)
+    );
     const unsub = onSnapshot(
       colRef,
       (snap) => {

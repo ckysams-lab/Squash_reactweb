@@ -82,7 +82,7 @@ const FullScoreSheetPanel = ({ pointLog, p1Name, p2Name }) => {
 };
 // 👆 -------------------------------------------------------- 👆
 
-export default function LiveScoreboardDisplay({ liveMatches, TrophyIcon, rankedStudents = [] }) {
+function LiveScoreboardDisplay({ liveMatches, TrophyIcon, rankedStudents = [] }) {
     const [isFullscreen, setIsFullscreen] = useState(false);
 
     if (!liveMatches || !Array.isArray(liveMatches)) return null;
@@ -288,3 +288,5 @@ export default function LiveScoreboardDisplay({ liveMatches, TrophyIcon, rankedS
         </div>
     );
 }
+
+export default React.memo(LiveScoreboardDisplay);

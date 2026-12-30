@@ -258,6 +258,7 @@ export default function HomeBanner({
             <img
               src={banner.imageDataUrl}
               alt={banner.title || banner.fileName || '首頁橫額'}
+              fetchPriority="high"
               decoding="async"
               className={`w-full block ${getBannerAspectClass(banner.aspectMode)}`}
             />

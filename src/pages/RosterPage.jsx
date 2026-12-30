@@ -1,6 +1,6 @@
 // src/pages/RosterPage.jsx (Version 4.0 - Search, Class Filter & Safe Duplicate Merge)
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Filter, ChevronDown, ArrowRight, Search, AlertTriangle, GitMerge,
@@ -16,7 +16,8 @@ import {
 } from '../features/classes/model';
 import { useFeedback } from '../context/FeedbackContext';
 import { PageHeader, Card } from '../components/ui.jsx';
-import BulkAccountModal from '../components/BulkAccountModal';
+
+const BulkAccountModal = lazy(() => import('../components/BulkAccountModal'));
 
 async function commitInChunks(db, ops) {
   const CHUNK_SIZE = 380;
@@ -474,14 +475,16 @@ export default function RosterPage({
 
       {/* 重複隊員預覽與一鍵合併 Modal */}
       {showBulkAccountModal && (
-        <BulkAccountModal
+        <Suspense fallback={null}>
+          <BulkAccountModal
           students={students}
           availableClasses={availableClasses}
           db={db}
           appId={appId}
           systemConfig={systemConfig}
           onClose={() => setShowBulkAccountModal(false)}
-        />
+          />
+        </Suspense>
       )}
 
       {showMergeModal && (

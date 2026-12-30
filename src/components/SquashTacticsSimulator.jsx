@@ -1,6 +1,6 @@
 // src/components/SquashTacticsSimulator.jsx — v4.0 世界級 Three.js WebGL 3D 玻璃球場戰術工作站（360° 自由運鏡 + 球評畫筆 + 影片匯出 + 熱區疊加 + 決策測驗）
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import {
   Play, Pause, RotateCcw, SkipBack, SkipForward, Repeat, Sparkles, Crosshair,
   Radar, Brain, Maximize2, Minimize2, CheckCircle2, XCircle, FlipHorizontal2,
@@ -25,8 +25,7 @@ import {
   computeBallZ,
   buildDense3DBallTrail,
 } from '../features/tactics/projection3d';
-import SquashCourt3DCanvas from './SquashCourt3DCanvas';
-import { exportPatternToVideo } from '../features/tactics/videoExport';
+const SquashCourt3DCanvas = lazy(() => import('./SquashCourt3DCanvas'));
 import { useFeedback } from '../context/FeedbackContext';
 
 const STEP_DURATION_MS = 1900;
@@ -271,6 +270,7 @@ export default function SquashTacticsSimulator({
     setIsExportingVideo(true);
     toast.info('正在錄製戰術動畫短片，請稍候約 3–5 秒...');
     try {
+      const { exportPatternToVideo } = await import('../features/tactics/videoExport');
       await exportPatternToVideo({
         pattern: effectivePattern,
         is3D: use3D,
@@ -363,31 +363,39 @@ export default function SquashTacticsSimulator({
 
     return (
       <div className="relative w-full">
-        <SquashCourt3DCanvas
-          courtSkin={courtSkin}
-          p1={frame.p1}
-          p2={frame.p2}
-          ball={steps.length > 0 && !quizAwaiting ? { x: frame.ball.x, y: frame.ball.y, z: ballZ } : null}
-          ballTrail={trail3D}
-          trailColor={activeShotMeta.color}
-          openZone={showRadar && !quizAwaiting ? tDom.openZone : null}
-          conflictPoint={mappedConflict}
-          heatmapZones={mappedHeatmaps}
-          quizOptions={quizAwaiting ? effectivePattern?.quiz?.options || [] : []}
-          p1Path={previewP1Path.length >= 2 ? previewP1Path : (frame.step?.p1Path || [])}
-          p2Path={previewP2Path.length >= 2 ? previewP2Path : (frame.step?.p2Path || [])}
-          pathDrawMode={!drawEnabled ? pathDrawMode : null}
-          onPlayerPathDrawn={onPlayerPathDrawn}
-          hitter={frame.step?.hitter ?? 1}
-          shotType={physicsShotType || 'drive'}
-          progress={progress}
-          outcome={frame.step?.outcome || 'normal'}
-          isPlaying={isPlaying && !quizAwaiting}
-          interactive={interactive && !drawEnabled}
-          onFloorClick={onCourtClick}
-          onQuizOptionClick={handleChooseQuizOption}
-          heightClass={fullscreenView ? 'h-[440px] sm:h-[520px]' : compact ? 'h-[300px]' : 'h-[370px] sm:h-[430px]'}
-        />
+        <Suspense
+          fallback={
+            <div className="flex items-center justify-center rounded-2xl bg-slate-950/90 text-slate-400 text-xs font-bold h-[370px] sm:h-[430px]">
+              載入 3D 玻璃球場引擎中...
+            </div>
+          }
+        >
+          <SquashCourt3DCanvas
+            courtSkin={courtSkin}
+            p1={frame.p1}
+            p2={frame.p2}
+            ball={steps.length > 0 && !quizAwaiting ? { x: frame.ball.x, y: frame.ball.y, z: ballZ } : null}
+            ballTrail={trail3D}
+            trailColor={activeShotMeta.color}
+            openZone={showRadar && !quizAwaiting ? tDom.openZone : null}
+            conflictPoint={mappedConflict}
+            heatmapZones={mappedHeatmaps}
+            quizOptions={quizAwaiting ? effectivePattern?.quiz?.options || [] : []}
+            p1Path={previewP1Path.length >= 2 ? previewP1Path : (frame.step?.p1Path || [])}
+            p2Path={previewP2Path.length >= 2 ? previewP2Path : (frame.step?.p2Path || [])}
+            pathDrawMode={!drawEnabled ? pathDrawMode : null}
+            onPlayerPathDrawn={onPlayerPathDrawn}
+            hitter={frame.step?.hitter ?? 1}
+            shotType={physicsShotType || 'drive'}
+            progress={progress}
+            outcome={frame.step?.outcome || 'normal'}
+            isPlaying={isPlaying && !quizAwaiting}
+            interactive={interactive && !drawEnabled}
+            onFloorClick={onCourtClick}
+            onQuizOptionClick={handleChooseQuizOption}
+            heightClass={fullscreenView ? 'h-[440px] sm:h-[520px]' : compact ? 'h-[300px]' : 'h-[370px] sm:h-[430px]'}
+          />
+        </Suspense>
 
         {/* 球評即時手繪疊層（啟用畫筆時可直接於 3D 球場畫面畫線講解） */}
         {showTelestratorOverlay && (
