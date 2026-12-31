@@ -41,18 +41,26 @@ export async function uploadMediaDataUrl(dataUrl, { folder = 'general', fileName
       return { url: dataUrl, uploaded: false, provider: 'inline-fallback' };
     }
 
-    const res = await fetch('/api/upload-media', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({
-        dataUrl,
-        folder: sanitizeUploadFolder(folder),
-        fileName,
-      }),
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+    let res;
+    try {
+      res = await fetch('/api/upload-media', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          dataUrl,
+          folder: sanitizeUploadFolder(folder),
+          fileName,
+        }),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
 
     if (!res.ok) {
       return { url: dataUrl, uploaded: false, provider: 'inline-fallback' };

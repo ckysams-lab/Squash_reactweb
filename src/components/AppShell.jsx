@@ -1,14 +1,16 @@
-// src/components/AppShell.jsx — 專業 SaaS 側邊導覽列（256px）與輕薄 56px 麵包屑頂欄
-import React, { useState, useEffect } from 'react';
+// src/components/AppShell.jsx — 專業 SaaS 側邊導覽列（256px）、輕薄 56px 麵包屑頂欄與全站 Ctrl+K 快速搜尋
+import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Activity, AlertTriangle, Archive, Award, Bell, BellRing, Calendar as CalendarIcon, ChevronRight,
   ClipboardCheck, CloudUpload, Crown, DollarSign, Download,
   Layers, LayoutDashboard, LayoutGrid, Loader2, LogOut, Mail, Megaphone, Menu, MessageSquare,
-  Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
+  Search, Settings2, Share, ShieldCheck, Smartphone, Star, Swords, Trophy, User, UserCheck, Users, WifiOff, X
 } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
 import { DEFAULT_SCHOOL_LOGO_URL } from '../config';
+
+const CommandPaletteModal = lazy(() => import('./CommandPaletteModal'));
 
 const DEFAULT_LOGO_URL = DEFAULT_SCHOOL_LOGO_URL;
 
@@ -109,6 +111,8 @@ export default function AppShell({
   onOpenUrgentAlertModal,
   offlineQueueCount = 0,
   onSyncOfflineQueue,
+  students = [],
+  onSelectStudent,
   children,
 }) {
   const navigate = useNavigate();
@@ -120,6 +124,7 @@ export default function AppShell({
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
   const [showIosInstallGuide, setShowIosInstallGuide] = useState(false);
   const [showMobileMoreSheet, setShowMobileMoreSheet] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
 
   const mobilePrimaryTabs =
     role === 'student'
@@ -186,15 +191,29 @@ export default function AppShell({
       e.preventDefault();
       setDeferredInstallPrompt(e);
     };
+    const onGlobalKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((prev) => !prev);
+      }
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('keydown', onGlobalKeyDown);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('keydown', onGlobalKeyDown);
     };
   }, []);
+
+  const commandNavItems = useMemo(() => {
+    const team = mobileTeamItems.map((i) => ({ ...i, group: '校隊專區' }));
+    const admin = mobileAdminItems.map((i) => ({ ...i, group: '教練管理' }));
+    return [...team, ...admin];
+  }, [role, permissions.canViewFinance, permissions.canManageSettings]);
 
   const handleInstallPwa = async () => {
     if (deferredInstallPrompt) {
@@ -354,6 +373,19 @@ export default function AppShell({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowCommandPalette(true)}
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center gap-2 text-slate-500 text-xs font-medium bg-white hover:bg-slate-50 hover:text-[#0B1B3A] border border-slate-200/90 px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors"
+              title="快速搜尋頁面或隊員 (Ctrl+K / ⌘K)"
+              aria-label="開啟快速搜尋"
+            >
+              <Search size={14} className="text-slate-400" />
+              <span className="hidden md:inline text-slate-400">快速搜尋…</span>
+              <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 font-mono text-[10px] text-slate-500">
+                ⌘K
+              </kbd>
+            </button>
             {isOffline && (
               <div className="flex items-center gap-1.5 text-amber-800 text-xs font-medium bg-amber-50 border border-amber-200/90 px-2.5 py-1.5 rounded-lg">
                 <WifiOff size={13} />
@@ -679,6 +711,21 @@ export default function AppShell({
             </div>
           </div>
         </div>
+      )}
+
+      {/* 全站快速搜尋指令面板（Ctrl+K / ⌘K，按需延遲載入） */}
+      {showCommandPalette && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            open={showCommandPalette}
+            onClose={() => setShowCommandPalette(false)}
+            role={role}
+            navItems={commandNavItems}
+            students={students}
+            onNavigate={(to) => navigate(to)}
+            onSelectStudent={onSelectStudent}
+          />
+        </Suspense>
       )}
 
       {/* iOS Safari 加入主畫面引導視窗 */}

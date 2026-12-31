@@ -160,12 +160,24 @@ export const compressImage = (file, quality = 0.7) => {
               height = MAX_HEIGHT;
             }
           }
-          canvas.width = width;
-          canvas.height = height;
+          canvas.width = Math.max(1, Math.round(width));
+          canvas.height = Math.max(1, Math.round(height));
           const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          // 優先輸出更輕量的 WebP（約省 30%–45% 體積），不支援時自動回退 JPEG
+          let dataUrl = '';
+          try {
+            const webp = canvas.toDataURL('image/webp', quality);
+            if (webp && webp.startsWith('data:image/webp')) {
+              dataUrl = webp;
+            }
+          } catch {
+            // fallback to jpeg
+          }
+          if (!dataUrl) {
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+          }
           resolve(dataUrl);
         };
       };

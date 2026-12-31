@@ -1145,6 +1145,8 @@ function MainApp() {
         onOpenUrgentAlertModal={() => setShowUrgentAlertModal(true)}
         offlineQueueCount={role === 'admin' ? offlineQueueCount : 0}
         onSyncOfflineQueue={() => handleSyncOfflineQueue(false)}
+        students={role === 'admin' ? students : []}
+        onSelectStudent={role === 'admin' ? setViewingStudent : undefined}
       >
         <LiveScoreboardDisplay liveMatches={liveMatches} TrophyIcon={TrophyIcon} rankedStudents={rankedStudents} />
 
