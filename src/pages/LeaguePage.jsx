@@ -3,26 +3,32 @@
 
 import React, { useRef, useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Handshake, Layers } from 'lucide-react';
-import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
 import { getHkTodayStr } from '../utils/helpers';
 
 const TournamentBracket = lazy(() => import('../components/TournamentBracket'));
+const LeagueStandingsPoster = lazy(() => import('../components/LeagueStandingsPoster'));
 
 // 拆分後的子元件與純函式（見 features/league/）
 import { StandingsTable, StatusPill } from '../features/league/components/StandingsTable';
-import { MatchupCard } from '../features/league/components/MatchupCard';
-import { CompletedMatchRow } from '../features/league/components/CompletedMatchRow';
 import { GroupSection } from '../features/league/components/GroupSection';
-import { TeamLineupModal } from '../features/league/components/TeamLineupModal';
-import { ProMatchScoreModal } from '../features/league/components/ProMatchScoreModal';
-import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard';
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
-import { InterSchoolFriendlyTab } from '../features/friendly/components/InterSchoolFriendlyTab';
 import { parseBoxIndex, buildBoxRoundRobinPayloads } from '../features/league/boxLeague';
 
+const TeamLineupModal = lazy(() =>
+  import('../features/league/components/TeamLineupModal').then((m) => ({ default: m.TeamLineupModal }))
+);
+const ProMatchScoreModal = lazy(() =>
+  import('../features/league/components/ProMatchScoreModal').then((m) => ({ default: m.ProMatchScoreModal }))
+);
+const OrderOfPlayBoard = lazy(() =>
+  import('../features/league/components/OrderOfPlayBoard').then((m) => ({ default: m.OrderOfPlayBoard }))
+);
+const InterSchoolFriendlyTab = lazy(() =>
+  import('../features/friendly/components/InterSchoolFriendlyTab').then((m) => ({ default: m.InterSchoolFriendlyTab }))
+);
 const VenueTvBoardModal = lazy(() =>
   import('../features/league/components/VenueTvBoardModal').then((m) => ({ default: m.VenueTvBoardModal }))
 );
@@ -1107,15 +1113,38 @@ export default function LeaguePage({
       }
   };
 
+  const studentById = useMemo(() => new Map((students || []).map((s) => [s.id, s])), [students]);
+
+  const posterStandings = useMemo(() => {
+      if (!selectedTournament) return [];
+      return Object.values(tournamentStandings || {})
+          .flat()
+          .map((p) => ({ ...p, class: studentById.get(p.id)?.class || p.class || 'EXT' }))
+          .sort((a, b) => (b.leaguePoints - a.leaguePoints) || (b.pointsDiff - a.pointsDiff) || (b.pointsFor - a.pointsFor));
+  }, [selectedTournament, tournamentStandings, studentById]);
+
   const handleDownloadPoster = useCallback(async () => {
-      if (!posterRef.current || isRenderingPoster) return;
+      if (isRenderingPoster) return;
       if (!selectedTournament) {
           toast.warning('請先選擇一個聯賽。');
           return;
       }
       setIsRenderingPoster(true);
       try {
-          const { toPng } = await import('html-to-image');
+          const [{ toPng }] = await Promise.all([
+              import('html-to-image'),
+              import('../components/LeagueStandingsPoster'),
+          ]);
+          // 等待按需掛載的離屏海報完成 DOM 佈局
+          let attempts = 0;
+          while (!posterRef.current && attempts < 25) {
+              await new Promise((r) => setTimeout(r, 40));
+              attempts += 1;
+          }
+          await new Promise((r) => setTimeout(r, 60));
+          if (!posterRef.current) {
+              throw new Error('Poster container failed to mount');
+          }
           const dataUrl = await toPng(posterRef.current, {
               pixelRatio: 2,
               backgroundColor: '#ffffff',
@@ -1138,103 +1167,134 @@ export default function LeaguePage({
 
   return (
     <div className="space-y-0 animate-in fade-in duration-300 relative">
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_6px_24px_-8px_rgba(11,27,58,0.08)] overflow-hidden mb-6">
-        <div className="h-1 w-full gold-accent-line" />
-        <div className="p-5 md:p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-             <div className="w-11 h-11 bg-gradient-to-br from-[#0B1B3A] to-[#163168] text-[#F3D98B] ring-1 ring-[#D4AF37]/45 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"><Medal size={20}/></div>
+      {/* 兩層式商業級聯賽頂欄：上層模式導覽 + 全域工具；下層賽事選擇 + 情境操作 */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] overflow-hidden mb-6">
+        <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+             <div className="w-10 h-10 bg-slate-100 text-[#0B1B3A] border border-slate-200/80 rounded-xl flex items-center justify-center shrink-0 mt-0.5"><Medal size={18}/></div>
              <div>
-               <h3 className="text-xl sm:text-2xl font-black text-[#0B1B3A] tracking-tight">專業賽事與聯賽中心</h3>
-               <p className="text-slate-500 text-xs sm:text-sm mt-0.5 font-medium">積分榜、對戰交叉矩陣、淘汰賽籤表、球場排程與校際友誼賽</p>
+               <h3 className="text-xl sm:text-2xl font-bold text-[#0B1B3A] tracking-tight">專業賽事與聯賽中心</h3>
+               <p className="text-slate-500 text-xs sm:text-sm mt-0.5 font-normal">積分榜、升降級 Box League、淘汰賽籤表、球場排程與校際友誼賽</p>
              </div>
           </div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0 flex-wrap gap-1">
-                <button onClick={() => setViewMode('league')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all ${viewMode === 'league' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 flex-wrap gap-0.5">
+                <button type="button" onClick={() => setViewMode('league')} className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg transition-colors ${viewMode === 'league' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'}`}>
                     日常聯賽榜
                 </button>
-                <button onClick={() => setViewMode('bracket')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'bracket' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-                    <Trophy size={14}/> 大賽管理
+                <button type="button" onClick={() => setViewMode('bracket')} className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg transition-colors flex items-center gap-1.5 ${viewMode === 'bracket' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'}`}>
+                    <Trophy size={13}/> 大賽管理
                 </button>
-                <button onClick={() => setViewMode('orderOfPlay')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'orderOfPlay' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-                    <CalendarDays size={14}/> 球場時間表
+                <button type="button" onClick={() => setViewMode('orderOfPlay')} className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg transition-colors flex items-center gap-1.5 ${viewMode === 'orderOfPlay' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'}`}>
+                    <CalendarDays size={13}/> 球場時間表
                 </button>
-                <button onClick={() => setViewMode('friendly')} className={`min-h-[40px] px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all flex items-center gap-1.5 ${viewMode === 'friendly' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-                    <Handshake size={14}/> 校際友誼賽
+                <button type="button" onClick={() => setViewMode('friendly')} className={`min-h-[38px] px-3 py-1.5 text-xs sm:text-sm rounded-lg transition-colors flex items-center gap-1.5 ${viewMode === 'friendly' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'}`}>
+                    <Handshake size={13}/> 校際友誼賽
                 </button>
             </div>
 
-            {viewMode !== 'friendly' && (
-              <div className="relative shadow-sm rounded-xl">
-                {viewMode === 'league' ? (
-                    <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="appearance-none bg-slate-50 border border-slate-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-slate-700 outline-none cursor-pointer hover:bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all min-w-[220px]">
-                      {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                ) : (
-                    <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="appearance-none bg-amber-50 border border-amber-200 rounded-xl pl-4 pr-10 py-3 text-sm font-black text-amber-700 outline-none cursor-pointer hover:bg-white hover:border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 transition-all min-w-[220px]">
-                      {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
-                    </select>
-                )}
-                <ChevronDown size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none ${viewMode === 'league' ? 'text-slate-400' : 'text-amber-500'}`} />
-              </div>
-            )}
-
             {role === 'admin' && (
-              <>
-                {viewMode !== 'friendly' && (viewMode === 'league' ? selectedTournament : selectedBracket) && (
-                    <button onClick={() => handleDeleteCollection('tournament', viewMode === 'league' ? selectedTournament : selectedBracket, viewMode)} className="p-3 bg-white border border-red-200 text-red-500 rounded-xl hover:bg-red-50 hover:border-red-300 transition-all shadow-sm" title="刪除整個聯賽/大會">
-                        <Trash2 size={18} />
-                    </button>
-                )}
-
-                {viewMode === 'league' && (
-                    <div className="flex flex-wrap gap-2">
-                        {selectedTournament && Object.keys(tournamentStandings).length > 0 && (
-                            <button
-                                onClick={handleDownloadPoster}
-                                disabled={isRenderingPoster}
-                                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors disabled:opacity-50"
-                                title="下載積分榜海報"
-                            >
-                                {isRenderingPoster ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 積分榜海報
-                            </button>
-                        )}
-                        <button onClick={() => {
-                            setNewMatch({ ...newMatch, tournamentName: selectedTournament || '2026 恆常聯賽' });
-                            setShowAddSingleMatch(true);
-                        }} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors">
-                          <Plus size={15} /> 單場友誼賽
-                        </button>
-                        <button onClick={() => {
-                            setDailyLeagueName(selectedTournament || '2025-2026正覺壁球聯賽');
-                            setShowAddDailyLeague(true);
-                        }} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors">
-                          <Trophy size={15} /> 建立一般聯賽
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowBoxLeagueModal(true)}
-                          className="flex items-center gap-1.5 px-4 py-2.5 bg-[#0B1B3A] text-white rounded-xl text-xs sm:text-sm font-semibold hover:bg-[#132954] transition-colors shadow-xs"
-                        >
-                          <Layers size={15} className="text-[#F3D98B]" /> 升降級 Box League
-                        </button>
-                    </div>
-                )}
-
-                {viewMode === 'bracket' && (
-                    <button onClick={() => setShowBracketGenerator(true)} className="flex items-center gap-2 px-4 py-3 bg-amber-500 text-white rounded-xl text-sm font-black hover:bg-amber-600 transition-all shadow-md">
-                      <Trophy size={16} /> 舉辦新大賽
-                    </button>
-                )}
-                <button onClick={setShowTacticalBoard.bind(null, true)} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-semibold hover:bg-slate-800 transition-colors"><Target size={14} /> 戰術板</button>
-                <button onClick={setShowUmpirePanel.bind(null, true)} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700 transition-colors"><Activity size={14} /> 裁判轉播台</button>
-              </>
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setShowTacticalBoard(true)} className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200/90 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors">
+                  <Target size={13} /> 戰術板
+                </button>
+                <button type="button" onClick={() => setShowUmpirePanel(true)} className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white rounded-xl text-xs font-semibold hover:bg-rose-700 transition-colors">
+                  <Activity size={13} /> 裁判轉播台
+                </button>
+              </div>
             )}
           </div>
         </div>
-        </div>
+
+        {/* 下層情境工具列：目前賽事切換與建立操作 */}
+        {viewMode !== 'friendly' && (
+          <div className="px-5 sm:px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 sm:flex-none">
+                {viewMode === 'league' ? (
+                    <select value={selectedTournament} onChange={e => setSelectedTournament(e.target.value)} className="w-full sm:w-auto appearance-none bg-white border border-slate-200/90 rounded-xl pl-3.5 pr-9 py-2 text-xs sm:text-sm font-semibold text-[#0B1B3A] outline-none cursor-pointer hover:border-slate-300 focus:border-[#0B1B3A] transition-colors min-w-[220px]">
+                      {leagueNames.length === 0 ? <option value="">暫無聯賽</option> : leagueNames.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                ) : (
+                    <select value={selectedBracket} onChange={e => setSelectedBracket(e.target.value)} className="w-full sm:w-auto appearance-none bg-white border border-slate-200/90 rounded-xl pl-3.5 pr-9 py-2 text-xs sm:text-sm font-semibold text-[#0B1B3A] outline-none cursor-pointer hover:border-slate-300 focus:border-[#0B1B3A] transition-colors min-w-[220px]">
+                      {bracketNames.length === 0 ? <option value="">暫無大賽</option> : bracketNames.map(t => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                )}
+                <ChevronDown size={15} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" />
+              </div>
+
+              {role === 'admin' && (viewMode === 'league' ? selectedTournament : selectedBracket) && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCollection('tournament', viewMode === 'league' ? selectedTournament : selectedBracket, viewMode)}
+                  className="p-2 bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 rounded-xl transition-colors"
+                  title="刪除整個聯賽或大會"
+                  aria-label="刪除整個聯賽或大會"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+            </div>
+
+            {role === 'admin' && (
+              <div className="flex flex-wrap items-center gap-2">
+                {viewMode === 'league' && (
+                  <>
+                    {selectedTournament && Object.keys(tournamentStandings).length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleDownloadPoster}
+                            disabled={isRenderingPoster}
+                            className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-100 transition-colors disabled:opacity-50"
+                            title="下載積分榜海報"
+                        >
+                            {isRenderingPoster ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} 積分榜海報
+                        </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMatch({ ...newMatch, tournamentName: selectedTournament || '2026 恆常聯賽' });
+                        setShowAddSingleMatch(true);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-100 transition-colors"
+                    >
+                      <Plus size={14} /> 單場友誼賽
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDailyLeagueName(selectedTournament || '2025-2026正覺壁球聯賽');
+                        setShowAddDailyLeague(true);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold hover:bg-slate-100 transition-colors"
+                    >
+                      <Trophy size={14} /> 建立一般聯賽
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBoxLeagueModal(true)}
+                      className="flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1B3A] text-white rounded-xl text-xs font-semibold hover:bg-[#132954] transition-colors shadow-2xs"
+                    >
+                      <Layers size={14} className="text-[#F3D98B]" /> 升降級 Box League
+                    </button>
+                  </>
+                )}
+
+                {viewMode === 'bracket' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBracketGenerator(true)}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-[#0B1B3A] text-white rounded-xl text-xs font-semibold hover:bg-[#132954] transition-colors shadow-2xs"
+                    >
+                      <Trophy size={14} className="text-[#F3D98B]" /> 舉辦新大賽
+                    </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 專業賽事進度儀表板與篩選列 */}
@@ -1256,61 +1316,65 @@ export default function LeaguePage({
       )}
 
       {viewMode === 'friendly' ? (
-        <InterSchoolFriendlyTab
-          db={db}
-          appId={appId}
-          role={role}
-          students={students}
-          schoolLogo={schoolLogo}
-        />
+        <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400 font-medium">載入校際友誼賽專區中...</div>}>
+          <InterSchoolFriendlyTab
+            db={db}
+            appId={appId}
+            role={role}
+            students={students}
+            schoolLogo={schoolLogo}
+          />
+        </Suspense>
       ) : viewMode === 'orderOfPlay' ? (
-        <OrderOfPlayBoard
-          matches={filteredOrderOfPlayMatches}
-          allLeagueMatches={leagueMatches}
-          liveMatches={liveBracketMatches}
-          role={role}
-          onScoreMatch={handleScoreUpdateIntercept}
-          onStartLive={(match) => {
-            setActiveLeagueMatch(match);
-            setShowUmpirePanel(true);
-          }}
-          onEditSchedule={handleEditLeagueMatch}
-          onAutoSchedule={handleAutoScheduleMatches}
-          onToggleCheckIn={handleToggleMatchCheckIn}
-          isScheduling={isUpdatingMatch}
-        />
+        <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400 font-medium">載入球場時間表中...</div>}>
+          <OrderOfPlayBoard
+            matches={filteredOrderOfPlayMatches}
+            allLeagueMatches={leagueMatches}
+            liveMatches={liveBracketMatches}
+            role={role}
+            onScoreMatch={handleScoreUpdateIntercept}
+            onStartLive={(match) => {
+              setActiveLeagueMatch(match);
+              setShowUmpirePanel(true);
+            }}
+            onEditSchedule={handleEditLeagueMatch}
+            onAutoSchedule={handleAutoScheduleMatches}
+            onToggleCheckIn={handleToggleMatchCheckIn}
+            isScheduling={isUpdatingMatch}
+          />
+        </Suspense>
       ) : viewMode === 'bracket' ? (
           currentTournamentMatches.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-24 text-slate-300 bg-white rounded-[2.5rem] border border-slate-100 shadow-sm mt-8">
-                <div className="p-6 bg-slate-50 rounded-full mb-4"><Trophy size={48} strokeWidth={1.5} className="text-slate-300" /></div>
-                <p className="font-black text-slate-400 text-lg">目前大賽無任何紀錄</p>
+              <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white rounded-2xl border border-slate-200/80 shadow-2xs mt-4">
+                <div className="p-4 bg-slate-50 rounded-full mb-3"><Trophy size={36} strokeWidth={1.5} className="text-slate-300" /></div>
+                <p className="font-semibold text-slate-500 text-base">目前大賽無任何紀錄</p>
               </div>
           ) : (
-              <div className="space-y-12 mt-8">
+              <div className="space-y-8 mt-6">
                   {Object.keys(groupedRRMatches).length > 0 && (
-                      <div className="mb-12">
-                          <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+                      <div className="mb-10">
+                          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                               <div className="flex items-center gap-3">
-                                <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Grid className="text-blue-500"/> 小組賽 (Group Stage)</h3>
-                                <div className="flex bg-slate-100 p-1 rounded-xl">
-                                  <button type="button" onClick={() => setRrDisplayMode('standings')} className={`px-3 py-1 rounded-lg text-xs font-black ${rrDisplayMode === 'standings' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>積分榜</button>
-                                  <button type="button" onClick={() => setRrDisplayMode('matrix')} className={`px-3 py-1 rounded-lg text-xs font-black ${rrDisplayMode === 'matrix' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>對戰矩陣</button>
+                                <h3 className="text-xl font-bold text-[#0B1B3A] flex items-center gap-2"><Grid size={18} className="text-[#C9A227]"/> 小組賽 (Group Stage)</h3>
+                                <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                                  <button type="button" onClick={() => setRrDisplayMode('standings')} className={`px-3 py-1 rounded-lg text-xs ${rrDisplayMode === 'standings' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium'}`}>積分榜</button>
+                                  <button type="button" onClick={() => setRrDisplayMode('matrix')} className={`px-3 py-1 rounded-lg text-xs ${rrDisplayMode === 'matrix' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium'}`}>對戰矩陣</button>
                                 </div>
                               </div>
                               {role === 'admin' && (
-                                  <button onClick={handleAdvanceToKnockout} disabled={isUpdatingMatch} className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-amber-400 to-amber-500 text-white rounded-xl text-sm font-black shadow-lg hover:shadow-xl hover:scale-105 transition-all">
-                                      {isUpdatingMatch ? <Loader2 className="animate-spin" size={18}/> : <FastForward size={18}/>} 結算小組賽並生成晉級淘汰賽
+                                  <button type="button" onClick={handleAdvanceToKnockout} disabled={isUpdatingMatch} className="flex items-center gap-2 px-4 py-2.5 bg-[#0B1B3A] hover:bg-[#132954] text-white rounded-xl text-xs sm:text-sm font-semibold shadow-xs transition-colors">
+                                      {isUpdatingMatch ? <Loader2 className="animate-spin" size={16}/> : <FastForward size={16} className="text-[#F3D98B]"/>} 結算小組賽並生成晉級淘汰賽
                                   </button>
                               )}
                           </div>
                           
-                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
                               {Object.keys(groupedRRMatches).map(groupName => (
-                                  <div key={groupName} className="bg-white rounded-[2rem] border border-slate-100 shadow-sm p-6">
+                                  <div key={groupName} className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 sm:p-6">
                                       <div className="flex justify-between items-center mb-4">
-                                          <h4 className="text-lg font-black text-blue-700 bg-blue-50 px-4 py-1.5 rounded-lg border border-blue-100">{groupName}</h4>
+                                          <h4 className="text-base font-bold text-[#0B1B3A] bg-slate-100 px-3.5 py-1 rounded-lg border border-slate-200/80">{groupName}</h4>
                                           {role === 'admin' && (
-                                              <button onClick={() => handleDeleteCollection('group', groupName, 'bracket')} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full"><Trash2 size={16}/></button>
+                                              <button type="button" onClick={() => handleDeleteCollection('group', groupName, 'bracket')} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"><Trash2 size={15}/></button>
                                           )}
                                       </div>
                                       {rrDisplayMode === 'standings' ? (
@@ -1320,28 +1384,28 @@ export default function LeaguePage({
                                       )}
                                       <div className="mt-4 space-y-2 max-h-60 overflow-y-auto custom-scrollbar border-t border-slate-100 pt-4">
                                           {groupedRRMatches[groupName].map(match => (
-                                              <div key={match.id} className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
-                                                  <div className="flex flex-col w-1/3">
-                                                      <span className="text-[10px] text-slate-400 font-bold">{match.date} {match.time}</span>
-                                                      <span className="text-xs font-black text-slate-700">{match.player1Name} vs {match.player2Name}</span>
+                                              <div key={match.id} className="flex justify-between items-center bg-slate-50/80 p-3 rounded-xl border border-slate-200/60">
+                                                  <div className="flex flex-col w-1/2 min-w-0">
+                                                      <span className="text-[10px] text-slate-400 font-medium">{match.date} {match.time}</span>
+                                                      <span className="text-xs font-semibold text-slate-800 truncate">{match.player1Name} vs {match.player2Name}</span>
                                                   </div>
-                                                  <div className="flex items-center gap-3">
+                                                  <div className="flex items-center gap-2">
                                                       {match.status === 'completed' ? (
-                                                          <span className="font-mono font-black text-sm bg-slate-200 px-2 py-1 rounded">{match.score1}:{match.score2}</span>
+                                                          <span className="font-mono font-bold text-xs bg-white border border-slate-200 px-2 py-1 rounded tabular-nums">{match.score1}:{match.score2}</span>
                                                       ) : (
                                                           <StatusPill status={match.status} />
                                                       )}
                                                       {role === 'admin' && match.status !== 'completed' && match.isTeamMatch && (
-                                                          <button onClick={(e) => { e.stopPropagation(); setActiveTeamMatchForLineup(match); }} className="text-blue-500 hover:scale-110 transition-transform"><ClipboardList size={20}/></button>
+                                                          <button type="button" onClick={(e) => { e.stopPropagation(); setActiveTeamMatchForLineup(match); }} className="text-[#0B1B3A] hover:bg-slate-200/60 p-1 rounded"><ClipboardList size={16}/></button>
                                                       )}
                                                       {role === 'admin' && match.status !== 'completed' && !match.isTeamMatch && (
                                                           <>
-                                                            <button onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black hover:bg-blue-700 transition-colors" title="快速登錄逐局比數">登錄</button>
-                                                            <button onClick={(e) => { e.stopPropagation(); setActiveLeagueMatch(match); setShowUmpirePanel(true); }} className="text-red-500 hover:scale-110 transition-transform" title="啟動裁判直播計分板"><PlayCircle size={20}/></button>
+                                                            <button type="button" onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2.5 py-1 rounded-lg bg-[#0B1B3A] text-white text-[11px] font-semibold hover:bg-[#132954] transition-colors" title="快速登錄逐局比數">登錄</button>
+                                                            <button type="button" onClick={(e) => { e.stopPropagation(); setActiveLeagueMatch(match); setShowUmpirePanel(true); }} className="text-rose-600 hover:bg-rose-50 p-1 rounded transition-colors" title="啟動裁判直播計分板"><PlayCircle size={18}/></button>
                                                           </>
                                                       )}
                                                       {role === 'admin' && match.status === 'completed' && !match.isTeamMatch && (
-                                                          <button onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2 py-1 rounded-lg bg-slate-200 text-slate-600 text-[10px] font-black hover:bg-slate-300 transition-colors" title="修改比數">修改</button>
+                                                          <button type="button" onClick={(e) => { e.stopPropagation(); handleScoreUpdateIntercept(match); }} className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 text-[10px] font-semibold hover:bg-slate-100 transition-colors" title="修改比數">修改</button>
                                                       )}
                                                   </div>
                                               </div>
@@ -1354,10 +1418,10 @@ export default function LeaguePage({
                   )}
 
                   {Object.keys(groupedKOMatches).map(groupName => (
-                      <div key={groupName} className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden animate-in zoom-in-95 duration-300 transform-gpu" style={{ willChange: 'transform' }}>
-                          <div className="bg-slate-50 px-8 py-5 border-b border-slate-100 flex items-center justify-between">
-                              <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-                                  <Trophy size={20} className="text-amber-500" /> {groupName} 
+                      <div key={groupName} className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+                          <div className="bg-slate-50/70 px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                              <h3 className="text-lg font-bold text-[#0B1B3A] flex items-center gap-2">
+                                  <Trophy size={18} className="text-[#C9A227]" /> {groupName} 
                               </h3>
                               {role === 'admin' && (
                                   <button onClick={() => handleDeleteCollection('group', groupName, 'bracket')} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors"><Trash2 size={18}/></button>
@@ -1416,74 +1480,76 @@ export default function LeaguePage({
 
       {/* 專業逐局比數登錄 Modal */}
       {proScoreMatch && (
-        <ProMatchScoreModal
-          match={proScoreMatch}
-          isSaving={isUpdatingMatch}
-          onClose={() => setProScoreMatch(null)}
-          onSubmit={handleProScoreSubmit}
-        />
+        <Suspense fallback={null}>
+          <ProMatchScoreModal
+            match={proScoreMatch}
+            isSaving={isUpdatingMatch}
+            onClose={() => setProScoreMatch(null)}
+            onSubmit={handleProScoreSubmit}
+          />
+        </Suspense>
       )}
 
       {/* 單場友誼賽 Modal */}
       {showAddSingleMatch && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[500] flex items-center justify-center p-4 animate-in fade-in">
-              <div className="bg-white rounded-[2rem] p-6 max-w-md w-full shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
-                  <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-xl font-black text-slate-800 flex items-center gap-2"><Plus className="text-blue-500"/> 新增單場友誼賽</h3>
-                      <button onClick={() => setShowAddSingleMatch(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200"><X size={20}/></button>
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[500] flex items-center justify-center p-4 animate-in fade-in duration-150" onClick={() => setShowAddSingleMatch(false)}>
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-6 max-w-md w-full shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-between items-center mb-5 pb-3.5 border-b border-slate-100">
+                      <h3 className="text-lg font-bold text-[#0B1B3A] flex items-center gap-2"><Plus size={18} className="text-[#C9A227]"/> 新增單場友誼賽</h3>
+                      <button type="button" onClick={() => setShowAddSingleMatch(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18}/></button>
                   </div>
-                  <div className="space-y-4">
+                  <div className="space-y-3.5">
                       <div>
-                          <label className="text-xs font-black text-slate-400 block mb-1">賽事所屬聯賽</label>
-                          <input type="text" value={newMatch.tournamentName} onChange={e => setNewMatch({...newMatch, tournamentName: e.target.value})} className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 font-bold outline-none focus:border-blue-400" placeholder="例如：2026 恆常聯賽" />
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">賽事所屬聯賽</label>
+                          <input type="text" value={newMatch.tournamentName} onChange={e => setNewMatch({...newMatch, tournamentName: e.target.value})} className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300/90 text-sm font-medium outline-none focus:border-[#0B1B3A]" placeholder="例如：2026 恆常聯賽" />
                       </div>
-                      <div className="flex gap-4">
-                          <div className="flex-1">
-                              <label className="text-xs font-black text-slate-400 block mb-1">比賽日期</label>
-                              <input type="date" value={newMatch.date} onChange={e => setNewMatch({...newMatch, date: e.target.value})} className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 font-bold outline-none focus:border-blue-400" />
+                      <div className="grid grid-cols-2 gap-3">
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 block mb-1">比賽日期</label>
+                              <input type="date" value={newMatch.date} onChange={e => setNewMatch({...newMatch, date: e.target.value})} className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300/90 text-sm font-medium outline-none focus:border-[#0B1B3A]" />
                           </div>
-                          <div className="flex-1">
-                              <label className="text-xs font-black text-slate-400 block mb-1">時間</label>
-                              <input type="time" value={newMatch.time} onChange={e => setNewMatch({...newMatch, time: e.target.value})} className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 font-bold outline-none focus:border-blue-400" />
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 block mb-1">時間</label>
+                              <input type="time" value={newMatch.time} onChange={e => setNewMatch({...newMatch, time: e.target.value})} className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300/90 text-sm font-medium outline-none focus:border-[#0B1B3A]" />
                           </div>
                       </div>
                       <div>
-                          <label className="text-xs font-black text-slate-400 block mb-1">組別 (例: Group A / Division 1)</label>
-                          <input type="text" value={newMatch.groupName} onChange={e => setNewMatch({...newMatch, groupName: e.target.value})} className="w-full p-3 bg-slate-50 rounded-xl border border-slate-200 font-bold outline-none focus:border-blue-400" />
+                          <label className="text-xs font-semibold text-slate-700 block mb-1">組別 (例: Box A / Group A)</label>
+                          <input type="text" value={newMatch.groupName} onChange={e => setNewMatch({...newMatch, groupName: e.target.value})} className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300/90 text-sm font-medium outline-none focus:border-[#0B1B3A]" />
                       </div>
                       
-                      <div className="p-4 bg-blue-50 rounded-xl border border-blue-100">
-                          <label className="text-xs font-black text-blue-800 block mb-2">選手一 (內部學生)</label>
-                          <select value={newMatch.player1Id} onChange={e => setNewMatch({...newMatch, player1Id: e.target.value})} className="w-full p-2.5 rounded-lg border border-blue-200 font-bold outline-none bg-white">
+                      <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                          <label className="text-xs font-semibold text-slate-700 block mb-1.5">選手一 (本校隊員)</label>
+                          <select value={newMatch.player1Id} onChange={e => setNewMatch({...newMatch, player1Id: e.target.value})} className="w-full px-3 py-2 rounded-lg border border-slate-300/90 text-sm font-medium outline-none bg-white focus:border-[#0B1B3A]">
                               <option value="">-- 請選擇選手 --</option>
                               {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                           </select>
                       </div>
                       
                       <div className="flex items-center gap-2 px-1">
-                          <input type="checkbox" id="isExt" checked={newMatch.isExternal} onChange={e => setNewMatch({...newMatch, isExternal: e.target.checked})} className="w-4 h-4 accent-purple-600 rounded cursor-pointer" />
-                          <label htmlFor="isExt" className="text-sm font-bold text-slate-600 cursor-pointer select-none">這是一場對外友誼賽 (邀請外校生)</label>
+                          <input type="checkbox" id="isExt" checked={newMatch.isExternal} onChange={e => setNewMatch({...newMatch, isExternal: e.target.checked})} className="w-4 h-4 accent-[#0B1B3A] rounded cursor-pointer" />
+                          <label htmlFor="isExt" className="text-xs sm:text-sm font-medium text-slate-600 cursor-pointer select-none">對外友誼賽 (邀請外校選手)</label>
                       </div>
 
                       {newMatch.isExternal ? (
-                          <div className="p-4 bg-purple-50 rounded-xl border border-purple-100 animate-in fade-in zoom-in-95">
-                              <label className="text-xs font-black text-purple-800 block mb-2">對手 (外部邀請)</label>
-                              <input type="text" placeholder="輸入外部選手名稱 (例: 男拔-李明)" value={newMatch.extName} onChange={e => setNewMatch({...newMatch, extName: e.target.value})} className="w-full p-2.5 rounded-lg border border-purple-200 font-bold outline-none mb-2" />
+                          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                              <label className="text-xs font-semibold text-slate-700 block mb-1.5">對手 (外校選手名稱)</label>
+                              <input type="text" placeholder="輸入外部選手名稱 (例: 男拔-李明)" value={newMatch.extName} onChange={e => setNewMatch({...newMatch, extName: e.target.value})} className="w-full px-3 py-2 rounded-lg border border-slate-300/90 bg-white text-sm font-medium outline-none focus:border-[#0B1B3A]" />
                           </div>
                       ) : (
-                          <div className="p-4 bg-orange-50 rounded-xl border border-orange-100 animate-in fade-in zoom-in-95">
-                              <label className="text-xs font-black text-orange-800 block mb-2">對手 (內部學生)</label>
-                              <select value={newMatch.player2Id} onChange={e => setNewMatch({...newMatch, player2Id: e.target.value})} className="w-full p-2.5 rounded-lg border border-orange-200 font-bold outline-none bg-white">
+                          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80">
+                              <label className="text-xs font-semibold text-slate-700 block mb-1.5">對手 (本校隊員)</label>
+                              <select value={newMatch.player2Id} onChange={e => setNewMatch({...newMatch, player2Id: e.target.value})} className="w-full px-3 py-2 rounded-lg border border-slate-300/90 text-sm font-medium outline-none bg-white focus:border-[#0B1B3A]">
                                   <option value="">-- 請選擇對手 --</option>
                                   {students.filter(s => s.id !== newMatch.player1Id).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                               </select>
                           </div>
                       )}
                   </div>
-                  <div className="mt-6 flex justify-end gap-3 pt-4 border-t border-slate-100">
-                      <button onClick={() => setShowAddSingleMatch(false)} className="px-5 py-2.5 font-bold text-slate-500 hover:bg-slate-100 rounded-xl transition-colors">取消</button>
-                      <button onClick={handleAddSingleMatch} disabled={isUpdatingMatch} className="px-6 py-2.5 bg-blue-600 text-white font-black rounded-xl hover:bg-blue-700 shadow-lg flex items-center gap-2 transition-transform active:scale-95">
-                          {isUpdatingMatch ? <Loader2 size={16} className="animate-spin"/> : <Save size={16}/>} 建立賽事
+                  <div className="mt-5 flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+                      <button type="button" onClick={() => setShowAddSingleMatch(false)} className="px-4 py-2.5 text-sm font-medium bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl transition-colors">取消</button>
+                      <button type="button" onClick={handleAddSingleMatch} disabled={isUpdatingMatch} className="px-5 py-2.5 bg-[#0B1B3A] text-white text-sm font-semibold rounded-xl hover:bg-[#132954] shadow-xs flex items-center gap-2 transition-colors disabled:opacity-50">
+                          {isUpdatingMatch ? <Loader2 size={15} className="animate-spin"/> : <Save size={15} className="text-[#F3D98B]"/>} 建立賽事
                       </button>
                   </div>
               </div>
@@ -1491,57 +1557,57 @@ export default function LeaguePage({
       )}
 
       {showAddDailyLeague && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[500] flex items-center justify-center p-4 animate-in fade-in">
-              <div className="bg-white rounded-[2rem] p-8 max-w-3xl w-full shadow-2xl flex flex-col max-h-[90vh]">
-                  <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-4">
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[500] flex items-center justify-center p-4 animate-in fade-in duration-150" onClick={() => setShowAddDailyLeague(false)}>
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-7 max-w-3xl w-full shadow-2xl flex flex-col max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-between items-center mb-5 border-b border-slate-100 pb-4">
                       <div>
-                          <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Trophy className="text-blue-500"/> 建立日常聯賽 (批量生成)</h3>
-                          <p className="text-sm font-bold text-slate-400 mt-1">選取多名學生，系統將自動為他們生成互相對戰的循環賽程 (時間預設為待定)。</p>
+                          <h3 className="text-lg sm:text-xl font-bold text-[#0B1B3A] flex items-center gap-2"><Trophy size={18} className="text-[#C9A227]"/> 建立一般單組循環聯賽</h3>
+                          <p className="text-xs text-slate-500 mt-1">選取多名隊員，自動生成同組互相對戰的單循環賽程（如需多組自動升降班請用 Box League）。</p>
                       </div>
-                      <button onClick={() => setShowAddDailyLeague(false)} className="p-2 bg-slate-100 rounded-full text-slate-500 hover:bg-slate-200"><X size={20}/></button>
+                      <button type="button" onClick={() => setShowAddDailyLeague(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18}/></button>
                   </div>
                   
-                  <div className="flex-1 overflow-y-auto space-y-6 custom-scrollbar pr-2">
-                      <div className="flex gap-4 flex-col md:flex-row">
-                          <div className="flex-1">
-                              <label className="text-xs font-black text-slate-400 block mb-2">聯賽名稱</label>
-                              <input type="text" placeholder="例如：2025-2026正覺壁球聯賽" value={dailyLeagueName} onChange={e=>setDailyLeagueName(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-blue-500" />
+                  <div className="flex-1 overflow-y-auto space-y-5 custom-scrollbar pr-1">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 block mb-1.5">聯賽名稱</label>
+                              <input type="text" placeholder="例如：2025-2026正覺壁球聯賽" value={dailyLeagueName} onChange={e=>setDailyLeagueName(e.target.value)} className="w-full px-3.5 py-2.5 bg-white border border-slate-300/90 rounded-xl font-medium text-sm outline-none focus:border-[#0B1B3A]" />
                           </div>
-                          <div className="flex-1">
-                              <label className="text-xs font-black text-slate-400 block mb-2">組別名稱</label>
-                              <input type="text" placeholder="例如：Group A" value={dailyLeagueGroup} onChange={e=>setDailyLeagueGroup(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-blue-500" />
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 block mb-1.5">組別名稱</label>
+                              <input type="text" placeholder="例如：Group A" value={dailyLeagueGroup} onChange={e=>setDailyLeagueGroup(e.target.value)} className="w-full px-3.5 py-2.5 bg-white border border-slate-300/90 rounded-xl font-medium text-sm outline-none focus:border-[#0B1B3A]" />
                           </div>
                       </div>
 
                       <div>
-                          <div className="flex justify-between items-center mb-3">
-                              <label className="text-sm font-black text-blue-800">👥 選擇參賽學生</label>
-                              <span className="text-xs font-bold bg-blue-100 text-blue-800 px-3 py-1 rounded-full">已選擇: {dailyLeaguePlayers.length} 人</span>
+                          <div className="flex justify-between items-center mb-2.5">
+                              <label className="text-xs font-semibold text-slate-700">勾選參賽隊員</label>
+                              <span className="text-xs font-semibold bg-slate-100 text-[#0B1B3A] px-2.5 py-1 rounded-full tabular-nums">已選 {dailyLeaguePlayers.length} 人</span>
                           </div>
-                          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto custom-scrollbar">
+                          <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto custom-scrollbar">
                               {students.map(s => {
                                   const isSelected = dailyLeaguePlayers.includes(s.id);
                                   return (
-                                      <div key={s.id} onClick={() => setDailyLeaguePlayers(prev => isSelected ? prev.filter(id => id !== s.id) : [...prev, s.id])}
-                                          className={`p-3 rounded-lg border-2 cursor-pointer transition-all flex items-center gap-2 font-bold text-sm ${isSelected ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-600'} shadow-sm`}>
-                                          {isSelected ? <CheckCircle2 size={18} className="text-blue-500 shrink-0" /> : <div className="w-[18px] h-[18px] rounded-full border-2 border-slate-300 shrink-0"></div>}
+                                      <button type="button" key={s.id} onClick={() => setDailyLeaguePlayers(prev => isSelected ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                                          className={`p-2.5 rounded-lg border text-left transition-colors flex items-center gap-2 font-medium text-xs ${isSelected ? 'border-[#0B1B3A] bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'border-slate-200/80 bg-white/80 text-slate-600 hover:bg-white'}`}>
+                                          {isSelected ? <CheckCircle2 size={15} className="text-[#0B1B3A] shrink-0" /> : <div className="w-[15px] h-[15px] rounded-full border border-slate-300 shrink-0"></div>}
                                           <span className="truncate">{s.name}</span>
-                                      </div>
+                                      </button>
                                   );
                               })}
                           </div>
                       </div>
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
-                      <p className="text-xs font-bold text-slate-400 flex items-center gap-1">
-                          <Zap size={14} className="text-amber-500"/>
-                          系統將自動生成 <span className="text-blue-600 font-black px-1">{dailyLeaguePlayers.length > 1 ? (dailyLeaguePlayers.length * (dailyLeaguePlayers.length - 1)) / 2 : 0}</span> 場單循環賽事。
+                  <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap justify-between items-center gap-3">
+                      <p className="text-xs font-medium text-slate-500 flex items-center gap-1">
+                          <Zap size={13} className="text-[#C9A227]"/>
+                          預計生成 <span className="text-[#0B1B3A] font-bold px-1 tabular-nums">{dailyLeaguePlayers.length > 1 ? (dailyLeaguePlayers.length * (dailyLeaguePlayers.length - 1)) / 2 : 0}</span> 場單循環賽事
                       </p>
-                      <div className="flex gap-3">
-                          <button onClick={() => setDailyLeaguePlayers([])} className="px-5 py-3 font-bold text-slate-500 hover:bg-slate-100 rounded-xl transition-colors">清空選擇</button>
-                          <button onClick={handleCreateDailyLeague} disabled={isUpdatingMatch} className="px-8 py-3 bg-blue-600 text-white font-black rounded-xl hover:bg-blue-700 shadow-lg flex items-center gap-2 transition-transform active:scale-95">
-                              {isUpdatingMatch ? <Loader2 size={18} className="animate-spin"/> : <Trophy size={18}/>} 立即生成聯賽
+                      <div className="flex gap-2.5">
+                          <button type="button" onClick={() => setDailyLeaguePlayers([])} className="px-4 py-2.5 text-sm font-medium bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl transition-colors">清空</button>
+                          <button type="button" onClick={handleCreateDailyLeague} disabled={isUpdatingMatch} className="px-5 py-2.5 bg-[#0B1B3A] text-white text-sm font-semibold rounded-xl hover:bg-[#132954] shadow-xs flex items-center gap-2 transition-colors disabled:opacity-50">
+                              {isUpdatingMatch ? <Loader2 size={15} className="animate-spin"/> : <Trophy size={15} className="text-[#F3D98B]"/>} 立即生成聯賽
                           </button>
                       </div>
                   </div>
@@ -1550,25 +1616,25 @@ export default function LeaguePage({
       )}
 
       {showBracketGenerator && (
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md z-[500] flex items-center justify-center p-2 animate-in fade-in">
-              <div className="bg-white rounded-[2rem] p-8 max-w-3xl w-full shadow-2xl flex flex-col max-h-[90vh]">
-                  <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Trophy className="text-amber-500"/> 舉辦全新大賽</h3>
-                      <button onClick={() => setShowBracketGenerator(false)} className="p-2 bg-slate-100 rounded-full text-slate-500"><X size={20}/></button>
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[500] flex items-center justify-center p-4 animate-in fade-in duration-150" onClick={() => setShowBracketGenerator(false)}>
+              <div className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-7 max-w-3xl w-full shadow-2xl flex flex-col max-h-[90vh]" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-between items-center mb-5 pb-4 border-b border-slate-100">
+                      <h3 className="text-lg sm:text-xl font-bold text-[#0B1B3A] flex items-center gap-2"><Trophy size={18} className="text-[#C9A227]"/> 舉辦全新大賽</h3>
+                      <button type="button" onClick={() => setShowBracketGenerator(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={18}/></button>
                   </div>
                   
-                  <div className="flex-1 overflow-y-auto space-y-6 custom-scrollbar pr-2">
-                      <div className="flex gap-4">
-                         <div className="flex-1">
-                            <label className="text-xs font-black text-slate-400 block mb-2">1. 賽事類型</label>
-                            <div className="flex bg-slate-100 p-1.5 rounded-xl">
-                               <button onClick={() => setIsTeamEvent(false)} className={`flex-1 py-2 text-sm font-black rounded-lg ${!isTeamEvent ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}>👤 個人賽</button>
-                               <button onClick={() => setIsTeamEvent(true)} className={`flex-1 py-2 text-sm font-black rounded-lg ${isTeamEvent ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}>👥 團體聯賽</button>
+                  <div className="flex-1 overflow-y-auto space-y-5 custom-scrollbar pr-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                         <div>
+                            <label className="text-xs font-semibold text-slate-700 block mb-1.5">1. 賽事類型</label>
+                            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                               <button type="button" onClick={() => setIsTeamEvent(false)} className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${!isTeamEvent ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-500'}`}>個人賽</button>
+                               <button type="button" onClick={() => setIsTeamEvent(true)} className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${isTeamEvent ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-500'}`}>團體對抗賽</button>
                             </div>
                          </div>
-                         <div className="flex-1">
-                            <label className="text-xs font-black text-slate-400 block mb-2">賽制</label>
-                            <select value={tournFormat} onChange={e=>setTournFormat(e.target.value)} className="w-full p-3 rounded-xl bg-slate-50 font-bold outline-none border border-slate-200">
+                         <div>
+                            <label className="text-xs font-semibold text-slate-700 block mb-1.5">賽制</label>
+                            <select value={tournFormat} onChange={e=>setTournFormat(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl bg-white text-sm font-medium outline-none border border-slate-300/90 focus:border-[#0B1B3A]">
                                <option value="knockout">單敗淘汰賽</option>
                                <option value="round_robin">小組循環賽</option>
                             </select>
@@ -1576,9 +1642,9 @@ export default function LeaguePage({
                       </div>
 
                       {tournFormat === 'round_robin' && (
-                          <div className="animate-in fade-in slide-in-from-top-2">
-                              <label className="text-xs font-black text-blue-800 mb-2 block">分組數量 (自動蛇形排陣)</label>
-                              <select value={tournPools} onChange={e=>setTournPools(parseInt(e.target.value))} className="w-full p-3 rounded-lg border border-blue-200 text-sm font-bold outline-none text-blue-800 bg-white">
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 mb-1.5 block">分組數量 (自動蛇形排陣)</label>
+                              <select value={tournPools} onChange={e=>setTournPools(parseInt(e.target.value))} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300/90 text-sm font-medium outline-none text-slate-800 bg-white focus:border-[#0B1B3A]">
                                   <option value={1}>1 組 (單循環)</option>
                                   <option value={2}>2 組 (Pool A, Pool B)</option>
                                   <option value={4}>4 組 (Pool A ~ D)</option>
@@ -1587,83 +1653,83 @@ export default function LeaguePage({
                           </div>
                       )}
 
-                      <div className="p-4 bg-blue-50 border border-blue-100 rounded-xl">
-                          <h4 className="text-sm font-black text-blue-800 mb-3 flex items-center gap-2"><Clock size={16}/> 智能賽程排程</h4>
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl">
+                          <h4 className="text-xs font-bold text-[#0B1B3A] mb-3 flex items-center gap-1.5"><Clock size={14} className="text-[#C9A227]"/> 智能賽程排程</h4>
+                          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                               <div>
-                                  <label className="text-[10px] font-black text-slate-500 uppercase">比賽日期</label>
-                                  <input type="date" value={bracketStartDate} onChange={e=>setBracketStartDate(e.target.value)} className="w-full p-2 mt-1 rounded-lg border border-blue-200 text-sm font-bold outline-none" />
+                                  <label className="text-[11px] font-medium text-slate-500">比賽日期</label>
+                                  <input type="date" value={bracketStartDate} onChange={e=>setBracketStartDate(e.target.value)} className="w-full px-2.5 py-2 mt-1 rounded-lg border border-slate-300/90 bg-white text-xs font-medium outline-none focus:border-[#0B1B3A]" />
                               </div>
                               <div>
-                                  <label className="text-[10px] font-black text-slate-500 uppercase">首場時間</label>
-                                  <input type="time" value={bracketStartTime} onChange={e=>setBracketStartTime(e.target.value)} className="w-full p-2 mt-1 rounded-lg border border-blue-200 text-sm font-bold outline-none" />
+                                  <label className="text-[11px] font-medium text-slate-500">首場時間</label>
+                                  <input type="time" value={bracketStartTime} onChange={e=>setBracketStartTime(e.target.value)} className="w-full px-2.5 py-2 mt-1 rounded-lg border border-slate-300/90 bg-white text-xs font-medium outline-none focus:border-[#0B1B3A]" />
                               </div>
                               <div>
-                                  <label className="text-[10px] font-black text-slate-500 uppercase">可用場地</label>
-                                  <input type="number" min="1" max="10" value={bracketCourts} onChange={e=>setBracketCourts(e.target.value)} className="w-full p-2 mt-1 rounded-lg border border-blue-200 text-sm font-bold outline-none" />
+                                  <label className="text-[11px] font-medium text-slate-500">可用場地</label>
+                                  <input type="number" min="1" max="10" value={bracketCourts} onChange={e=>setBracketCourts(e.target.value)} className="w-full px-2.5 py-2 mt-1 rounded-lg border border-slate-300/90 bg-white text-xs font-medium outline-none focus:border-[#0B1B3A]" />
                               </div>
                               <div>
-                                  <label className="text-[10px] font-black text-slate-500 uppercase">預估耗時 (分)</label>
-                                  <input type="number" min="5" step="5" value={bracketMatchDuration} onChange={e=>setBracketMatchDuration(e.target.value)} className="w-full p-2 mt-1 rounded-lg border border-blue-200 text-sm font-bold outline-none" />
+                                  <label className="text-[11px] font-medium text-slate-500">預估耗時 (分)</label>
+                                  <input type="number" min="5" step="5" value={bracketMatchDuration} onChange={e=>setBracketMatchDuration(e.target.value)} className="w-full px-2.5 py-2 mt-1 rounded-lg border border-slate-300/90 bg-white text-xs font-medium outline-none focus:border-[#0B1B3A]" />
                               </div>
                           </div>
                       </div>
 
-                      <div className="flex gap-4 flex-col md:flex-row">
-                          <input type="text" placeholder="大會名稱 (例: 2026 拔萃邀請賽)" value={bracketEventName} onChange={e=>setBracketEventName(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-amber-500" />
-                          <input type="text" placeholder="組別名稱 (例: 混合校隊組)" value={bracketName} onChange={e=>setBracketName(e.target.value)} className="w-full p-4 bg-slate-50 border-2 border-slate-200 rounded-xl font-black text-lg outline-none focus:border-amber-500" />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          <input type="text" placeholder="大會名稱 (例: 2026 拔萃邀請賽)" value={bracketEventName} onChange={e=>setBracketEventName(e.target.value)} className="w-full px-3.5 py-2.5 bg-white border border-slate-300/90 rounded-xl font-medium text-sm outline-none focus:border-[#0B1B3A]" />
+                          <input type="text" placeholder="組別名稱 (例: 混合校隊組)" value={bracketName} onChange={e=>setBracketName(e.target.value)} className="w-full px-3.5 py-2.5 bg-white border border-slate-300/90 rounded-xl font-medium text-sm outline-none focus:border-[#0B1B3A]" />
                       </div>
 
-                      <div className="p-4 bg-purple-50 border border-purple-100 rounded-xl flex gap-3 items-center">
-                          <span className="text-sm font-black text-purple-700 whitespace-nowrap">➕ 邀請外校學生</span>
-                          <input type="text" placeholder="選手名稱 (例: 男拔-李明)" value={extPlayerName} onChange={e=>setExtPlayerName(e.target.value)} className="flex-1 p-2 rounded-lg border border-purple-200 text-sm font-bold outline-none" />
-                          <button onClick={() => {
+                      <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-xl flex flex-wrap gap-2.5 items-center">
+                          <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">邀請外校選手</span>
+                          <input type="text" placeholder="選手名稱 (例: 男拔-李明)" value={extPlayerName} onChange={e=>setExtPlayerName(e.target.value)} className="flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-slate-300/90 bg-white text-xs font-medium outline-none focus:border-[#0B1B3A]" />
+                          <button type="button" onClick={() => {
                               if(!extPlayerName.trim()) return;
                               const newExt = { id: `ext_${Date.now()}`, name: extPlayerName.trim(), points: 1000, isExternal: true };
                               setExternalBracketPlayers([...externalBracketPlayers, newExt]);
                               setExtPlayerName('');
-                          }} className="px-4 py-2 bg-purple-600 text-white font-bold text-sm rounded-lg hover:bg-purple-700">加入選手池</button>
+                          }} className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded-lg hover:bg-slate-100">加入選手池</button>
                       </div>
 
                       {isTeamEvent ? (
-                          <div className="p-5 bg-blue-50 border border-blue-200 rounded-2xl animate-in zoom-in-95">
-                              <div className="flex justify-between items-center mb-4">
-                                  <label className="text-sm font-black text-blue-800">⚔️ 建立參賽隊伍與排陣</label>
+                          <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl">
+                              <div className="flex justify-between items-center mb-3.5">
+                                  <label className="text-xs font-bold text-[#0B1B3A]">建立參賽隊伍與排陣</label>
                                   <div className="flex items-center gap-2">
-                                      <span className="text-xs font-bold text-blue-600">每隊單打人數:</span>
-                                      <input type="number" min="1" max="7" value={teamSize} onChange={e=>setTeamSize(Number(e.target.value))} className="w-16 p-1 text-center font-black rounded-lg border border-blue-200" />
+                                      <span className="text-xs font-medium text-slate-600">每隊單打人數:</span>
+                                      <input type="number" min="1" max="7" value={teamSize} onChange={e=>setTeamSize(Number(e.target.value))} className="w-14 p-1 text-center text-xs font-semibold rounded-lg border border-slate-300 bg-white" />
                                   </div>
                               </div>
                               
-                              <div className="flex gap-2 mb-4">
-                                  <input value={newTeamName} onChange={e=>setNewTeamName(e.target.value)} placeholder="輸入新隊伍名稱 (例: 協恩A隊)" className="flex-1 p-3 rounded-xl border border-blue-200 outline-none font-bold" />
-                                  <button onClick={() => {
+                              <div className="flex gap-2 mb-3.5">
+                                  <input value={newTeamName} onChange={e=>setNewTeamName(e.target.value)} placeholder="輸入新隊伍名稱 (例: 協恩A隊)" className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-medium outline-none" />
+                                  <button type="button" onClick={() => {
                                       if(!newTeamName.trim()) return;
                                       const newT = { id: `team_${Date.now()}`, name: newTeamName.trim(), playerIds: [] };
                                       setTeams([...teams, newT]); setActiveTeamId(newT.id); setNewTeamName('');
-                                  }} className="px-6 bg-blue-600 text-white font-black rounded-xl hover:bg-blue-700">建立隊伍</button>
+                                  }} className="px-4 py-2 bg-[#0B1B3A] text-white text-xs font-semibold rounded-xl hover:bg-[#132954]">建立隊伍</button>
                               </div>
 
                               {teams.length > 0 && (
                                   <div className="flex gap-2 overflow-x-auto pb-2">
                                       {teams.map(t => (
-                                          <button key={t.id} onClick={() => setActiveTeamId(t.id)} className={`px-4 py-3 rounded-xl font-black whitespace-nowrap transition-all ${activeTeamId === t.id ? 'bg-amber-500 text-white shadow-md scale-105' : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'}`}>
-                                              {t.name} <span className="ml-1 bg-white/20 px-2 py-0.5 rounded-full text-xs">{t.playerIds.length} 人</span>
+                                          <button type="button" key={t.id} onClick={() => setActiveTeamId(t.id)} className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${activeTeamId === t.id ? 'bg-[#0B1B3A] text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'}`}>
+                                              {t.name} <span className="ml-1 bg-white/20 px-1.5 py-0.5 rounded-full text-[10px]">{t.playerIds.length} 人</span>
                                           </button>
                                       ))}
                                   </div>
                               )}
 
                               {activeTeamId && (
-                                  <div className="mt-4 p-4 bg-white rounded-xl border border-blue-100">
-                                      <p className="text-xs font-black text-slate-400 mb-3 uppercase tracking-widest">點擊下方球員加入 {teams.find(t=>t.id===activeTeamId)?.name}</p>
+                                  <div className="mt-3 p-3.5 bg-white rounded-xl border border-slate-200/80">
+                                      <p className="text-[11px] font-medium text-slate-500 mb-2.5">點擊下方球員加入 {teams.find(t=>t.id===activeTeamId)?.name}</p>
                                       <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                                           {[...students, ...externalBracketPlayers].map(s => {
                                               const currentTeam = teams.find(t => t.playerIds.includes(s.id));
                                               const isHere = currentTeam?.id === activeTeamId;
                                               const disabled = currentTeam && currentTeam.id !== activeTeamId;
                                               return (
-                                                  <button key={s.id} disabled={disabled} onClick={() => togglePlayerInTeam(activeTeamId, s.id)} className={`p-2 rounded-lg text-xs font-bold text-left truncate transition-all ${isHere ? 'bg-amber-100 text-amber-800 border-2 border-amber-500' : disabled ? 'bg-slate-50 text-slate-300 cursor-not-allowed opacity-50' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-2 border-transparent'}`}>
+                                                  <button type="button" key={s.id} disabled={disabled} onClick={() => togglePlayerInTeam(activeTeamId, s.id)} className={`p-2 rounded-lg text-xs font-medium text-left truncate transition-colors border ${isHere ? 'bg-slate-100 text-[#0B1B3A] font-semibold border-[#0B1B3A]' : disabled ? 'bg-slate-50 text-slate-300 border-slate-100 cursor-not-allowed' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
                                                       {s.name}
                                                   </button>
                                               );
@@ -1673,24 +1739,25 @@ export default function LeaguePage({
                               )}
                           </div>
                       ) : (
-                          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70 grid grid-cols-2 sm:grid-cols-3 gap-2">
                              {[...students, ...externalBracketPlayers].map(s => {
                                  const isSelected = bracketPlayers.includes(s.id);
                                  return (
-                                     <div key={s.id} onClick={() => setBracketPlayers(prev => isSelected ? prev.filter(id => id !== s.id) : [...prev, s.id])}
-                                         className={`p-3 rounded-lg border-2 cursor-pointer transition-all flex items-center gap-2 font-bold text-sm ${isSelected ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-slate-200 bg-white text-slate-600'} shadow-sm`}>
-                                         {isSelected ? <CheckCircle2 size={18} className="text-amber-500" /> : <div className="w-[18px] h-[18px] rounded-full border-2 border-slate-300"></div>}
+                                     <button type="button" key={s.id} onClick={() => setBracketPlayers(prev => isSelected ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                                         className={`p-2.5 rounded-lg border text-left transition-colors flex items-center gap-2 font-medium text-xs ${isSelected ? 'border-[#0B1B3A] bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'border-slate-200/80 bg-white/80 text-slate-600 hover:bg-white'}`}>
+                                         {isSelected ? <CheckCircle2 size={15} className="text-[#0B1B3A] shrink-0" /> : <div className="w-[15px] h-[15px] rounded-full border border-slate-300 shrink-0"></div>}
                                          <span className="truncate">{s.name}</span>
-                                     </div>
+                                     </button>
                                  );
                              })}
                          </div>
                       )}
                   </div>
                   
-                  <div className="mt-4 flex justify-end pt-4 border-t border-slate-100">
-                      <button onClick={handleGenerateTournament} disabled={isUpdatingMatch} className="px-8 py-3 bg-gradient-to-r from-amber-400 to-amber-500 text-white font-black rounded-xl hover:scale-105 transition-all shadow-lg flex items-center gap-2">
-                          {isUpdatingMatch ? <Loader2 size={18} className="animate-spin"/> : <Zap size={18}/>} 開始生成專業大會
+                  <div className="mt-5 flex justify-end gap-2.5 pt-4 border-t border-slate-100">
+                      <button type="button" onClick={() => setShowBracketGenerator(false)} className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">取消</button>
+                      <button type="button" onClick={handleGenerateTournament} disabled={isUpdatingMatch} className="px-5 py-2.5 bg-[#0B1B3A] hover:bg-[#132954] text-white text-sm font-semibold rounded-xl transition-colors shadow-xs flex items-center gap-2 disabled:opacity-50">
+                          {isUpdatingMatch ? <Loader2 size={16} className="animate-spin"/> : <Zap size={16} className="text-[#F3D98B]"/>} 開始生成專業大會
                       </button>
                   </div>
               </div>
@@ -1698,64 +1765,66 @@ export default function LeaguePage({
       )}
 
       {activeTeamMatchForLineup && (
-          <TeamLineupModal 
-              match={activeTeamMatchForLineup} 
-              onClose={() => setActiveTeamMatchForLineup(null)} 
-              onSave={handleSaveTeamLineup} 
-          />
+          <Suspense fallback={null}>
+            <TeamLineupModal 
+                match={activeTeamMatchForLineup} 
+                onClose={() => setActiveTeamMatchForLineup(null)} 
+                onSave={handleSaveTeamLineup} 
+            />
+          </Suspense>
       )}
 
       {overrideModalOpen && matchToOverride && (
-          <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[550] flex items-center justify-center p-4" onClick={() => setOverrideModalOpen(false)}>
-              <form onSubmit={handleConfirmOverride} className="bg-white rounded-[2rem] p-8 w-full max-w-md shadow-2xl space-y-5" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-                      <h3 className="text-xl font-black text-slate-800">手動修正賽果</h3>
-                      <button type="button" onClick={() => setOverrideModalOpen(false)} className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100">
-                          <X size={20} />
+          <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-[550] flex items-center justify-center p-4" onClick={() => setOverrideModalOpen(false)}>
+              <form onSubmit={handleConfirmOverride} className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-7 w-full max-w-md shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-3.5">
+                      <h3 className="text-lg font-bold text-[#0B1B3A]">手動修正賽果</h3>
+                      <button type="button" onClick={() => setOverrideModalOpen(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100">
+                          <X size={18} />
                       </button>
                   </div>
-                  <p className="text-sm font-bold text-slate-500">
+                  <p className="text-sm font-semibold text-slate-700">
                       {matchToOverride.player1Name} vs {matchToOverride.player2Name}
                   </p>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 gap-3.5">
                       <div>
-                          <label className="text-xs font-bold text-slate-500 block mb-1">{matchToOverride.player1Name} 局數</label>
+                          <label className="text-xs font-semibold text-slate-600 block mb-1">{matchToOverride.player1Name} 局數</label>
                           <input
                               type="number"
                               min="0"
                               required
                               value={overrideScores.s1}
                               onChange={(e) => setOverrideScores((prev) => ({ ...prev, s1: e.target.value }))}
-                              className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-black text-center text-lg outline-none focus:border-blue-500"
+                              className="w-full p-2.5 bg-white border border-slate-300 rounded-xl font-bold text-center text-lg tabular-nums outline-none focus:border-[#0B1B3A]"
                           />
                       </div>
                       <div>
-                          <label className="text-xs font-bold text-slate-500 block mb-1">{matchToOverride.player2Name} 局數</label>
+                          <label className="text-xs font-semibold text-slate-600 block mb-1">{matchToOverride.player2Name} 局數</label>
                           <input
                               type="number"
                               min="0"
                               required
                               value={overrideScores.s2}
                               onChange={(e) => setOverrideScores((prev) => ({ ...prev, s2: e.target.value }))}
-                              className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-black text-center text-lg outline-none focus:border-blue-500"
+                              className="w-full p-2.5 bg-white border border-slate-300 rounded-xl font-bold text-center text-lg tabular-nums outline-none focus:border-[#0B1B3A]"
                           />
                       </div>
                   </div>
                   <div>
-                      <label className="text-xs font-bold text-slate-500 block mb-1">詳細各局比分 (可選)</label>
+                      <label className="text-xs font-semibold text-slate-600 block mb-1">詳細各局比分 (可選)</label>
                       <input
                           type="text"
                           value={overrideScores.details}
                           onChange={(e) => setOverrideScores((prev) => ({ ...prev, details: e.target.value }))}
                           placeholder="例如：11-5, 9-11, 11-8"
-                          className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:border-blue-500"
+                          className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium outline-none focus:border-[#0B1B3A]"
                       />
                   </div>
-                  <div className="flex justify-end gap-3 pt-2">
-                      <button type="button" onClick={() => setOverrideModalOpen(false)} className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold hover:bg-slate-200">
+                  <div className="flex justify-end gap-2.5 pt-2">
+                      <button type="button" onClick={() => setOverrideModalOpen(false)} className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50">
                           取消
                       </button>
-                      <button type="submit" disabled={isUpdatingMatch} className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-black hover:bg-blue-700 shadow-lg disabled:opacity-50">
+                      <button type="submit" disabled={isUpdatingMatch} className="px-5 py-2.5 rounded-xl bg-[#0B1B3A] text-white text-sm font-semibold hover:bg-[#132954] shadow-xs disabled:opacity-50">
                           {isUpdatingMatch ? '儲存中...' : '確認修正'}
                       </button>
                   </div>
@@ -1763,20 +1832,19 @@ export default function LeaguePage({
           </div>
       )}
 
-      {/* 離屏海報渲染區 */}
-      {selectedTournament && (
-          <div style={{ position: 'fixed', left: '-9999px', top: 0, zIndex: -100, pointerEvents: 'none' }}>
-              <LeagueStandingsPoster
-                  ref={posterRef}
-                  tournamentName={selectedTournament}
-                  standings={Object.values(tournamentStandings)
-                      .flat()
-                      .map((p) => ({ ...p, class: students.find((s) => s.id === p.id)?.class || p.class || 'EXT' }))
-                      .sort((a, b) => (b.leaguePoints - a.leaguePoints) || (b.pointsDiff - a.pointsDiff) || (b.pointsFor - a.pointsFor))}
-                  upcomingMatches={currentLeagueMatches.filter((m) => m.status === 'scheduled').slice(0, 6)}
-                  schoolLogo={schoolLogo}
-              />
-          </div>
+      {/* 按需掛載的離屏海報渲染區（僅點擊下載海報時才渲染，免除常駐 DOM 負擔） */}
+      {isRenderingPoster && selectedTournament && (
+          <Suspense fallback={null}>
+            <div style={{ position: 'fixed', left: '-9999px', top: 0, zIndex: -100, pointerEvents: 'none' }}>
+                <LeagueStandingsPoster
+                    ref={posterRef}
+                    tournamentName={selectedTournament}
+                    standings={posterStandings}
+                    upcomingMatches={currentLeagueMatches.filter((m) => m.status === 'scheduled').slice(0, 6)}
+                    schoolLogo={schoolLogo}
+                />
+            </div>
+          </Suspense>
       )}
       {showBoxLeagueModal && (
         <Suspense fallback={null}>

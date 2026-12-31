@@ -75,16 +75,16 @@ export const GroupSection = ({ groupName, matches, totalBoxes = 0, enrichedStand
         )}
       </div>
 
-      <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden p-6 md:p-8">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] overflow-hidden p-5 sm:p-6">
         {(players.length > 0 || matches.length > 0) && (
           <>
             <div className="flex items-center justify-between gap-3 mb-4">
-              <div className="flex bg-slate-100 p-1 rounded-xl">
+              <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70">
                 <button
                   type="button"
                   onClick={() => setTableTab('standings')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
-                    tableTab === 'standings' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  className={`px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors ${
+                    tableTab === 'standings' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'
                   }`}
                 >
                   <Table2 size={14} /> 積分榜
@@ -92,33 +92,33 @@ export const GroupSection = ({ groupName, matches, totalBoxes = 0, enrichedStand
                 <button
                   type="button"
                   onClick={() => setTableTab('matrix')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
-                    tableTab === 'matrix' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  className={`px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors ${
+                    tableTab === 'matrix' ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs' : 'text-slate-500 font-medium hover:text-slate-800'
                   }`}
                 >
                   <Grid size={14} /> 對戰交叉矩陣
                 </button>
               </div>
               {tableTab === 'matrix' && role === 'admin' && (
-                <span className="text-[11px] text-slate-400 font-bold hidden sm:inline">點擊任一格即可快速登錄或修改比數</span>
+                <span className="text-[11px] text-slate-400 font-medium hidden sm:inline">點擊任一格即可快速登錄或修改比數</span>
               )}
             </div>
 
             {tableTab === 'standings' ? (
-              players.length > 0 ? <StandingsTable players={players} boxZoneConfig={boxZoneConfig} /> : <p className="text-xs text-slate-400 text-center py-4 font-bold">尚無完賽積分紀錄</p>
+              players.length > 0 ? <StandingsTable players={players} boxZoneConfig={boxZoneConfig} /> : <p className="text-xs text-slate-400 text-center py-4 font-medium">尚無完賽積分紀錄</p>
             ) : (
               <HeadToHeadMatrix matches={matches} role={role} onSelectMatch={handleUpdateLeagueMatchScore} />
             )}
-            <div className="border-t-2 border-dashed border-slate-100 mt-6 pt-6 mb-6"></div>
+            <div className="border-t border-slate-100 mt-5 pt-5 mb-5"></div>
           </>
         )}
 
         {scheduledMatches.length > 0 && (
-          <div className="mb-10">
-            <p className="text-[11px] font-black text-amber-500 uppercase tracking-widest flex items-center gap-2 mb-4">
-              <Zap size={14} /> 待排程或即將上演 (Upcoming Matches)
+          <div className="mb-8">
+            <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mb-3.5">
+              <Zap size={13} className="text-[#C9A227]" /> 待賽對戰 ({scheduledMatches.length})
             </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
               {scheduledMatches.slice(0, scheduledLimit).map(match => (
                 <MatchupCard key={match.id} match={match} role={role} currentUserInfo={currentUserInfo} handleCheerMatch={handleCheerMatch} setActiveLeagueMatch={setActiveLeagueMatch} setShowUmpirePanel={setShowUmpirePanel} handleUpdateLeagueMatchScore={handleUpdateLeagueMatchScore} handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} students={students} onOpenTeamLineup={onOpenTeamLineup} />
               ))}
@@ -135,10 +135,10 @@ export const GroupSection = ({ groupName, matches, totalBoxes = 0, enrichedStand
 
         {completedMatches.length > 0 && (
           <div>
-            <p className="text-[11px] font-black text-blue-600 uppercase tracking-widest flex items-center gap-2 mb-4">
-              <Activity size={14} /> 完賽紀錄 (Results)
+            <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 mb-3.5">
+              <Activity size={13} className="text-[#0B1B3A]" /> 完賽紀錄 ({completedMatches.length})
             </p>
-            <div className="overflow-x-auto bg-slate-50/50 rounded-2xl border border-slate-100">
+            <div className="overflow-x-auto bg-slate-50/40 rounded-xl border border-slate-200/70">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] border-b border-slate-100 bg-slate-50">
