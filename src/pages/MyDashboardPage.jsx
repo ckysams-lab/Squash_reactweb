@@ -291,28 +291,27 @@ export default function MyDashboardPage({
 
             {/* 皇家深藍＋冠軍金：隊員專屬榮譽歡迎卡 */}
             {activeStudent && (
-                <div className="royal-hero rounded-3xl p-5 sm:p-7 text-white relative overflow-hidden">
-                    <div className="absolute -right-10 -bottom-10 w-44 h-44 rounded-full bg-[#D4AF37]/10 blur-2xl pointer-events-none" />
+                <div className="bg-[#0B1B3A] border border-[#D4AF37]/25 rounded-2xl p-5 sm:p-7 text-white relative overflow-hidden shadow-xs">
                     <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="min-w-0">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-black tracking-[0.18em] uppercase mb-2">
+                            <p className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#E5C158] mb-1.5">
                                 SQUASH ATHLETE PORTAL · 校隊隊員專區
-                            </div>
-                            <h2 className="text-2xl sm:text-3xl font-black tracking-tight truncate">
+                            </p>
+                            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight truncate">
                                 {activeStudent.name}
-                                <span className="ml-2.5 text-sm sm:text-base font-bold text-[#F3D98B]">
+                                <span className="ml-2.5 text-sm sm:text-base font-medium text-[#E5C158]">
                                     {activeStudent.class || ''} {activeStudent.classNo ? `(${activeStudent.classNo})` : ''}
                                 </span>
                             </h2>
-                            <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1">
+                            <p className="text-xs sm:text-sm text-slate-300/85 font-normal mt-1">
                                 {activeStudent.squashClass ? `${activeStudent.squashClass} · ` : ''}
                                 持續訓練、突破極限，向全港前列進發！
                             </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0 flex-wrap">
-                            <div className="px-4 py-2.5 rounded-2xl bg-white/8 border border-[#D4AF37]/35 backdrop-blur-sm text-center min-w-[96px]">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#F3D98B]/90">Elo 戰力</div>
-                                <div className="text-xl font-black text-white tabular-nums leading-tight mt-0.5">
+                            <div className="px-4 py-2.5 rounded-xl bg-white/8 border border-white/12 text-center min-w-[96px]">
+                                <div className="text-[10px] font-medium uppercase tracking-wider text-slate-300/90">Elo 戰力</div>
+                                <div className="text-xl font-bold text-white tabular-nums leading-tight mt-0.5">
                                     {activeStudent.points ?? 1000}
                                 </div>
                             </div>
@@ -320,7 +319,7 @@ export default function MyDashboardPage({
                                 <button
                                     type="button"
                                     onClick={() => setShowPlayerCard(activeStudent)}
-                                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] text-[#0B1B3A] text-xs font-black shadow-md hover:brightness-105 transition-all active:scale-95"
+                                    className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#DFBE4C] text-[#0B1B3A] text-xs font-semibold transition-colors active:scale-[0.99]"
                                 >
                                     <CreditCard size={15} /> 我的球員卡
                                 </button>
@@ -332,14 +331,14 @@ export default function MyDashboardPage({
 
             {/* 首次使用初始 6 位數密碼提醒橫幅 */}
             {activeStudent?.mustChangePassword && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+                <div className="bg-amber-50/90 border border-amber-200/90 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-3">
                         <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                            <KeyRound size={18} />
+                            <KeyRound size={17} />
                         </div>
                         <div>
-                            <h4 className="text-sm font-black text-amber-900">請修改你的初始 6 位數密碼</h4>
-                            <p className="text-xs font-medium text-amber-700 mt-0.5">
+                            <h4 className="text-sm font-semibold text-amber-950">請修改你的初始 6 位數密碼</h4>
+                            <p className="text-xs font-normal text-amber-800/90 mt-0.5">
                                 你目前使用的是教練批量產生的初始密碼，建議立即更換成自己的專屬密碼以保障帳號安全。
                             </p>
                         </div>
@@ -347,7 +346,7 @@ export default function MyDashboardPage({
                     <button
                         type="button"
                         onClick={() => setPwdModalOpen(true)}
-                        className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shrink-0 transition-colors self-start sm:self-center"
+                        className="px-4 py-2 rounded-xl bg-[#0B1B3A] hover:bg-[#132954] text-white text-xs font-semibold shrink-0 transition-colors self-start sm:self-center"
                     >
                         立即修改密碼
                     </button>

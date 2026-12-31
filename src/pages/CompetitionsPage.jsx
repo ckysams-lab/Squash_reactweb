@@ -14,6 +14,9 @@ import { useFeedback } from '../context/FeedbackContext';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 import HomeBanner from '../components/HomeBanner';
 
+const OFFICIAL_FEED_CACHE_KEY = 'squash_pro_official_feed_cache_v1';
+const OFFICIAL_FEED_TTL_MS = 15 * 60 * 1000;
+
 export default function CompetitionsPage({
     role,
     currentUserInfo,
@@ -44,6 +47,25 @@ export default function CompetitionsPage({
     const [importingFeedId, setImportingFeedId] = useState(null);
 
     const loadOfficialFeed = useCallback(async (forceRefresh = false) => {
+        if (!forceRefresh) {
+            try {
+                const rawCache = window.sessionStorage?.getItem(OFFICIAL_FEED_CACHE_KEY);
+                if (rawCache) {
+                    const cached = JSON.parse(rawCache);
+                    if (cached?.savedAt && Date.now() - cached.savedAt < OFFICIAL_FEED_TTL_MS && Array.isArray(cached.items)) {
+                        setOfficialFeed({
+                            items: cached.items,
+                            sources: cached.sources || null,
+                            updatedAt: cached.updatedAt || null,
+                        });
+                        return;
+                    }
+                }
+            } catch {
+                // ignore malformed cache
+            }
+        }
+
         setFeedLoading(true);
         setFeedError('');
         let serverItems = [];
@@ -91,11 +113,23 @@ export default function CompetitionsPage({
         }
 
         const mergedItems = deduplicateFeedItems([...serverItems, ...clientAsfItems]);
-        setOfficialFeed({
+        const nextFeed = {
             items: mergedItems,
             sources: serverSources,
             updatedAt: serverUpdatedAt || new Date().toISOString(),
-        });
+        };
+        setOfficialFeed(nextFeed);
+
+        if (mergedItems.length > 0) {
+            try {
+                window.sessionStorage?.setItem(
+                    OFFICIAL_FEED_CACHE_KEY,
+                    JSON.stringify({ ...nextFeed, savedAt: Date.now() })
+                );
+            } catch {
+                // ignore storage quota errors
+            }
+        }
 
         if (mergedItems.length === 0 && serverFailed) {
             setFeedError('暫時無法自動抓取官網公告，您仍可點擊上方連結直達官網查看。');
@@ -254,64 +288,70 @@ export default function CompetitionsPage({
     const currentUid = auth.currentUser?.uid;
 
     return (
-        <div className="space-y-8 animate-in fade-in duration-500 font-bold">
+        <div className="space-y-6 animate-in fade-in duration-300">
             {/* 首頁宣傳橫額（支援 PDF / 圖片，教練可直接點擊上傳或更換） */}
             <HomeBanner systemConfig={systemConfig} role={role} db={db} appId={appId} />
 
             {showAddModal && (
-                <div className="fixed inset-0 z-[300] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowAddModal(false)}>
-                    <form onSubmit={handleAddCompetition} className="bg-white rounded-3xl sm:rounded-[2.5rem] w-full max-w-lg p-6 sm:p-8 shadow-2xl relative space-y-5" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-                            <h3 className="text-xl sm:text-2xl font-black text-slate-800">新增比賽與公告</h3>
-                            <button type="button" onClick={() => setShowAddModal(false)} className="p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100">
-                                <X size={20} />
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="add-competition-modal-title"
+                    className="fixed inset-0 z-[300] bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+                    onClick={() => setShowAddModal(false)}
+                >
+                    <form onSubmit={handleAddCompetition} className="bg-white rounded-2xl w-full max-w-lg p-6 sm:p-7 shadow-2xl border border-slate-200/90 relative space-y-4" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex justify-between items-center border-b border-slate-100 pb-3.5">
+                            <h3 id="add-competition-modal-title" className="text-lg font-bold text-[#0B1B3A]">新增比賽與公告</h3>
+                            <button type="button" onClick={() => setShowAddModal(false)} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100" aria-label="關閉視窗">
+                                <X size={18} />
                             </button>
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-slate-500 block mb-1.5">公告標題 *</label>
+                            <label className="text-xs font-semibold text-slate-700 block mb-1.5">公告標題 *</label>
                             <input
                                 type="text"
                                 required
                                 value={form.title}
                                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                                 placeholder="例如：全港校際壁球錦標賽報名"
-                                className="w-full bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl p-3.5 outline-none font-bold"
+                                className="w-full bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition-colors"
                             />
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-slate-500 block mb-1.5">比賽 / 發佈日期 *</label>
+                            <label className="text-xs font-semibold text-slate-700 block mb-1.5">比賽 / 發佈日期 *</label>
                             <input
                                 type="date"
                                 required
                                 value={form.date}
                                 onChange={(e) => setForm({ ...form, date: e.target.value })}
-                                className="w-full bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl p-3.5 outline-none font-bold"
+                                className="w-full bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition-colors"
                             />
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-slate-500 block mb-1.5">相關連結 (https://... 可選)</label>
+                            <label className="text-xs font-semibold text-slate-700 block mb-1.5">相關連結 (https://... 可選)</label>
                             <input
                                 type="url"
                                 value={form.url}
                                 onChange={(e) => setForm({ ...form, url: e.target.value })}
                                 placeholder="https://drive.google.com/..."
-                                className="w-full bg-slate-50 border border-slate-200 focus:border-blue-500 rounded-xl p-3.5 outline-none font-bold"
+                                className="w-full bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition-colors"
                             />
                         </div>
-                        <label className="flex items-center gap-2.5 cursor-pointer select-none bg-blue-50/70 p-3.5 rounded-xl border border-blue-100">
+                        <label className="flex items-center gap-2.5 cursor-pointer select-none bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                             <input
                                 type="checkbox"
                                 checked={form.allowRsvp}
                                 onChange={(e) => setForm({ ...form, allowRsvp: e.target.checked })}
-                                className="w-4 h-4 accent-blue-600 rounded"
+                                className="w-4 h-4 accent-[#0B1B3A] rounded"
                             />
-                            <span className="text-xs sm:text-sm font-bold text-blue-900">開放學員一鍵登記參賽報名意向</span>
+                            <span className="text-xs sm:text-sm font-medium text-slate-700">開放學員一鍵登記參賽報名意向</span>
                         </label>
-                        <div className="flex justify-end gap-3 pt-2">
-                            <button type="button" onClick={() => setShowAddModal(false)} className="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 font-bold hover:bg-slate-200">
+                        <div className="flex justify-end gap-2.5 pt-2">
+                            <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors">
                                 取消
                             </button>
-                            <button type="submit" disabled={isSaving} className="px-7 py-3 rounded-xl bg-blue-600 text-white font-black hover:bg-blue-700 shadow-lg shadow-blue-200 disabled:opacity-50">
+                            <button type="submit" disabled={isSaving} className="px-5 py-2.5 rounded-xl bg-[#0B1B3A] text-white text-sm font-semibold hover:bg-[#132954] shadow-xs disabled:opacity-50 transition-colors">
                                 {isSaving ? '發佈中...' : '發佈公告'}
                             </button>
                         </div>
@@ -319,25 +359,22 @@ export default function CompetitionsPage({
                 </div>
             )}
 
-            <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_8px_30px_-10px_rgba(11,27,58,0.08)] relative overflow-hidden">
-                {/* 皇家深藍＋冠軍金頂部英雄橫幅 */}
-                <div className="royal-hero px-6 sm:px-8 py-6 sm:py-7 text-white relative overflow-hidden border-0 rounded-none">
-                    <div className="absolute -right-8 -top-8 text-[#D4AF37]/10 rotate-12 pointer-events-none">
-                        <Megaphone size={140}/>
-                    </div>
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] relative overflow-hidden">
+                {/* 沉穩皇家深藍頂部標頭 */}
+                <div className="bg-[#0B1B3A] px-6 sm:px-7 py-5 sm:py-6 text-white relative overflow-hidden">
                     <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative z-10">
                         <div>
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-black tracking-[0.18em] uppercase mb-2">
+                            <p className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#E5C158] mb-1">
                                 OFFICIAL BULLETIN · 校隊官方資訊
-                            </div>
-                            <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white">最新比賽與公告</h3>
-                            <p className="text-slate-300 text-xs sm:text-sm font-medium mt-1">追蹤校隊最新動態、賽程詳情與線上報名意向</p>
+                            </p>
+                            <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white">最新比賽與公告</h3>
+                            <p className="text-slate-300/85 text-xs sm:text-sm font-normal mt-1">追蹤校隊最新動態、賽程詳情與線上報名意向</p>
                         </div>
                         {role === 'admin' && (
                             <div className="flex gap-2 w-full sm:w-auto">
                                 <button
                                     onClick={generateCompetitionRoster}
-                                    className="flex-1 sm:flex-none px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl transition-all flex items-center justify-center gap-2 backdrop-blur-sm"
+                                    className="flex-1 sm:flex-none px-4 py-2.5 bg-white/10 hover:bg-white/15 text-white border border-white/15 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-2"
                                     title="生成推薦名單"
                                 >
                                     <ListChecks size={17} className="text-[#F3D98B]" />
