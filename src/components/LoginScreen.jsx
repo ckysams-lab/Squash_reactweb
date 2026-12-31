@@ -1,135 +1,343 @@
-// src/components/LoginScreen.jsx
+// src/components/LoginScreen.jsx — 名校壁球球會雙欄編輯風格登入門面
 import React, { useState } from 'react';
-import { Lock, Mail, User, Hash, ArrowRight } from 'lucide-react';
+import { Lock, Mail, User, Hash, ArrowRight, Eye, EyeOff, ShieldCheck, Activity, Trophy } from 'lucide-react';
 import { resolveBranding } from '../features/rbac/model';
 import { DEFAULT_SCHOOL_LOGO_URL } from '../config';
 
 export default function LoginScreen({ onLogin, systemConfig }) {
-    const branding = resolveBranding(systemConfig);
-    const [loginTab, setLoginTab] = useState('student');
-    const [loginEmail, setLoginEmail] = useState('');
-    const [loginClass, setLoginClass] = useState('');
-    const [loginClassNo, setLoginClassNo] = useState('');
-    const [loginPassword, setLoginPassword] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
+  const branding = resolveBranding(systemConfig);
+  const [loginTab, setLoginTab] = useState('student');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginClass, setLoginClass] = useState('');
+  const [loginClassNo, setLoginClassNo] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-    const handleSubmit = (type, e) => {
-        if (e) e.preventDefault();
-        setIsLoading(true);
-        
-        // 稍微延遲以顯示點擊特效 (可選)
-        setTimeout(() => {
-            if (type === 'admin') {
-                onLogin('admin', { email: loginEmail, password: loginPassword });
-            } else {
-                onLogin('student', { classStr: loginClass, classNo: loginClassNo, password: loginPassword });
-            }
-            setIsLoading(false);
-        }, 400);
-    };
+  const logoUrl = systemConfig?.schoolLogo || DEFAULT_SCHOOL_LOGO_URL;
 
-    const Logo = ({ size = 72 }) => {
-        const logoUrl = systemConfig?.schoolLogo || DEFAULT_SCHOOL_LOGO_URL;
-        return (
-            <div className="relative inline-flex items-center justify-center">
-                <div className="absolute -inset-3 bg-[#D4AF37]/20 blur-2xl rounded-full pointer-events-none" />
-                <div className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-white/95 p-3 shadow-[0_12px_36px_rgba(0,0,0,0.45)] ring-2 ring-[#D4AF37]/60 flex items-center justify-center">
-                    <img
-                        src={logoUrl}
-                        alt="School Emblem"
-                        className="object-contain w-full h-full"
-                        style={{ maxWidth: size * 1.4, maxHeight: size * 1.4 }}
-                        crossOrigin="anonymous"
-                    />
-                </div>
+  const handleSubmit = (type, e) => {
+    if (e) e.preventDefault();
+    setIsLoading(true);
+
+    setTimeout(() => {
+      if (type === 'admin') {
+        onLogin('admin', { email: loginEmail, password: loginPassword });
+      } else {
+        onLogin('student', { classStr: loginClass, classNo: loginClassNo, password: loginPassword });
+      }
+      setIsLoading(false);
+    }, 300);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-[#f8fafc] overflow-y-auto overflow-x-hidden">
+      <div className="min-h-full grid grid-cols-1 lg:grid-cols-12">
+        {/* 左側／手機頂部：沉穩皇家深藍名校品牌展板（含極簡壁球場 T-Zone 幾何線條） */}
+        <section className="relative lg:col-span-5 bg-[#0B1B3A] text-white px-6 py-8 sm:px-10 lg:px-12 lg:py-14 flex flex-col justify-between overflow-hidden">
+          {/* 極細壁球場幾何線條背景（純 SVG，零外部圖片載入延遲） */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 640 975"
+            fill="none"
+            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-[0.09]"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <rect x="40" y="40" width="560" height="895" stroke="#D4AF37" strokeWidth="2" />
+            <line x1="40" y1="544" x2="600" y2="544" stroke="#D4AF37" strokeWidth="2" />
+            <line x1="320" y1="544" x2="320" y2="935" stroke="#D4AF37" strokeWidth="2" />
+            <rect x="40" y="544" width="160" height="160" stroke="#D4AF37" strokeWidth="1.5" />
+            <rect x="440" y="544" width="160" height="160" stroke="#D4AF37" strokeWidth="1.5" />
+            <circle cx="320" cy="544" r="24" stroke="#D4AF37" strokeWidth="1.5" strokeDasharray="4 4" />
+          </svg>
+
+          {/* 頂部校徽與系統識別 */}
+          <div className="relative z-10 flex items-center gap-3.5">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white p-2 shadow-sm border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+              <img
+                src={logoUrl}
+                alt="School Emblem"
+                className="object-contain w-full h-full"
+              />
             </div>
-        );
-    };
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#E5C158] truncate">
+                {branding.clubSubtitle}
+              </p>
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white truncate">
+                {branding.clubName}
+              </h1>
+            </div>
+          </div>
 
-    return (
-        <div className="fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden">
-            {/* 固定裁切背景層：避免裝飾光暈超出視窗導致 390px 手機出現多餘捲軸與偏左 */}
+          {/* 中央核心標語與三大校隊支柱（桌面端完整顯示） */}
+          <div className="relative z-10 mt-8 lg:mt-0 space-y-6">
+            <div>
+              <p className="text-xs font-medium tracking-[0.16em] uppercase text-slate-300/80 mb-2">
+                SQUASH ACADEMY MANAGEMENT
+              </p>
+              <h2 className="text-2xl sm:text-3xl lg:text-[32px] font-bold tracking-tight leading-snug text-white">
+                以數據與紀律，
+                <br className="hidden sm:inline" />
+                培育世界級小學壁球校隊
+              </h2>
+            </div>
+
+            <div className="hidden lg:grid grid-cols-1 gap-3 pt-4 border-t border-white/10">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-white/8 border border-white/10 flex items-center justify-center text-[#E5C158] shrink-0 mt-0.5">
+                  <ShieldCheck size={15} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">球場點名與離線同步</p>
+                  <p className="text-xs text-slate-300/80 mt-0.5">支援地下室無網點名、學員一鍵報到及暴雨停課推播。</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-white/8 border border-white/10 flex items-center justify-center text-[#E5C158] shrink-0 mt-0.5">
+                  <Trophy size={15} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">Elo 聯賽與榮譽檔案</p>
+                  <p className="text-xs text-slate-300/80 mt-0.5">實時積分排名、淘汰賽簽表與家長學期表現報告。</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-white/8 border border-white/10 flex items-center justify-center text-[#E5C158] shrink-0 mt-0.5">
+                  <Activity size={15} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">3D 戰術與揮拍分析</p>
+                  <p className="text-xs text-slate-300/80 mt-0.5">結合 PSA 戰術動畫學院與 AI 揮拍動作評估。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 底部版權註記（桌面端） */}
+          <div className="relative z-10 hidden lg:flex items-center justify-between text-[11px] text-slate-400 pt-6 border-t border-white/10">
+            <span>{branding.systemTitle}</span>
+            <span className="font-mono">HK · PSA Standard</span>
+          </div>
+        </section>
+
+        {/* 右側／手機下方：純淨白底登入表單區 */}
+        <section className="lg:col-span-7 flex items-center justify-center px-5 py-8 sm:px-10 lg:px-16 bg-[#f8fafc]">
+          <div className="w-full max-w-[420px] bg-white rounded-2xl border border-slate-200/90 shadow-[0_1px_3px_rgba(11,27,58,0.04),0_12px_32px_-12px_rgba(11,27,58,0.08)] p-6 sm:p-8">
+            <div className="mb-6">
+              <h2 className="text-xl font-bold tracking-tight text-[#0B1B3A]">
+                {loginTab === 'student' ? '學員登入' : '教練管理登入'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                {loginTab === 'student'
+                  ? '輸入你的班別、學號及個人密碼以檢視訓練日程與戰績。'
+                  : '使用教練管理員電郵登入以管理校隊名冊、聯賽與點名。'}
+              </p>
+            </div>
+
+            {/* 身份切換分頁（高對比克制分段控制） */}
             <div
-                className="fixed inset-0 bg-cover bg-center overflow-hidden pointer-events-none"
-                style={{ backgroundImage: "url('https://images.unsplash.com/photo-1594420314182-1a48c4349635?q=80&w=2000&auto=format&fit=crop')" }}
-                aria-hidden="true"
+              className="bg-slate-100 p-1 rounded-xl grid grid-cols-2 gap-1 mb-6 border border-slate-200/70"
+              role="tablist"
+              aria-label="登入身份切換"
             >
-                <div className="absolute inset-0 bg-gradient-to-br from-[#060E20]/95 via-[#0B1B3A]/92 to-[#142D5E]/90 backdrop-blur-md" />
-                <div className="absolute top-[-18%] left-[-8%] w-[26rem] h-[26rem] bg-[#D4AF37]/12 rounded-full blur-[120px]" />
-                <div className="absolute bottom-[-14%] right-[-10%] w-[28rem] h-[28rem] bg-blue-500/15 rounded-full blur-[130px]" />
+              <button
+                type="button"
+                role="tab"
+                aria-selected={loginTab === 'student'}
+                onClick={() => setLoginTab('student')}
+                className={`min-h-[42px] py-2 text-sm rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/30 ${
+                  loginTab === 'student'
+                    ? 'bg-white text-[#0B1B3A] font-semibold shadow-xs border border-slate-200/80'
+                    : 'text-slate-500 font-medium hover:text-slate-800'
+                }`}
+              >
+                學員入口
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={loginTab === 'admin'}
+                onClick={() => setLoginTab('admin')}
+                className={`min-h-[42px] py-2 text-sm rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/30 ${
+                  loginTab === 'admin'
+                    ? 'bg-white text-[#0B1B3A] font-semibold shadow-xs border border-slate-200/80'
+                    : 'text-slate-500 font-medium hover:text-slate-800'
+                }`}
+              >
+                教練登入
+              </button>
             </div>
 
-            <div className="relative min-h-full flex items-center justify-center p-4 sm:p-6">
-                {/* 名校金藍質感登入卡 */}
-                <div className="relative bg-[#0B1B3A]/80 backdrop-blur-2xl w-full max-w-md rounded-[2rem] shadow-[0_24px_64px_rgba(3,8,20,0.7)] p-7 sm:p-10 border border-[#D4AF37]/35 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-500">
-                    {/* 頂部冠軍金裝飾細線 */}
-                    <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
-
-                    <div className="flex justify-center mb-5">
-                        <Logo size={70} />
-                    </div>
-
-                    <div className="mb-6 text-center">
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/35 text-[#F3D98B] text-[10px] font-black tracking-[0.2em] uppercase mb-2.5">
-                            ELITE SCHOOL SQUASH TEAM
-                        </div>
-                        <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{branding.clubName}</h1>
-                        <p className="text-slate-300/90 text-xs font-bold tracking-[0.18em] uppercase mt-1">{branding.clubSubtitle}</p>
-                    </div>
-
+            <form onSubmit={(e) => handleSubmit(loginTab, e)} className="space-y-4">
+              {loginTab === 'student' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
                     <div>
-                        {/* 金藍切換標籤（高度 >= 44px 符合手機觸控標準） */}
-                        <div className="bg-[#060F22]/80 p-1.5 rounded-2xl flex mb-6 relative border border-white/10" role="tablist" aria-label="登入身份切換">
-                            <div className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] rounded-xl shadow-md transition-all duration-300 ease-out ${loginTab === 'admin' ? 'left-[calc(50%+3px)]' : 'left-1.5'}`} />
-                            <button type="button" role="tab" aria-selected={loginTab === 'student'} onClick={() => setLoginTab('student')} className={`flex-1 min-h-[44px] py-2.5 text-sm font-black z-10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] ${loginTab === 'student' ? 'text-[#0B1B3A]' : 'text-slate-200 hover:text-white'}`}>學員入口</button>
-                            <button type="button" role="tab" aria-selected={loginTab === 'admin'} onClick={() => setLoginTab('admin')} className={`flex-1 min-h-[44px] py-2.5 text-sm font-black z-10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] ${loginTab === 'admin' ? 'text-[#0B1B3A]' : 'text-slate-200 hover:text-white'}`}>教練登入</button>
-                        </div>
-
-                        <form onSubmit={(e) => handleSubmit(loginTab, e)} className="space-y-4">
-                            {loginTab === 'student' ? (
-                                <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
-                                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                                        <div className="relative group">
-                                            <label htmlFor="login-class" className="sr-only">班別</label>
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#F3D98B] transition-colors pointer-events-none"><User size={16}/></span>
-                                            <input id="login-class" name="studentClass" type="text" required autoComplete="off" aria-label="班別（例如 6A）" value={loginClass} onChange={(e) => setLoginClass(e.target.value)} className="w-full min-h-[48px] bg-white/10 border border-white/15 focus:border-[#D4AF37] focus:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] transition-all rounded-xl py-3 pl-9 pr-2.5 text-white placeholder-slate-300/75 font-bold text-sm" placeholder="班別 (6A)" />
-                                        </div>
-                                        <div className="relative group">
-                                            <label htmlFor="login-class-no" className="sr-only">學號</label>
-                                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#F3D98B] transition-colors pointer-events-none"><Hash size={16}/></span>
-                                            <input id="login-class-no" name="studentClassNo" type="text" required autoComplete="off" aria-label="學號（例如 01）" value={loginClassNo} onChange={(e) => setLoginClassNo(e.target.value)} className="w-full min-h-[48px] bg-white/10 border border-white/15 focus:border-[#D4AF37] focus:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] transition-all rounded-xl py-3 pl-9 pr-2.5 text-white placeholder-slate-300/75 font-bold text-sm" placeholder="學號 (01)" />
-                                        </div>
-                                    </div>
-                                    <div className="relative group">
-                                        <label htmlFor="login-student-password" className="sr-only">學員密碼</label>
-                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#F3D98B] transition-colors pointer-events-none"><Lock size={16}/></span>
-                                        <input id="login-student-password" name="password" type="password" required autoComplete="current-password" aria-label="學員密碼" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} className="w-full min-h-[48px] bg-white/10 border border-white/15 focus:border-[#D4AF37] focus:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] transition-all rounded-xl py-3 pl-10 pr-4 text-white placeholder-slate-300/75 font-bold text-sm tracking-widest" placeholder="學員密碼" />
-                                    </div>
-                                    <button type="submit" disabled={isLoading} className="w-full min-h-[50px] mt-1 bg-gradient-to-r from-[#C9A227] via-[#DFBA45] to-[#C9A227] hover:brightness-105 text-[#0B1B3A] py-3.5 rounded-xl font-black text-base shadow-[0_10px_28px_-6px_rgba(212,175,55,0.55)] transition-all active:scale-[0.98] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white flex justify-center items-center gap-2">
-                                        {isLoading ? <div className="w-5 h-5 border-2 border-[#0B1B3A]/30 border-t-[#0B1B3A] rounded-full animate-spin" /> : <>進入校隊系統 <ArrowRight size={18} /></>}
-                                    </button>
-                                </div>
-                            ) : (
-                                <div className="space-y-4 animate-in fade-in slide-in-from-left-4 duration-300">
-                                    <div className="relative group">
-                                        <label htmlFor="login-coach-email" className="sr-only">教練電郵</label>
-                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#F3D98B] transition-colors pointer-events-none"><Mail size={16}/></span>
-                                        <input id="login-coach-email" name="email" type="email" required autoComplete="email" aria-label="教練電郵" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} className="w-full min-h-[48px] bg-white/10 border border-white/15 focus:border-[#D4AF37] focus:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] transition-all rounded-xl py-3 pl-10 pr-4 text-white placeholder-slate-300/75 font-bold text-sm" placeholder="教練電郵" />
-                                    </div>
-                                    <div className="relative group">
-                                        <label htmlFor="login-coach-password" className="sr-only">教練密碼</label>
-                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-[#F3D98B] transition-colors pointer-events-none"><Lock size={16}/></span>
-                                        <input id="login-coach-password" name="password" type="password" required autoComplete="current-password" aria-label="教練密碼" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} className="w-full min-h-[48px] bg-white/10 border border-white/15 focus:border-[#D4AF37] focus:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F3D98B] transition-all rounded-xl py-3 pl-10 pr-4 text-white placeholder-slate-300/75 font-bold text-sm tracking-widest" placeholder="教練密碼" />
-                                    </div>
-                                    <button type="submit" disabled={isLoading} className="w-full min-h-[50px] mt-1 bg-gradient-to-r from-[#C9A227] via-[#DFBA45] to-[#C9A227] hover:brightness-105 text-[#0B1B3A] py-3.5 rounded-xl font-black text-base shadow-[0_10px_28px_-6px_rgba(212,175,55,0.55)] transition-all active:scale-[0.98] disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white flex justify-center items-center gap-2">
-                                        {isLoading ? <div className="w-5 h-5 border-2 border-[#0B1B3A]/30 border-t-[#0B1B3A] rounded-full animate-spin" /> : <>教練管理員登入 <ArrowRight size={18} /></>}
-                                    </button>
-                                </div>
-                            )}
-                        </form>
+                      <label htmlFor="login-class" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        班別
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                          <User size={15} />
+                        </span>
+                        <input
+                          id="login-class"
+                          name="studentClass"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          value={loginClass}
+                          onChange={(e) => setLoginClass(e.target.value)}
+                          className="w-full min-h-[44px] bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 focus:outline-none transition-colors rounded-xl py-2.5 pl-9 pr-3 text-slate-900 placeholder-slate-400 font-medium text-sm"
+                          placeholder="例如 6A"
+                        />
+                      </div>
                     </div>
-                </div>
-            </div>
-        </div>
-    );
+                    <div>
+                      <label htmlFor="login-class-no" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        學號
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                          <Hash size={15} />
+                        </span>
+                        <input
+                          id="login-class-no"
+                          name="studentClassNo"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          value={loginClassNo}
+                          onChange={(e) => setLoginClassNo(e.target.value)}
+                          className="w-full min-h-[44px] bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 focus:outline-none transition-colors rounded-xl py-2.5 pl-9 pr-3 text-slate-900 placeholder-slate-400 font-medium text-sm tabular-nums"
+                          placeholder="例如 01"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="login-student-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      學員密碼
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                        <Lock size={15} />
+                      </span>
+                      <input
+                        id="login-student-password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className="w-full min-h-[44px] bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 focus:outline-none transition-colors rounded-xl py-2.5 pl-9 pr-11 text-slate-900 placeholder-slate-400 font-medium text-sm"
+                        placeholder="請輸入密碼"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        aria-label={showPassword ? '隱藏密碼' : '顯示密碼'}
+                      >
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full min-h-[46px] mt-2 bg-[#0B1B3A] hover:bg-[#132954] text-white py-3 rounded-xl font-semibold text-sm shadow-xs transition-colors active:scale-[0.99] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/40 focus-visible:ring-offset-2 flex justify-center items-center gap-2"
+                  >
+                    {isLoading ? (
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        進入校隊系統 <ArrowRight size={16} className="text-[#E5C158]" />
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label htmlFor="login-coach-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      教練電郵
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                        <Mail size={15} />
+                      </span>
+                      <input
+                        id="login-coach-email"
+                        name="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        className="w-full min-h-[44px] bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 focus:outline-none transition-colors rounded-xl py-2.5 pl-9 pr-3 text-slate-900 placeholder-slate-400 font-medium text-sm"
+                        placeholder="coach@school.edu.hk"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="login-coach-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      管理員密碼
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                        <Lock size={15} />
+                      </span>
+                      <input
+                        id="login-coach-password"
+                        name="password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className="w-full min-h-[44px] bg-white border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 focus:outline-none transition-colors rounded-xl py-2.5 pl-9 pr-11 text-slate-900 placeholder-slate-400 font-medium text-sm"
+                        placeholder="請輸入密碼"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        aria-label={showPassword ? '隱藏密碼' : '顯示密碼'}
+                      >
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full min-h-[46px] mt-2 bg-[#0B1B3A] hover:bg-[#132954] text-white py-3 rounded-xl font-semibold text-sm shadow-xs transition-colors active:scale-[0.99] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B1B3A]/40 focus-visible:ring-offset-2 flex justify-center items-center gap-2"
+                  >
+                    {isLoading ? (
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        教練管理員登入 <ArrowRight size={16} className="text-[#E5C158]" />
+                      </>
+                    )}
+                  </button>
+                </>
+              )}
+            </form>
+
+            <p className="mt-6 pt-5 border-t border-slate-100 text-[11px] text-slate-400 text-center">
+              忘記密碼或初次啟用帳號，請聯絡壁球校隊負責老師。
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
 }
