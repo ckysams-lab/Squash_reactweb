@@ -4,11 +4,11 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users, Calendar as CalendarIcon, Award, LayoutDashboard, TrendingUp,
-  Download, BookOpen, Copy, FileBarChart, ClipboardCheck, Swords, Activity, ArrowUpRight
+  Download, Copy, FileBarChart, ClipboardCheck, Swords, Activity, ArrowUpRight
 } from 'lucide-react';
 import {
   BarChart, Bar, Cell,
-  ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, ZAxis
+  XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
 } from 'recharts';
 
 import { PageHeader, Card, PrimaryButton, SecondaryButton } from '../components/ui.jsx';
@@ -21,12 +21,20 @@ import {
   buildAnnualReportCsv,
 } from '../features/admin/annualReport';
 
+// 壁球章別獎勵計劃（Junior Squash Award Scheme）級別與配色：白金章僅在有隊員考獲時顯示
+const BADGE_TIERS = [
+    { key: '白金章', color: '#7C8DA6', chip: 'bg-slate-100 text-slate-700 border-slate-300', optional: true },
+    { key: '金章', color: '#C9A227', chip: 'bg-amber-50 text-amber-800 border-amber-200' },
+    { key: '銀章', color: '#94A3B8', chip: 'bg-slate-50 text-slate-700 border-slate-200' },
+    { key: '銅章', color: '#B4642D', chip: 'bg-orange-50 text-orange-800 border-orange-200' },
+];
+
 export default function DashboardPage({
     competitions,
     schedules,
     students,
     dashboardStats,
-    assessments,
+    setViewingStudent,
     attendanceLogs = [],
     awards = [],
 }) {
@@ -59,7 +67,6 @@ export default function DashboardPage({
 
     // ✅ FIX: Guard props that may be undefined on first render (Firebase loads async)
     const safeStudents = Array.isArray(students) ? students : [];
-    const safeAssessments = Array.isArray(assessments) ? assessments : [];
 
     // --- 1. 各班級人數分佈資料 ---
     const classDistributionData = useMemo(() => {
@@ -78,40 +85,38 @@ export default function DashboardPage({
     }, [safeStudents]);
 
 
-    // --- 2. 👇 全新：全隊學業與訓練散佈圖資料處理 👇 ---
-    const [showExam, setShowExam] = useState({ T1: true, T2: true, T3: true });
+    // --- 2. 壁球章別獎勵計劃：各級考獲名單與人數 ---
+    const badgeSummary = useMemo(() => {
+        const tiers = BADGE_TIERS.map((tier) => {
+            const holders = safeStudents
+                .filter((s) => (s.badge || '').trim() === tier.key)
+                .sort(
+                    (a, b) =>
+                        String(a.class || '').localeCompare(String(b.class || '')) ||
+                        Number(a.classNo || 0) - Number(b.classNo || 0) ||
+                        String(a.name || '').localeCompare(String(b.name || ''))
+                );
+            return { ...tier, holders, count: holders.length };
+        }).filter((tier) => !tier.optional || tier.count > 0);
+        const awardedCount = tiers.reduce((sum, t) => sum + t.count, 0);
+        const awardedPct = safeStudents.length > 0 ? Math.round((awardedCount / safeStudents.length) * 100) : 0;
+        return { tiers, awardedCount, awardedPct };
+    }, [safeStudents]);
 
-    const toggleExam = (term) => setShowExam(prev => ({ ...prev, [term]: !prev[term] }));
-
-    const { scatterDataT1, scatterDataT2, scatterDataT3 } = useMemo(() => {
-        const t1 = []; const t2 = []; const t3 = [];
-        
-        if (safeAssessments.length === 0 || safeStudents.length === 0) {
-            return { scatterDataT1: t1, scatterDataT2: t2, scatterDataT3: t3 };
-        }
-
-        // 針對每一個學生，只取他「最新」的一筆評估紀錄 (避免重複畫點)
-        safeStudents.forEach(student => {
-            const studentAssessments = safeAssessments
-                .filter(a => a.studentId === student.id)
-                .sort((a, b) => b.date.localeCompare(a.date));
-            if (studentAssessments.length > 0) {
-                const latestAsm = studentAssessments[0];
-                if (latestAsm.rankT1 && latestAsm.hoursT1) {
-                    t1.push({ x: Number(latestAsm.hoursT1), y: Number(latestAsm.rankT1), name: student.name });
-                }
-                if (latestAsm.rankT2 && latestAsm.hoursT2) {
-                    t2.push({ x: Number(latestAsm.hoursT2), y: Number(latestAsm.rankT2), name: student.name });
-                }
-                if (latestAsm.rankT3 && latestAsm.hoursT3) {
-                    t3.push({ x: Number(latestAsm.hoursT3), y: Number(latestAsm.rankT3), name: student.name });
-                }
-            }
+    const handleCopyBadgeRoster = async () => {
+        const lines = ['壁球章別獎勵計劃 — 考章名單', ''];
+        badgeSummary.tiers.forEach((tier) => {
+            const names = tier.holders.map((s) => `${s.name}${s.class ? ` (${s.class})` : ''}`).join('、');
+            lines.push(`${tier.key}（${tier.count} 人）：${names || '暫無'}`);
         });
-
-        return { scatterDataT1: t1, scatterDataT2: t2, scatterDataT3: t3 };
-    }, [safeAssessments, safeStudents]);
-    // ----------------------------------------------------
+        lines.push('', `合共 ${badgeSummary.awardedCount} 人考獲章別（佔全隊 ${badgeSummary.awardedPct}%）`);
+        try {
+            await navigator.clipboard.writeText(lines.join('\n'));
+            toast.success('已複製章別考獲名單！');
+        } catch {
+            toast.error('複製失敗，請檢查瀏覽器權限。');
+        }
+    };
 
 
     return (
@@ -318,69 +323,87 @@ export default function DashboardPage({
                     </div>
                 </Card>
 
-                {/* 區塊 3: 全隊學業與訓練關聯散佈圖 */}
+                {/* 區塊 3: 壁球章別獎勵計劃 — 考章成績分佈 */}
                 <Card className="flex flex-col h-[460px]">
-                    <div className="mb-4 flex justify-between items-center">
+                    <div className="mb-3 flex justify-between items-start gap-3">
                         <div>
-                            <h3 className="text-base font-bold text-[#0B1B3A]">學業與訓練平衡分析</h3>
-                            <p className="text-xs text-slate-500 font-normal mt-0.5">全隊訓練時數與學期排名之關聯性</p>
+                            <h3 className="text-base font-bold text-[#0B1B3A]">壁球章別獎勵計劃</h3>
+                            <p className="text-xs text-slate-500 font-normal mt-0.5">
+                                已考章 <span className="font-semibold text-[#0B1B3A] tabular-nums">{badgeSummary.awardedCount}</span> 人 · 佔全隊{' '}
+                                <span className="font-semibold text-[#0B1B3A] tabular-nums">{badgeSummary.awardedPct}%</span>
+                            </p>
                         </div>
-                        <BookOpen className="text-slate-300" size={20} />
-                    </div>
-
-                    {/* 互動式過濾按鈕 */}
-                    <div className="flex flex-wrap gap-2 mb-4">
-                        <button type="button" onClick={() => toggleExam('T1')} className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border flex items-center gap-1.5 ${showExam.T1 ? 'bg-slate-100 border-[#0B1B3A]/40 text-[#0B1B3A]' : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}`}>
-                            <div className={`w-2 h-2 rounded-full ${showExam.T1 ? 'bg-[#0B1B3A]' : 'bg-slate-300'}`}></div> T1 評估
-                        </button>
-                        <button type="button" onClick={() => toggleExam('T2')} className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border flex items-center gap-1.5 ${showExam.T2 ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}`}>
-                            <div className={`w-2 h-2 rounded-full ${showExam.T2 ? 'bg-emerald-600' : 'bg-slate-300'}`}></div> T2 評估
-                        </button>
-                        <button type="button" onClick={() => toggleExam('T3')} className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border flex items-center gap-1.5 ${showExam.T3 ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-400 hover:border-slate-300'}`}>
-                            <div className={`w-2 h-2 rounded-full ${showExam.T3 ? 'bg-[#C9A227]' : 'bg-slate-300'}`}></div> T3 評估
+                        <button
+                            type="button"
+                            onClick={handleCopyBadgeRoster}
+                            disabled={badgeSummary.awardedCount === 0}
+                            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors disabled:opacity-40"
+                        >
+                            <Copy size={13} /> 複製名單
                         </button>
                     </div>
 
-                    <div className="flex-1 w-full min-h-0 bg-slate-50/60 rounded-xl p-4 border border-slate-100">
-                        {(!scatterDataT1.length && !scatterDataT2.length && !scatterDataT3.length) ? (
-                            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 font-medium">
-                                <BookOpen size={36} className="mb-2.5 opacity-30"/>
-                                <p className="text-sm">尚未有足夠的學業與時數資料</p>
-                                <p className="text-xs mt-1 text-slate-400">請至「綜合能力評估」錄入資料</p>
+                    {badgeSummary.awardedCount === 0 ? (
+                        <div className="flex-1 w-full flex flex-col items-center justify-center text-slate-400 bg-slate-50/60 rounded-xl border border-slate-100">
+                            <Award size={36} className="mb-2.5 opacity-30" />
+                            <p className="text-sm font-medium">暫未有隊員考獲章別</p>
+                            <p className="text-xs mt-1">請於「隊員檔案庫」編輯隊員的「目前章別」</p>
+                        </div>
+                    ) : (
+                        <>
+                            <div className="h-[130px] w-full bg-slate-50/60 rounded-xl px-3 py-2 border border-slate-100 shrink-0">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={badgeSummary.tiers} layout="vertical" margin={{ top: 4, right: 24, left: 4, bottom: 4 }}>
+                                        <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                                        <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                                        <YAxis type="category" dataKey="key" width={52} axisLine={false} tickLine={false} tick={{ fill: '#334155', fontSize: 12, fontWeight: 600 }} />
+                                        <RechartsTooltip
+                                            cursor={{ fill: '#f1f5f9' }}
+                                            formatter={(value) => [`${value} 人`, '人數']}
+                                            contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0', fontWeight: 600, fontSize: '12px' }}
+                                        />
+                                        <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={22}>
+                                            {badgeSummary.tiers.map((tier) => (
+                                                <Cell key={tier.key} fill={tier.color} />
+                                            ))}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
                             </div>
-                        ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <ScatterChart margin={{ top: 20, right: 20, bottom: 10, left: -10 }}>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                                    
-                                    <XAxis type="number" dataKey="x" name="訓練時數" unit=" 小時" domain={[0, 'auto']} tick={{fontSize: 12, fill: '#64748b', fontWeight: 500}} axisLine={false} tickLine={false} />
-                                    <YAxis type="number" dataKey="y" name="排名" reversed={true} domain={['dataMax + 5', 1]} tick={{fontSize: 12, fill: '#64748b', fontWeight: 500}} axisLine={false} tickLine={false} />
-                                    <ZAxis type="number" range={[140, 140]} /> 
-                                    
-                                    <RechartsTooltip 
-                                        cursor={{strokeDasharray: '3 3'}}
-                                        content={({ active, payload }) => {
-                                            if (active && payload && payload.length) {
-                                              const data = payload[0].payload;
-                                              return (
-                                                <div className="bg-white p-3 rounded-xl shadow-lg border border-slate-200/90 text-xs">
-                                                  <p className="font-semibold text-[#0B1B3A] mb-1.5 border-b border-slate-100 pb-1">{data.name}</p>
-                                                  <p className="text-slate-500">訓練時數：<span className="font-semibold text-[#0B1B3A] tabular-nums">{data.x} 小時</span></p>
-                                                  <p className="text-slate-500 mt-0.5">學期排名：<span className="font-semibold text-[#0B1B3A] tabular-nums">第 {data.y} 名</span></p>
-                                                </div>
-                                              );
-                                            }
-                                            return null;
-                                        }}
-                                    />
-                                    
-                                    {showExam.T1 && <Scatter name="T1" data={scatterDataT1} fill="#0B1B3A" opacity={0.85} />}
-                                    {showExam.T2 && <Scatter name="T2" data={scatterDataT2} fill="#059669" opacity={0.85} />}
-                                    {showExam.T3 && <Scatter name="T3" data={scatterDataT3} fill="#C9A227" opacity={0.85} />}
-                                </ScatterChart>
-                            </ResponsiveContainer>
-                        )}
-                    </div>
+
+                            <div className={`flex-1 min-h-0 mt-3 grid gap-2.5 ${badgeSummary.tiers.length === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+                                {badgeSummary.tiers.map((tier) => (
+                                    <div key={tier.key} className="flex flex-col min-h-0 rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                                        <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-1.5 bg-slate-50/70">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1B3A]">
+                                                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tier.color }} />
+                                                {tier.key}
+                                            </span>
+                                            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">{tier.count} 人</span>
+                                        </div>
+                                        <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
+                                            {tier.holders.length === 0 ? (
+                                                <p className="text-[11px] text-slate-400 text-center py-3">暫無</p>
+                                            ) : (
+                                                tier.holders.map((s) => (
+                                                    <button
+                                                        key={s.id}
+                                                        type="button"
+                                                        onClick={() => typeof setViewingStudent === 'function' && setViewingStudent(s)}
+                                                        className={`w-full text-left px-2 py-1.5 rounded-lg border text-xs font-semibold truncate transition-colors hover:brightness-95 ${tier.chip}`}
+                                                        title={`查看 ${s.name} 的球員檔案`}
+                                                    >
+                                                        {s.name}
+                                                        {s.class && <span className="ml-1 font-normal opacity-70">{s.class}</span>}
+                                                    </button>
+                                                ))
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </Card>
             </div>
 
