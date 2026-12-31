@@ -27,12 +27,14 @@ export function parseBoxIndex(groupName = '') {
   return idx - 1;
 }
 
+export const MAX_BOX_SIZE = 10;
+
 /**
- * 依據目標每組人數切分總人數，並自動平衡尾組（避免尾組只剩 1–2 人無法打循環賽）
+ * 依據目標每組人數切分總人數，並自動平衡尾組（避免尾組只剩 1–2 人無法打循環賽，且嚴格不超過 MAX_BOX_SIZE 10 人上限）
  */
 export function computeBalancedBoxSizes(totalPlayers, targetBoxSize = 4) {
   const total = Math.max(0, Math.floor(Number(totalPlayers) || 0));
-  const size = Math.min(8, Math.max(3, Math.floor(Number(targetBoxSize) || 4)));
+  const size = Math.min(MAX_BOX_SIZE, Math.max(3, Math.floor(Number(targetBoxSize) || 4)));
   if (total === 0) return [];
   if (total <= size) return [total];
 
@@ -44,12 +46,18 @@ export function computeBalancedBoxSizes(totalPlayers, targetBoxSize = 4) {
     remaining -= chunk;
   }
 
-  // 若尾組僅 1 人，併入前一組（例如 4 + 1 -> 5，或 4 + 4 + 1 -> 4 + 5）
+  // 若尾組僅 1 人：未達 10 人上限時併入前一組（例 4 + 1 -> 5）；若前一組已滿 10 人則均分最後兩組（例 10 + 1 -> 6 + 5）
   if (sizes.length >= 2 && sizes[sizes.length - 1] === 1) {
-    sizes.pop();
-    sizes[sizes.length - 1] += 1;
+    if (sizes[sizes.length - 2] + 1 <= MAX_BOX_SIZE) {
+      sizes.pop();
+      sizes[sizes.length - 1] += 1;
+    } else {
+      const combined = sizes[sizes.length - 2] + sizes[sizes.length - 1];
+      sizes[sizes.length - 2] = Math.ceil(combined / 2);
+      sizes[sizes.length - 1] = Math.floor(combined / 2);
+    }
   } else if (sizes.length >= 2 && sizes[sizes.length - 1] === 2 && sizes[sizes.length - 2] >= 4) {
-    // 若尾組僅 2 人且前一組 >= 4 人，從前一組撥 1 人過去（例如 4 + 2 -> 3 + 3）
+    // 若尾組僅 2 人且前一組 >= 4 人，從前一組撥 1 人過去（例如 4 + 2 -> 3 + 3，10 + 2 -> 9 + 3）
     sizes[sizes.length - 2] -= 1;
     sizes[sizes.length - 1] += 1;
   }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  MAX_BOX_SIZE,
   formatBoxName,
   parseBoxIndex,
   computeBalancedBoxSizes,
@@ -20,11 +21,17 @@ describe('Box League auto-seeding and promotion/relegation engine', () => {
     expect(parseBoxIndex('Group A')).toBe(-1);
   });
 
-  it('balances tail box sizes so no 1-2 player orphan boxes occur', () => {
+  it('balances tail box sizes up to MAX_BOX_SIZE (10) so no 1-2 player orphan or >10 player boxes occur', () => {
+    expect(MAX_BOX_SIZE).toBe(10);
     expect(computeBalancedBoxSizes(8, 4)).toEqual([4, 4]);
     expect(computeBalancedBoxSizes(9, 4)).toEqual([4, 5]);
     expect(computeBalancedBoxSizes(10, 4)).toEqual([4, 3, 3]);
     expect(computeBalancedBoxSizes(5, 4)).toEqual([5]);
+    expect(computeBalancedBoxSizes(10, 10)).toEqual([10]);
+    expect(computeBalancedBoxSizes(11, 10)).toEqual([6, 5]);
+    expect(computeBalancedBoxSizes(12, 10)).toEqual([9, 3]);
+    expect(computeBalancedBoxSizes(20, 10)).toEqual([10, 10]);
+    expect(computeBalancedBoxSizes(15, 12)).toEqual([10, 5]);
   });
 
   it('seeds players by Elo descending into balanced boxes', () => {

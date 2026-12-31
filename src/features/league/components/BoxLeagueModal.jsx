@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { parseSquashClasses, isStudentInTrainingClass } from '../../classes/model';
 import {
+  MAX_BOX_SIZE,
   formatBoxName,
   parseBoxIndex,
   seedInitialBoxes,
@@ -108,11 +109,12 @@ export function BoxLeagueModal({
 
   const clearSelection = () => setSelectedIds([]);
 
-  // 教練手動微調：將隊員上移一格 Box 或下移一格 Box
+  // 教練手動微調：將隊員上移一格 Box 或下移一格 Box（目標組別不超過 MAX_BOX_SIZE 上限）
   const movePlayerBetweenBoxes = (fromBoxIdx, playerId, direction) => {
     const toBoxIdx = fromBoxIdx + direction;
     if (toBoxIdx < 0 || toBoxIdx >= draftBoxes.length) return;
     setDraftBoxes((prev) => {
+      if ((prev[toBoxIdx]?.players?.length || 0) >= MAX_BOX_SIZE) return prev;
       const next = prev.map((b) => ({ ...b, players: [...b.players] }));
       const pIdx = next[fromBoxIdx].players.findIndex((p) => p.id === playerId);
       if (pIdx < 0) return prev;
@@ -137,16 +139,24 @@ export function BoxLeagueModal({
     const st = students.find((s) => s.id === extraStudentId);
     if (!st) return;
     setDraftBoxes((prev) => {
+      if (prev.some((b) => b.players.some((p) => p.id === st.id))) return prev;
       const next = prev.map((b) => ({ ...b, players: [...b.players] }));
+      const newEntry = {
+        id: st.id,
+        name: st.name,
+        class: st.class || '',
+        points: Number(st.points) || 0,
+        movement: 'new',
+      };
       const lastIdx = next.length - 1;
-      if (!next[lastIdx].players.some((p) => p.id === st.id)) {
-        next[lastIdx].players.push({
-          id: st.id,
-          name: st.name,
-          class: st.class || '',
-          points: Number(st.points) || 0,
-          movement: 'new',
+      if (next[lastIdx].players.length >= MAX_BOX_SIZE) {
+        next.push({
+          boxIndex: next.length,
+          groupName: formatBoxName(next.length),
+          players: [newEntry],
         });
+      } else {
+        next[lastIdx].players.push(newEntry);
       }
       return next;
     });
@@ -284,6 +294,10 @@ export function BoxLeagueModal({
                   <option value={4}>4 人一組 (推薦)</option>
                   <option value={5}>5 人一組</option>
                   <option value={6}>6 人一組</option>
+                  <option value={7}>7 人一組</option>
+                  <option value={8}>8 人一組</option>
+                  <option value={9}>9 人一組</option>
+                  <option value={10}>10 人一組 (上限)</option>
                 </select>
               </div>
             ) : (
@@ -303,6 +317,7 @@ export function BoxLeagueModal({
               >
                 <option value={1}>前 1 名升班</option>
                 <option value={2}>前 2 名升班</option>
+                <option value={3}>前 3 名升班</option>
               </select>
             </div>
 
@@ -315,6 +330,7 @@ export function BoxLeagueModal({
               >
                 <option value={1}>尾 1 名降班</option>
                 <option value={2}>尾 2 名降班</option>
+                <option value={3}>尾 3 名降班</option>
               </select>
             </div>
           </div>
@@ -471,6 +487,9 @@ export function BoxLeagueModal({
                 {draftBoxes.map((box, bIdx) => {
                   const matchCount =
                     box.players.length >= 2 ? (box.players.length * (box.players.length - 1)) / 2 : 0;
+                  const upBoxFull = bIdx > 0 && (draftBoxes[bIdx - 1]?.players?.length || 0) >= MAX_BOX_SIZE;
+                  const downBoxFull =
+                    bIdx < draftBoxes.length - 1 && (draftBoxes[bIdx + 1]?.players?.length || 0) >= MAX_BOX_SIZE;
                   return (
                     <div
                       key={box.groupName}
@@ -481,10 +500,15 @@ export function BoxLeagueModal({
                           <span className="px-2 py-0.5 rounded-md bg-[#0B1B3A] text-[#F3D98B] text-xs font-bold">
                             {formatBoxName(bIdx)}
                           </span>
-                          <span className="text-[11px] font-medium text-slate-500">
+                          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
                             {box.players.length} 人 · {matchCount} 場
                           </span>
                         </div>
+                        {box.players.length >= MAX_BOX_SIZE && (
+                          <span className="text-[10px] font-semibold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full">
+                            已滿 {MAX_BOX_SIZE} 人
+                          </span>
+                        )}
                       </div>
 
                       <div className="divide-y divide-slate-100 p-1.5">
@@ -526,19 +550,19 @@ export function BoxLeagueModal({
                               <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={bIdx === 0}
+                                  disabled={bIdx === 0 || upBoxFull}
                                   onClick={() => movePlayerBetweenBoxes(bIdx, p.id, -1)}
                                   className="p-1 rounded text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 disabled:opacity-25"
-                                  title="調升至上一格 Box"
+                                  title={upBoxFull ? `上一格 Box 已達 ${MAX_BOX_SIZE} 人上限` : '調升至上一格 Box'}
                                 >
                                   <ArrowUp size={13} />
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={bIdx === draftBoxes.length - 1}
+                                  disabled={bIdx === draftBoxes.length - 1 || downBoxFull}
                                   onClick={() => movePlayerBetweenBoxes(bIdx, p.id, 1)}
                                   className="p-1 rounded text-slate-400 hover:text-amber-600 hover:bg-amber-50 disabled:opacity-25"
-                                  title="調降至下一格 Box"
+                                  title={downBoxFull ? `下一格 Box 已達 ${MAX_BOX_SIZE} 人上限` : '調降至下一格 Box'}
                                 >
                                   <ArrowDown size={13} />
                                 </button>
