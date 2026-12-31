@@ -3,7 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    Calendar as CalendarIcon, Clock, MapPin, Upload, Filter, ChevronDown,
+    Calendar as CalendarIcon, CalendarPlus, Clock, MapPin, Upload, Filter, ChevronDown,
     Trash2, User, CheckCircle2, AlertCircle, X, Copy
 } from 'lucide-react';
 import { Calendar, dayjsLocalizer } from 'react-big-calendar';
@@ -18,6 +18,7 @@ import { APP_ID } from '../config';
 import { useFeedback } from '../context/FeedbackContext';
 import { isStudentInTrainingClass } from '../features/classes/model';
 import { getHkTodayStr } from '../utils/helpers';
+import { buildSchedulesIcs, downloadIcsFile } from '../utils/ical';
 import { findUnrespondedStudents, buildRsvpReminderWhatsApp } from '../features/fitness/benchmarks';
 
 const localizer = dayjsLocalizer(dayjs);
@@ -199,8 +200,46 @@ export default function CalendarPage({
         copyTextToClipboard(lines.join('\n'), '已複製此堂訓練通知，可直接貼到 WhatsApp 群組！');
     };
 
+    const handleExportUpcomingIcs = () => {
+        const todayStr = getHkTodayStr();
+        const upcoming = schedules
+            .filter((s) => {
+                if (!s.date || s.date < todayStr) return false;
+                if (selectedClassFilter && selectedClassFilter !== 'ALL') {
+                    return s.trainingClass === selectedClassFilter;
+                }
+                if (role === 'student' && currentUserInfo?.squashClass) {
+                    return isStudentInTrainingClass(currentUserInfo, s.trainingClass);
+                }
+                return true;
+            })
+            .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+
+        if (upcoming.length === 0) {
+            toast.info('目前篩選範圍內暫無未來的訓練課堂可匯出。');
+            return;
+        }
+
+        const label =
+            selectedClassFilter && selectedClassFilter !== 'ALL'
+                ? selectedClassFilter
+                : role === 'student' && currentUserInfo?.name
+                ? `${currentUserInfo.name}專屬課表`
+                : '全隊訓練課表';
+        const ics = buildSchedulesIcs(upcoming, { calendarName: `正覺壁球 — ${label}` });
+        downloadIcsFile(ics, `正覺壁球_${label}_${todayStr}.ics`);
+        toast.success(`已匯出 ${upcoming.length} 堂訓練至日曆檔（.ics）！開啟即可一鍵加入 iPhone / Google 日曆並開啟自動提醒。`);
+    };
+
+    const handleExportSingleScheduleIcs = (s) => {
+        if (!s) return;
+        const ics = buildSchedulesIcs([s], { calendarName: `正覺壁球 — ${s.trainingClass || '壁球訓練'}` });
+        downloadIcsFile(ics, `壁球訓練_${s.date}_${s.trainingClass || '校隊'}.ics`);
+        toast.success('已下載此堂日曆檔（.ics），點擊開啟即可加入手機日曆！');
+    };
+
     return (
-        <div className="space-y-6 sm:space-y-8 animate-in slide-in-from-bottom-10 duration-500 font-bold">
+        <div className="space-y-6 animate-in fade-in duration-300">
             <PageHeader 
                 title="訓練日程表" 
                 subtitle="點擊日曆課程可查看詳情、報名出席或預先向教練請假" 
@@ -208,20 +247,28 @@ export default function CalendarPage({
             />
 
             <Card className="flex flex-col lg:flex-row items-center justify-between gap-4 sm:gap-6 overflow-visible">
-                <div className="flex-1 w-full flex flex-col sm:flex-row gap-4">
+                <div className="flex-1 w-full flex flex-col sm:flex-row gap-3">
                     <div className="relative flex-1 sm:flex-none sm:w-64">
-                        <Filter className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18}/>
+                        <Filter className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16}/>
                         <select 
                             value={selectedClassFilter} 
                             onChange={(e) => setSelectedClassFilter(e.target.value)} 
-                            className="w-full pl-12 pr-10 py-3.5 sm:py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-black appearance-none cursor-pointer hover:bg-slate-100 focus:border-blue-500 outline-none transition-all"
+                            className="w-full pl-10 pr-9 py-2.5 sm:py-3 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 appearance-none cursor-pointer hover:bg-slate-50 focus:border-[#0B1B3A] outline-none transition-colors"
                         >
                             {uniqueTrainingClasses.map(cls => (
                                 <option key={cls} value={cls}>{cls === 'ALL' ? '顯示所有班別' : cls}</option>
                             ))}
                         </select>
-                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={16}/>
+                        <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={15}/>
                     </div>
+                    <button
+                        type="button"
+                        onClick={handleExportUpcomingIcs}
+                        className="bg-[#0B1B3A] text-white px-4 py-2.5 sm:py-3 rounded-xl hover:bg-[#132954] shadow-xs flex items-center justify-center gap-2 transition-colors font-semibold text-xs sm:text-sm active:scale-[0.99]"
+                        title="下載 .ics 日曆檔，一鍵將未來訓練匯入家長或學員的 iPhone / Google 日曆（含自動提醒）"
+                    >
+                        <CalendarPlus size={16} className="text-[#F3D98B]" /> 匯入家長手機日曆 (.ics)
+                    </button>
                 </div>
 
                 {role === 'admin' && (
@@ -295,6 +342,15 @@ export default function CalendarPage({
                             {activeSchedule.notes && (
                                 <div className="pt-3 border-t border-slate-200/70 text-xs sm:text-sm text-slate-600">{activeSchedule.notes}</div>
                             )}
+                            <div className="pt-3 border-t border-slate-200/70">
+                                <button
+                                    type="button"
+                                    onClick={() => handleExportSingleScheduleIcs(activeSchedule)}
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-white border border-slate-200/90 hover:bg-slate-100 text-[#0B1B3A] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                                >
+                                    <CalendarPlus size={14} className="text-[#B8901E]" /> 加入手機日曆（含課前提醒）
+                                </button>
+                            </div>
                         </div>
 
                         {/* 學員專屬：報名出席 / 申請請假 */}

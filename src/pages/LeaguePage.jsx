@@ -2,7 +2,7 @@
 // Version 9.0: 拆分為 features/league/ 結構（子元件與純函式各自獨立、可測試）
 
 import React, { useRef, useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
-import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Handshake } from 'lucide-react';
+import { Target, Activity, Plus, Zap, PlayCircle, Trash2, Download, Loader2, Trophy, ChevronDown, Medal, X, Save, CheckCircle2, Clock, Grid, FastForward, ClipboardList, CalendarDays, Handshake, Layers } from 'lucide-react';
 import LeagueStandingsPoster from '../components/LeagueStandingsPoster';
 import { collection, doc, updateDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
 import { useFeedback } from '../context/FeedbackContext';
@@ -21,9 +21,13 @@ import { OrderOfPlayBoard } from '../features/league/components/OrderOfPlayBoard
 import { HeadToHeadMatrix } from '../features/league/components/HeadToHeadMatrix';
 import { TournamentCommandBar } from '../features/league/components/TournamentCommandBar';
 import { InterSchoolFriendlyTab } from '../features/friendly/components/InterSchoolFriendlyTab';
+import { parseBoxIndex, buildBoxRoundRobinPayloads } from '../features/league/boxLeague';
 
 const VenueTvBoardModal = lazy(() =>
   import('../features/league/components/VenueTvBoardModal').then((m) => ({ default: m.VenueTvBoardModal }))
+);
+const BoxLeagueModal = lazy(() =>
+  import('../features/league/components/BoxLeagueModal').then((m) => ({ default: m.BoxLeagueModal }))
 );
 import { calculateMatchEloSettlement } from '../features/league/elo';
 import {
@@ -50,6 +54,7 @@ export default function LeaguePage({
   const [newMatch, setNewMatch] = useState({ tournamentName: '', groupName: 'Group A', date: getHkTodayStr(), time: '16:00', player1Id: '', isExternal: false, player2Id: '', extName: '', extElo: '1000' });
   
   const [showAddDailyLeague, setShowAddDailyLeague] = useState(false);
+  const [showBoxLeagueModal, setShowBoxLeagueModal] = useState(false);
   const [dailyLeaguePlayers, setDailyLeaguePlayers] = useState([]);
   const [dailyLeagueName, setDailyLeagueName] = useState('');
   const [dailyLeagueGroup, setDailyLeagueGroup] = useState('Group A');
@@ -272,6 +277,48 @@ export default function LeaguePage({
           toast.error("建立失敗，請檢查資料庫連線。");
       }
       setIsUpdatingMatch(false);
+  };
+
+  const handleCreateBoxLeague = async ({ tournamentName, boxes, promoteCount, relegateCount }) => {
+      const payloads = buildBoxRoundRobinPayloads(boxes, {
+          tournamentName,
+          promoteCount,
+          relegateCount,
+      });
+      if (payloads.length === 0) {
+          toast.warning('至少需要 1 個包含 2 人以上的 Box 才能建立賽程！');
+          return;
+      }
+
+      setIsUpdatingMatch(true);
+      try {
+          const docsToWrite = payloads.map((payload) => {
+              const matchRef = doc(collection(db, 'artifacts', appId, 'public', 'data', 'league_matches'));
+              return {
+                  ref: matchRef,
+                  data: {
+                      ...payload,
+                      id: matchRef.id,
+                      timestamp: serverTimestamp(),
+                  },
+              };
+          });
+
+          for (let i = 0; i < docsToWrite.length; i += 400) {
+              const chunkBatch = writeBatch(db);
+              docsToWrite.slice(i, i + 400).forEach((m) => chunkBatch.set(m.ref, m.data));
+              await chunkBatch.commit();
+          }
+
+          toast.success(`已建立「${tournamentName}」（共 ${boxes.length} 個 Box、${docsToWrite.length} 場單循環對戰）！`);
+          setShowBoxLeagueModal(false);
+          setSelectedTournament(tournamentName);
+      } catch (err) {
+          console.error('Box League creation failed:', err);
+          toast.error('建立 Box League 失敗，請檢查網路連線後重試。');
+      } finally {
+          setIsUpdatingMatch(false);
+      }
   };
 
   const leagueNames = useMemo(() => {
@@ -1143,28 +1190,35 @@ export default function LeaguePage({
                 )}
 
                 {viewMode === 'league' && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         {selectedTournament && Object.keys(tournamentStandings).length > 0 && (
                             <button
                                 onClick={handleDownloadPoster}
                                 disabled={isRenderingPoster}
-                                className="flex items-center gap-2 px-4 py-3 bg-emerald-500 text-white rounded-xl text-sm font-black hover:bg-emerald-600 transition-all shadow-md disabled:opacity-50"
+                                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors disabled:opacity-50"
                                 title="下載積分榜海報"
                             >
-                                {isRenderingPoster ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} 積分榜海報
+                                {isRenderingPoster ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 積分榜海報
                             </button>
                         )}
                         <button onClick={() => {
                             setNewMatch({ ...newMatch, tournamentName: selectedTournament || '2026 恆常聯賽' });
                             setShowAddSingleMatch(true);
-                        }} className="flex items-center gap-2 px-4 py-3 bg-slate-100 text-slate-600 rounded-xl text-sm font-black hover:bg-slate-200 transition-all shadow-sm">
-                          <Plus size={16} /> 單場友誼賽
+                        }} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors">
+                          <Plus size={15} /> 單場友誼賽
                         </button>
                         <button onClick={() => {
                             setDailyLeagueName(selectedTournament || '2025-2026正覺壁球聯賽');
                             setShowAddDailyLeague(true);
-                        }} className="flex items-center gap-2 px-4 py-3 bg-blue-500 text-white rounded-xl text-sm font-black hover:bg-blue-600 transition-all shadow-md animate-in slide-in-from-bottom-2">
-                          <Trophy size={16} /> 建立日常聯賽
+                        }} className="flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-50 transition-colors">
+                          <Trophy size={15} /> 建立一般聯賽
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowBoxLeagueModal(true)}
+                          className="flex items-center gap-1.5 px-4 py-2.5 bg-[#0B1B3A] text-white rounded-xl text-xs sm:text-sm font-semibold hover:bg-[#132954] transition-colors shadow-xs"
+                        >
+                          <Layers size={15} className="text-[#F3D98B]" /> 升降級 Box League
                         </button>
                     </div>
                 )}
@@ -1336,17 +1390,27 @@ export default function LeaguePage({
                 <p className="font-black text-slate-400 text-lg">{currentLeagueMatches.length > 0 ? '目前賽事無聯賽紀錄' : '暫無聯賽，教練可建立新聯賽'}</p>
               </div>
           ) : (
-              Object.keys(localGroupedLeagueMatches).map(groupName => (
-                <GroupSection 
-                    key={groupName} groupName={groupName} matches={localGroupedLeagueMatches[groupName]} 
-                    enrichedStandings={tournamentStandings} tournamentStandings={tournamentStandings} role={role} 
-                    currentUserInfo={currentUserInfo} handleCheerMatch={handleCheerMatch} setActiveLeagueMatch={setActiveLeagueMatch} 
-                    setShowUmpirePanel={setShowUmpirePanel} handleUpdateLeagueMatchScore={handleScoreUpdateIntercept} 
-                    handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} students={students} 
-                    openScoreOverrideModal={openScoreOverrideModal} onDeleteGroup={(name) => handleDeleteCollection('group', name, 'league')}
-                    onOpenTeamLineup={setActiveTeamMatchForLineup}
-                />
-              ))
+              (() => {
+                const groupKeys = Object.keys(localGroupedLeagueMatches).sort((a, b) => {
+                  const ia = parseBoxIndex(a);
+                  const ib = parseBoxIndex(b);
+                  if (ia >= 0 && ib >= 0) return ia - ib;
+                  return a.localeCompare(b);
+                });
+                const totalBoxesInLeague = groupKeys.filter((g) => parseBoxIndex(g) >= 0).length;
+                return groupKeys.map(groupName => (
+                  <GroupSection 
+                      key={groupName} groupName={groupName} matches={localGroupedLeagueMatches[groupName]} 
+                      totalBoxes={totalBoxesInLeague}
+                      enrichedStandings={tournamentStandings} tournamentStandings={tournamentStandings} role={role} 
+                      currentUserInfo={currentUserInfo} handleCheerMatch={handleCheerMatch} setActiveLeagueMatch={setActiveLeagueMatch} 
+                      setShowUmpirePanel={setShowUmpirePanel} handleUpdateLeagueMatchScore={handleScoreUpdateIntercept} 
+                      handleEditLeagueMatch={handleEditLeagueMatch} deleteItem={deleteItem} students={students} 
+                      openScoreOverrideModal={openScoreOverrideModal} onDeleteGroup={(name) => handleDeleteCollection('group', name, 'league')}
+                      onOpenTeamLineup={setActiveTeamMatchForLineup}
+                  />
+                ));
+              })()
           )
       )}
 
@@ -1713,6 +1777,19 @@ export default function LeaguePage({
                   schoolLogo={schoolLogo}
               />
           </div>
+      )}
+      {showBoxLeagueModal && (
+        <Suspense fallback={null}>
+          <BoxLeagueModal
+            open={showBoxLeagueModal}
+            onClose={() => setShowBoxLeagueModal(false)}
+            students={students}
+            selectedTournament={selectedTournament}
+            tournamentStandings={tournamentStandings}
+            isSaving={isUpdatingMatch}
+            onCreateBoxLeague={handleCreateBoxLeague}
+          />
+        </Suspense>
       )}
       {venueTvOpen && (
         <Suspense fallback={null}>

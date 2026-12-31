@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, MapPin,
+    X, Save, Loader2, Pencil, Flag, KeyRound, Lock, Calendar, CalendarPlus, MapPin,
     CheckCircle2, AlertCircle, Swords, Flame, Sparkles, CreditCard, ChevronRight, Dumbbell, ClipboardCheck
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
@@ -13,6 +13,7 @@ import { ACHIEVEMENT_DATA } from '../constants/data';
 import { db, auth, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from '../firebase';
 import { APP_ID } from '../config';
 import { getHkTodayStr } from '../utils/helpers';
+import { buildSchedulesIcs, downloadIcsFile } from '../utils/ical';
 import { useFeedback } from '../context/FeedbackContext';
 import {
     HOME_PRACTICE_DRILLS,
@@ -421,32 +422,47 @@ export default function MyDashboardPage({
                     </div>
 
                     {nextSchedule && (
-                        <div className="grid grid-cols-2 gap-2.5">
+                        <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                    type="button"
+                                    disabled={isUpdatingRsvp}
+                                    onClick={() => handleQuickTrainingRsvp('attending')}
+                                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                                        nextScheduleRsvp?.status === 'attending'
+                                            ? 'bg-emerald-600 text-white shadow-xs'
+                                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                                    }`}
+                                >
+                                    <CheckCircle2 size={15} />
+                                    {nextScheduleRsvp?.status === 'attending' ? '已登記出席' : '準時出席'}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isUpdatingRsvp}
+                                    onClick={() => handleQuickTrainingRsvp('excused')}
+                                    className={`py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                                        nextScheduleRsvp?.status === 'excused'
+                                            ? 'bg-purple-600 text-white shadow-xs'
+                                            : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
+                                    }`}
+                                >
+                                    <AlertCircle size={15} />
+                                    {nextScheduleRsvp?.status === 'excused' ? '已申請請假' : '申請請假'}
+                                </button>
+                            </div>
                             <button
                                 type="button"
-                                disabled={isUpdatingRsvp}
-                                onClick={() => handleQuickTrainingRsvp('attending')}
-                                className={`py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                                    nextScheduleRsvp?.status === 'attending'
-                                        ? 'bg-emerald-600 text-white shadow-sm'
-                                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                                }`}
+                                onClick={() => {
+                                    const ics = buildSchedulesIcs([nextSchedule], {
+                                        calendarName: `正覺壁球 — ${nextSchedule.trainingClass || '校隊訓練'}`,
+                                    });
+                                    downloadIcsFile(ics, `壁球訓練_${nextSchedule.date}.ics`);
+                                    toast.success('已下載日曆檔（.ics），開啟即可加入家長／你的手機日曆並自動提醒！');
+                                }}
+                                className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-slate-700 text-xs font-medium flex items-center justify-center gap-1.5 transition-colors"
                             >
-                                <CheckCircle2 size={15} />
-                                {nextScheduleRsvp?.status === 'attending' ? '已登記出席' : '準時出席'}
-                            </button>
-                            <button
-                                type="button"
-                                disabled={isUpdatingRsvp}
-                                onClick={() => handleQuickTrainingRsvp('excused')}
-                                className={`py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                                    nextScheduleRsvp?.status === 'excused'
-                                        ? 'bg-purple-600 text-white shadow-sm'
-                                        : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
-                                }`}
-                            >
-                                <AlertCircle size={15} />
-                                {nextScheduleRsvp?.status === 'excused' ? '已申請請假' : '申請請假'}
+                                <CalendarPlus size={14} className="text-[#B8901E]" /> 加入家長手機日曆 (.ics)
                             </button>
                         </div>
                     )}

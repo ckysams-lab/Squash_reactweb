@@ -1,12 +1,13 @@
 // src/features/league/components/GroupSection.jsx
 import React, { useMemo, useState } from 'react';
-import { Trash2, Zap, Activity, MoreHorizontal, Table2, Grid } from 'lucide-react';
+import { Trash2, Zap, Activity, MoreHorizontal, Table2, Grid, ArrowUp, ArrowDown } from 'lucide-react';
 import { StandingsTable } from './StandingsTable';
 import { MatchupCard } from './MatchupCard';
 import { CompletedMatchRow } from './CompletedMatchRow';
 import { HeadToHeadMatrix } from './HeadToHeadMatrix';
+import { parseBoxIndex } from '../boxLeague';
 
-export const GroupSection = ({ groupName, matches, enrichedStandings, tournamentStandings, role, currentUserInfo, handleCheerMatch, setActiveLeagueMatch, setShowUmpirePanel, handleUpdateLeagueMatchScore, handleEditLeagueMatch, deleteItem, students, openScoreOverrideModal, onDeleteGroup, onOpenTeamLineup }) => {
+export const GroupSection = ({ groupName, matches, totalBoxes = 0, enrichedStandings, tournamentStandings, role, currentUserInfo, handleCheerMatch, setActiveLeagueMatch, setShowUmpirePanel, handleUpdateLeagueMatchScore, handleEditLeagueMatch, deleteItem, students, openScoreOverrideModal, onDeleteGroup, onOpenTeamLineup }) => {
   const players = useMemo(() => {
     const computed = enrichedStandings?.[groupName] || [];
     if (computed.length > 0) return computed;
@@ -40,12 +41,32 @@ export const GroupSection = ({ groupName, matches, enrichedStandings, tournament
   const completedCount = completedMatches.length;
   const totalCount = matches.length;
 
+  const boxIndex = parseBoxIndex(groupName);
+  const sampleMatch = matches?.[0] || {};
+  const effectiveTotalBoxes = Math.max(totalBoxes, Number(sampleMatch.totalBoxes) || 0);
+  const promoteCount = Number(sampleMatch.promoteCount) || 1;
+  const relegateCount = Number(sampleMatch.relegateCount) || 1;
+  const boxZoneConfig =
+    boxIndex >= 0 && effectiveTotalBoxes >= 2
+      ? { boxIndex, totalBoxes: effectiveTotalBoxes, promoteCount, relegateCount }
+      : null;
+
   return (
-    <div className="mb-12 animate-in fade-in">
-      <div className="flex items-center gap-3 mb-4 px-1">
-        <h4 className="text-xl font-black text-slate-800">{groupName}</h4>
-        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full uppercase tracking-widest border border-slate-200">{players.length} Players/Teams</span>
-        <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full uppercase tracking-widest border border-slate-200">{completedCount}/{totalCount} Completed</span>
+    <div className="mb-10 animate-in fade-in">
+      <div className="flex items-center gap-2.5 flex-wrap mb-3.5 px-1">
+        <h4 className="text-lg font-bold text-[#0B1B3A]">{groupName}</h4>
+        <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/80 tabular-nums">{players.length} 位選手</span>
+        <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200/80 tabular-nums">{completedCount}/{totalCount} 完賽</span>
+        {boxZoneConfig && boxIndex > 0 && (
+          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/80">
+            <ArrowUp size={11} /> 前 {promoteCount} 名升班
+          </span>
+        )}
+        {boxZoneConfig && boxIndex < effectiveTotalBoxes - 1 && (
+          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
+            <ArrowDown size={11} /> 尾 {relegateCount} 名降班
+          </span>
+        )}
 
         {role === 'admin' && onDeleteGroup && (
           <button onClick={() => onDeleteGroup(groupName)} className="ml-auto p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors" title="刪除此組別的所有賽事">
@@ -84,7 +105,7 @@ export const GroupSection = ({ groupName, matches, enrichedStandings, tournament
             </div>
 
             {tableTab === 'standings' ? (
-              players.length > 0 ? <StandingsTable players={players} /> : <p className="text-xs text-slate-400 text-center py-4 font-bold">尚無完賽積分紀錄</p>
+              players.length > 0 ? <StandingsTable players={players} boxZoneConfig={boxZoneConfig} /> : <p className="text-xs text-slate-400 text-center py-4 font-bold">尚無完賽積分紀錄</p>
             ) : (
               <HeadToHeadMatrix matches={matches} role={role} onSelectMatch={handleUpdateLeagueMatchScore} />
             )}
