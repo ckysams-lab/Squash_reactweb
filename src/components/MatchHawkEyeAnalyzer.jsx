@@ -98,6 +98,7 @@ export default function MatchHawkEyeAnalyzer() {
   });
   const [apiHealth, setApiHealth] = useState(null); // null | 'checking' | 'ok' | 'error'
   const [isCallingCloud, setIsCallingCloud] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState({ state: 'idle', message: '', elapsedSec: 0 });
   const [trainedTrack, setTrainedTrack] = useState(null); // { frames, shots, modelName, hitSource }
 
   const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null });
@@ -108,6 +109,7 @@ export default function MatchHawkEyeAnalyzer() {
   const videoRef = useRef(null);
   const videoBoxRef = useRef(null);
   const videoFileRef = useRef(null);
+  const resultAnchorRef = useRef(null);
   const rafRef = useRef(null);
   const lastShotIdRef = useRef('');
 
@@ -349,6 +351,7 @@ export default function MatchHawkEyeAnalyzer() {
       return;
     }
     const usedCorners = corners.length === 4 ? corners : DEFAULT_GLASS_CORNERS;
+    const fileMb = +(videoFileRef.current.size / (1024 * 1024)).toFixed(1);
     try {
       localStorage.setItem(CLOUD_API_STORAGE_KEY, cleanUrl);
     } catch {
@@ -356,18 +359,58 @@ export default function MatchHawkEyeAnalyzer() {
     }
 
     setIsCallingCloud(true);
+    setCloudStatus({
+      state: 'running',
+      message: `正在上傳影片（${fileMb} MB）並由 Modal T4 GPU 逐幀追蹤中…`,
+      elapsedSec: 0,
+    });
+    const startedAt = Date.now();
+    const timerId = window.setInterval(() => {
+      setCloudStatus((prev) =>
+        prev.state === 'running'
+          ? { ...prev, elapsedSec: Math.floor((Date.now() - startedAt) / 1000) }
+          : prev
+      );
+    }, 1000);
+
     try {
       const form = new FormData();
       form.append('video', videoFileRef.current);
       form.append('corners_json', JSON.stringify(usedCorners));
       const resp = await fetch(`${cleanUrl}/analyze`, { method: 'POST', body: form });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (!resp.ok) {
+        let detail = '';
+        try {
+          const errJson = await resp.json();
+          detail = errJson?.detail || JSON.stringify(errJson);
+        } catch {
+          detail = (await resp.text().catch(() => '')).slice(0, 180);
+        }
+        throw new Error(`HTTP ${resp.status}${detail ? ` — ${detail}` : ''}`);
+      }
       const data = await resp.json();
       await applyImportedTrackPayload(data);
+      const validP1 = (data.frames || []).filter((f) => f?.p1).length;
+      const validP2 = (data.frames || []).filter((f) => f?.p2).length;
+      setCloudStatus({
+        state: 'done',
+        message: `分析完成！共回傳 ${data.frames?.length || 0} 幀（有效追蹤：${p1Name} ${validP1} 幀、${p2Name} ${validP2} 幀）`,
+        elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
+      });
+      setTimeout(() => {
+        resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
     } catch (err) {
       console.error('Cloud GPU API call failed:', err);
-      toast.error('連線雲端 GPU API 失敗，請確認 API 已啟動並允許 CORS。');
+      const errMsg = err?.message || '網絡連線中斷或逾時';
+      setCloudStatus({
+        state: 'error',
+        message: `雲端 GPU 分析失敗：${errMsg}（影片大小 ${fileMb} MB）`,
+        elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
+      });
+      toast.error(`雲端 GPU 分析失敗：${errMsg}`);
     } finally {
+      window.clearInterval(timerId);
       setIsCallingCloud(false);
     }
   };
@@ -839,9 +882,30 @@ export default function MatchHawkEyeAnalyzer() {
           </div>
         )}
 
+        {cloudStatus.state !== 'idle' && (
+          <div
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+              cloudStatus.state === 'running'
+                ? 'bg-sky-500/10 border-sky-500/35 text-sky-200'
+                : cloudStatus.state === 'error'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                : 'bg-emerald-500/15 border-emerald-500/35 text-emerald-200'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {cloudStatus.state === 'running' && <Loader2 size={14} className="animate-spin shrink-0 text-sky-400" />}
+              {cloudStatus.state === 'done' && <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />}
+              <span className="break-all">{cloudStatus.message}</span>
+            </div>
+            <span className="font-mono text-[11px] opacity-80 tabular-nums shrink-0">
+              {cloudStatus.elapsedSec}s
+            </span>
+          </div>
+        )}
+
         {trainedTrack ? (
           /* ===== 已匯入專屬訓練模型：顯示完整 Two Dots AI 3D 數位孿生球場 ===== */
-          <div className="space-y-3 pt-2 border-t border-slate-800/80">
+          <div ref={resultAnchorRef} className="space-y-3 pt-2 border-t border-slate-800/80">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className={`text-xs font-bold ${activeShot ? activeHitterColor : 'text-slate-400'}`}>

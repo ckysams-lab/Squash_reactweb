@@ -61,7 +61,7 @@ def fastapi_app():
     api_key = os.environ.get("SQUASH_API_KEY", "").strip()
     model_path = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s.pt")
     player_class_id = int(os.environ.get("SQUASH_PLAYER_CLASS_ID", "0"))
-    max_upload_bytes = int(os.environ.get("MAX_UPLOAD_MB", "150")) * 1024 * 1024
+    max_upload_bytes = int(os.environ.get("MAX_UPLOAD_MB", "500")) * 1024 * 1024
     wsf_dst = np.array([[0, 0], [100, 0], [100, 152], [0, 152]], dtype=np.float32)
 
     model_holder = {"model": None}
@@ -120,12 +120,12 @@ def fastapi_app():
             track_id_to_slot = {}
             frame_idx = 0
 
-            # 每 2 幀取樣 1 幀（約 15fps），兼顧極速分析與 60fps 前端插值流暢度
+            # 每 3 幀取樣 1 幀（約 10fps），分析速度加快 50%，並由前端 60fps 線性插值保持流暢
             while True:
                 ok, frame = cap.read()
                 if not ok:
                     break
-                if frame_idx % 2 == 0:
+                if frame_idx % 3 == 0:
                     t_sec = round(frame_idx / fps, 3)
                     res = model.track(
                         frame,
@@ -165,11 +165,15 @@ def fastapi_app():
 
             cap.release()
             return {
-                "version": "1.1",
+                "version": "1.2",
                 "model": f"Modal T4 ({model_path})",
                 "frames": frames_out,
                 "shots": [],
             }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"GPU inference error: {exc}") from exc
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
