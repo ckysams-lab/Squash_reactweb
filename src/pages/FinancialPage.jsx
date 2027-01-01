@@ -23,7 +23,7 @@ const FinancialItem = ({ item, onDelete, onToggleBillable }) => (
                 />
             )}
             <div className="flex-1 min-w-0">
-                <p className={`font-black truncate ${item.isBillable === false ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{item.name}</p>
+                <p className={`font-bold truncate ${item.isBillable === false ? 'text-slate-400 line-through' : 'text-slate-700'}`}>{item.name}</p>
                 <div className="flex items-center gap-2 mt-1">
                     {item.category && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 inline-block">{item.category}</span>}
                     {item.timestamp?.seconds && <span className="text-[10px] font-medium text-slate-400">{new Date(item.timestamp.seconds * 1000).toLocaleDateString()}</span>}
@@ -199,7 +199,7 @@ export default function FinancialPage({ appId = APP_ID }) {
                 <div className="flex items-center gap-2 flex-wrap">
                     <Tag size={18} className="text-slate-500" />
                     {uniqueCategories.map(cat => (
-                        <button key={cat} onClick={() => setCategoryFilter(cat)} className={`px-3 py-1 text-sm rounded-full transition-all ${categoryFilter === cat ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                        <button key={cat} onClick={() => setCategoryFilter(cat)} className={`px-3 py-1 text-sm rounded-full transition-all ${categoryFilter === cat ? 'bg-[#0B1B3A] text-white shadow-md' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                             {cat === 'ALL' ? '全部' : cat}
                         </button>
                     ))}
@@ -211,8 +211,8 @@ export default function FinancialPage({ appId = APP_ID }) {
                 <div className="space-y-8">
                     <Card>
                         <div className="flex justify-between items-center mb-4 pb-4 border-b">
-                            <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><TrendingDown className="text-rose-500"/>總支出</h3>
-                            <p className="text-2xl font-black text-rose-600 font-mono">${totalExpenditure.toLocaleString()}</p>
+                            <h3 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><TrendingDown className="text-rose-500"/>總支出</h3>
+                            <p className="text-2xl font-bold text-rose-600 font-mono">${totalExpenditure.toLocaleString()}</p>
                         </div>
                         <p className="text-xs text-slate-500 mb-3 font-bold">✅ 勾選的項目將會計入右側的學費攤分計算。</p>
                         <div className="space-y-3 mb-4 max-h-[22rem] overflow-y-auto pr-2">
@@ -229,8 +229,8 @@ export default function FinancialPage({ appId = APP_ID }) {
 
                     <Card>
                         <div className="flex justify-between items-center mb-4 pb-4 border-b">
-                            <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><TrendingUp className="text-emerald-500"/>其他收入</h3>
-                            <p className="text-2xl font-black text-emerald-600 font-mono">${otherIncome.toLocaleString()}</p>
+                            <h3 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><TrendingUp className="text-emerald-500"/>其他收入</h3>
+                            <p className="text-2xl font-bold text-emerald-600 font-mono">${otherIncome.toLocaleString()}</p>
                         </div>
                          <div className="space-y-3 mb-4 max-h-40 overflow-y-auto pr-2">
                             {filteredItems.filter(item => item.type === 'income').length > 0 ? (
@@ -246,7 +246,7 @@ export default function FinancialPage({ appId = APP_ID }) {
 
                     {pieData.length > 0 && (
                         <Card>
-                            <h3 className="text-2xl font-black text-slate-800 mb-4 flex items-center gap-2"><PieChartIcon className="text-slate-500"/>支出分類佔比</h3>
+                            <h3 className="text-2xl font-bold text-slate-800 mb-4 flex items-center gap-2"><PieChartIcon className="text-slate-500"/>支出分類佔比</h3>
                             <div style={{ width: '100%', height: 300 }}>
                                 <ResponsiveContainer>
                                     <PieChart>
@@ -263,15 +263,15 @@ export default function FinancialPage({ appId = APP_ID }) {
                 </div>
 
                 <Card className="sticky top-28 bg-blue-50 border-2 border-blue-200 shadow-xl">
-                    <div className="p-8 border-b border-blue-200 bg-white rounded-t-[3rem]">
-                        <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2"><Target className="text-blue-600"/>收支平衡計算機</h3>
+                    <div className="p-8 border-b border-blue-200 bg-white rounded-t-2xl">
+                        <h3 className="text-2xl font-bold text-slate-800 flex items-center gap-2"><Target className="text-blue-600"/>收支平衡計算機</h3>
                         <p className="text-sm text-slate-500 mt-1 font-bold">根據<span className="text-blue-600">篩選後的可攤分收支</span>，智能建議學費</p>
                     </div>
                     <div className="p-8 space-y-6">
                         <div className="text-center">
-                            <p className="text-sm font-black text-slate-500 uppercase tracking-widest">學費需覆蓋資金</p>
+                            <p className="text-sm font-bold text-slate-500 uppercase tracking-widest">學費需覆蓋資金</p>
                             <p className="text-xs text-slate-400 font-bold">(可攤分支出 - 其他收入)</p>
-                            <p className="text-5xl font-black text-slate-800 font-mono tracking-tighter mt-2">${fundingGap > 0 ? fundingGap.toLocaleString() : 0}</p>
+                            <p className="text-5xl font-bold text-slate-800 font-mono tracking-tighter mt-2">${fundingGap > 0 ? fundingGap.toLocaleString() : 0}</p>
                         </div>
 
                         <div className="h-0.5 bg-blue-200 w-full rounded-full"></div>
@@ -283,14 +283,14 @@ export default function FinancialPage({ appId = APP_ID }) {
                                 min="1" 
                                 value={totalStudents} 
                                 onChange={e => setTotalStudents(Number(e.target.value))} 
-                                className="w-full bg-white border-2 border-slate-200 rounded-2xl p-4 text-center font-mono text-2xl outline-none focus:border-blue-500 transition-all" 
+                                className="w-full bg-white border-2 border-slate-200 rounded-2xl p-4 text-center font-mono text-2xl outline-none focus:border-[#0B1B3A] transition-all" 
                             />
                         </div>
 
                         <div className="text-center bg-white p-8 rounded-3xl border-2 border-blue-500 shadow-lg relative overflow-hidden">
                              <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full bg-blue-500 blur-3xl opacity-20"></div>
-                            <p className="text-sm font-black text-blue-800 uppercase tracking-widest mb-3 relative z-10">建議每人學費</p>
-                            <p className="text-6xl font-black text-blue-600 font-mono tracking-tighter relative z-10">
+                            <p className="text-sm font-bold text-blue-800 uppercase tracking-widest mb-3 relative z-10">建議每人學費</p>
+                            <p className="text-6xl font-bold text-blue-600 font-mono tracking-tighter relative z-10">
                                 ${feePerStudent > 0 ? Math.ceil(feePerStudent).toLocaleString() : 0}
                             </p>
                              <p className="text-xs text-slate-400 mt-2 font-bold relative z-10">

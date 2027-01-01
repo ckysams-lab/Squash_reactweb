@@ -322,7 +322,7 @@ export default function AssessmentsPage({
                         <button
                             type="button"
                             onClick={() => setActiveTab('comprehensive')}
-                            className={`px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
+                            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
                                 activeTab === 'comprehensive' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
@@ -331,8 +331,8 @@ export default function AssessmentsPage({
                         <button
                             type="button"
                             onClick={() => setActiveTab('fitness')}
-                            className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
-                                activeTab === 'fitness' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                                activeTab === 'fitness' ? 'bg-[#0B1B3A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
                             <Trophy size={13} /> 專項體能與 PB 榜
@@ -340,7 +340,7 @@ export default function AssessmentsPage({
                         <button
                             type="button"
                             onClick={() => setActiveTab('batch')}
-                            className={`px-3.5 py-2 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
                                 activeTab === 'batch' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                             }`}
                         >
@@ -354,7 +354,7 @@ export default function AssessmentsPage({
                 <Card className="space-y-5">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <div>
-                            <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                                 <Users size={18} className="text-emerald-600" /> 球場邊「全班一頁過」極速批次打分表
                             </h3>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -365,7 +365,7 @@ export default function AssessmentsPage({
                             type="button"
                             disabled={isSavingBatch}
                             onClick={handleSaveBatchScores}
-                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
+                            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-50 shrink-0"
                         >
                             {isSavingBatch ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                             一鍵儲存全班成績
@@ -374,7 +374,7 @@ export default function AssessmentsPage({
 
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <div>
-                            <label className="text-[11px] font-black text-slate-500 block mb-1">訓練班別</label>
+                            <label className="text-[11px] font-bold text-slate-500 block mb-1">訓練班別</label>
                             <select
                                 value={batchClassFilter}
                                 onChange={(e) => setBatchClassFilter(e.target.value)}
@@ -386,7 +386,7 @@ export default function AssessmentsPage({
                             </select>
                         </div>
                         <div>
-                            <label className="text-[11px] font-black text-slate-500 block mb-1">評核類型</label>
+                            <label className="text-[11px] font-bold text-slate-500 block mb-1">評核類型</label>
                             <select
                                 value={batchMode}
                                 onChange={(e) => { setBatchMode(e.target.value); setBatchValues({}); }}
@@ -398,7 +398,7 @@ export default function AssessmentsPage({
                         </div>
                         {batchMode === 'fitness' && (
                             <div>
-                                <label className="text-[11px] font-black text-slate-500 block mb-1">體能測驗項目</label>
+                                <label className="text-[11px] font-bold text-slate-500 block mb-1">體能測驗項目</label>
                                 <select
                                     value={batchMetricId}
                                     onChange={(e) => { setBatchMetricId(e.target.value); setBatchValues({}); }}
@@ -411,7 +411,7 @@ export default function AssessmentsPage({
                             </div>
                         )}
                         <div>
-                            <label className="text-[11px] font-black text-slate-500 block mb-1">測試日期（香港時區）</label>
+                            <label className="text-[11px] font-bold text-slate-500 block mb-1">測試日期（香港時區）</label>
                             <input
                                 type="date"
                                 value={batchDate}
@@ -430,7 +430,7 @@ export default function AssessmentsPage({
                             {batchStudents.map((s) => (
                                 <div key={s.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
                                     <div className="min-w-0">
-                                        <div className="text-sm font-black text-slate-800 truncate">{s.name}</div>
+                                        <div className="text-sm font-bold text-slate-800 truncate">{s.name}</div>
                                         <div className="text-[10px] text-slate-400 font-bold">{s.class || '未設班別'} {s.classNo ? `#${s.classNo}` : ''}</div>
                                     </div>
                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -440,7 +440,7 @@ export default function AssessmentsPage({
                                             placeholder={batchBenchmark.placeholder}
                                             value={batchValues[s.id] ?? ''}
                                             onChange={(e) => setBatchValues((prev) => ({ ...prev, [s.id]: e.target.value }))}
-                                            className="w-24 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-mono font-black text-right outline-none focus:border-emerald-500"
+                                            className="w-24 px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-mono font-bold text-right outline-none focus:border-emerald-500"
                                         />
                                         <span className="text-[11px] text-slate-400 font-bold w-8">{batchBenchmark.unit}</span>
                                     </div>
@@ -466,7 +466,7 @@ export default function AssessmentsPage({
                                             setBatchValues((prev) => ({ ...prev, [s.id]: { ...(prev[s.id] || {}), [k]: v } }));
                                         return (
                                             <tr key={s.id} className="hover:bg-slate-50/70">
-                                                <td className="py-2.5 pr-3 font-black text-slate-800 whitespace-nowrap">
+                                                <td className="py-2.5 pr-3 font-bold text-slate-800 whitespace-nowrap">
                                                     {s.name} <span className="text-[10px] text-slate-400 font-bold">{s.class}</span>
                                                 </td>
                                                 {['fhDrive', 'bhDrive', 'fhVolley', 'bhVolley'].map((field) => (
@@ -478,7 +478,7 @@ export default function AssessmentsPage({
                                                             value={row[field] ?? ''}
                                                             onChange={(e) => setCell(field, e.target.value)}
                                                             placeholder="-"
-                                                            className="w-16 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-mono font-black outline-none focus:border-emerald-500"
+                                                            className="w-16 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-center font-mono font-bold outline-none focus:border-emerald-500"
                                                         />
                                                     </td>
                                                 ))}
@@ -499,7 +499,7 @@ export default function AssessmentsPage({
                                 key={b.id}
                                 type="button"
                                 onClick={() => setSelectedMetricId(b.id)}
-                                className={`px-3.5 py-2 rounded-xl text-xs font-black border transition-all ${
+                                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
                                     selectedMetricId === b.id
                                         ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -513,16 +513,16 @@ export default function AssessmentsPage({
                     {/* 快速登錄體能成績 */}
                     <Card className="space-y-4">
                         <div>
-                            <h3 className="text-base font-black text-slate-900">{activeBenchmark.label}</h3>
+                            <h3 className="text-base font-bold text-slate-900">{activeBenchmark.label}</h3>
                             <p className="text-xs text-slate-500 mt-0.5">{activeBenchmark.desc}</p>
                         </div>
                         <form onSubmit={handleAddFitnessRecord} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                             <div className="sm:col-span-4">
-                                <label className="text-[11px] font-black text-slate-500 block mb-1">受測學員</label>
+                                <label className="text-[11px] font-bold text-slate-500 block mb-1">受測學員</label>
                                 <select
                                     value={fitStudentId}
                                     onChange={(e) => setFitStudentId(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-[#0B1B3A]"
                                 >
                                     <option value="">請選擇學員...</option>
                                     {[...students]
@@ -535,7 +535,7 @@ export default function AssessmentsPage({
                                 </select>
                             </div>
                             <div className="sm:col-span-3">
-                                <label className="text-[11px] font-black text-slate-500 block mb-1">
+                                <label className="text-[11px] font-bold text-slate-500 block mb-1">
                                     成績（{activeBenchmark.unit} · {activeBenchmark.direction === 'lower' ? '越低越快' : '越高越強'}）
                                 </label>
                                 <input
@@ -544,23 +544,23 @@ export default function AssessmentsPage({
                                     value={fitValue}
                                     onChange={(e) => setFitValue(e.target.value)}
                                     placeholder={activeBenchmark.placeholder}
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-black text-slate-900 outline-none focus:border-blue-500"
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono font-bold text-slate-900 outline-none focus:border-[#0B1B3A]"
                                 />
                             </div>
                             <div className="sm:col-span-3">
-                                <label className="text-[11px] font-black text-slate-500 block mb-1">測試日期</label>
+                                <label className="text-[11px] font-bold text-slate-500 block mb-1">測試日期</label>
                                 <input
                                     type="date"
                                     value={fitDate}
                                     onChange={(e) => setFitDate(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-[#0B1B3A]"
                                 />
                             </div>
                             <div className="sm:col-span-2">
                                 <button
                                     type="submit"
                                     disabled={isSavingFitness}
-                                    className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                    className="w-full py-2.5 px-4 rounded-xl bg-[#0B1B3A] hover:bg-[#132954] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
                                 >
                                     {isSavingFitness ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
                                     登錄
@@ -572,7 +572,7 @@ export default function AssessmentsPage({
                     {/* 全隊 PB 排行榜 */}
                     <Card className="space-y-4">
                         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                            <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                                 <Trophy size={16} className="text-amber-500" />
                                 {activeBenchmark.shortLabel} 全隊個人最佳 (PB) 排行榜
                             </h4>
@@ -594,7 +594,7 @@ export default function AssessmentsPage({
                                         <div key={row.studentId} className="py-3 flex items-center justify-between gap-3">
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <div
-                                                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 ${
+                                                    className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
                                                         idx === 0
                                                             ? 'bg-amber-400 text-slate-950'
                                                             : idx === 1
@@ -607,7 +607,7 @@ export default function AssessmentsPage({
                                                     #{idx + 1}
                                                 </div>
                                                 <div className="min-w-0">
-                                                    <div className="text-sm font-black text-slate-900 truncate">
+                                                    <div className="text-sm font-bold text-slate-900 truncate">
                                                         {row.studentName}{' '}
                                                         {row.studentClass && (
                                                             <span className="text-xs font-bold text-slate-400">({row.studentClass})</span>
@@ -620,12 +620,12 @@ export default function AssessmentsPage({
                                             </div>
                                             <div className="flex items-center gap-2.5 shrink-0">
                                                 {improved && (
-                                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black">
+                                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
                                                         進步 {row.deltaFromFirst > 0 ? `+${row.deltaFromFirst}` : row.deltaFromFirst} {activeBenchmark.unit}
                                                     </span>
                                                 )}
                                                 <div className="text-right">
-                                                    <span className="text-lg font-mono font-black text-blue-600">{row.bestValue}</span>
+                                                    <span className="text-lg font-mono font-bold text-blue-600">{row.bestValue}</span>
                                                     <span className="text-xs font-bold text-slate-400 ml-1">{activeBenchmark.unit}</span>
                                                 </div>
                                                 <button
@@ -649,14 +649,14 @@ export default function AssessmentsPage({
                 {/* 頂部選擇區塊 */}
                 <div className="mb-8 border-b border-slate-100 pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4 relative">
                     <div className="w-full md:w-1/2 relative">
-                        <label className="text-sm font-black text-slate-600 mb-2 block uppercase tracking-widest flex items-center gap-2">
+                        <label className="text-sm font-bold text-slate-600 mb-2 block uppercase tracking-widest flex items-center gap-2">
                             1. 選擇受測學員 
                             {newAssessment.studentId && newAssessment.shuttleRun && <span className="text-[10px] bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full flex items-center gap-1"><History size={10}/> 已自動載入前次紀錄</span>}
                         </label>
                         <select 
                             value={newAssessment.studentId || ''} 
                             onChange={handleStudentChange}
-                            className="w-full bg-blue-50 border border-blue-200 rounded-xl p-4 outline-none focus:border-blue-500 transition-all font-black text-blue-900 appearance-none cursor-pointer text-lg"
+                            className="w-full bg-blue-50 border border-blue-200 rounded-xl p-4 outline-none focus:border-[#0B1B3A] transition-all font-bold text-blue-900 appearance-none cursor-pointer text-lg"
                         >
                             <option value="" disabled>請選擇一名球員...</option>
                             {students.sort((a,b) => a.class.localeCompare(b.class)).map(s => (
@@ -665,12 +665,12 @@ export default function AssessmentsPage({
                         </select>
                     </div>
                     <div className="w-full md:w-1/3">
-                        <label className="text-sm font-black text-slate-600 mb-2 block uppercase tracking-widest">2. 評測日期</label>
+                        <label className="text-sm font-bold text-slate-600 mb-2 block uppercase tracking-widest">2. 評測日期</label>
                         <input 
                             type="date" 
                             value={newAssessment.date || new Date().toISOString().split('T')[0]} 
                             onChange={(e) => handleChange('date', e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 outline-none focus:border-blue-500 transition-all font-bold text-lg"
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl p-4 outline-none focus:border-[#0B1B3A] transition-all font-bold text-lg"
                         />
                     </div>
                 </div>
@@ -680,7 +680,7 @@ export default function AssessmentsPage({
                     {/* 學業與訓練負荷區塊 */}
                     <div className="bg-indigo-50/50 p-6 md:p-8 rounded-3xl border border-indigo-100 shadow-sm">
                         <div className="flex items-center justify-between border-b border-indigo-200/50 pb-3 mb-5">
-                            <h4 className="text-lg font-black text-indigo-800 flex items-center gap-2">
+                            <h4 className="text-lg font-bold text-indigo-800 flex items-center gap-2">
                                 <BookOpen className="text-indigo-500"/> 學業排名與訓練負荷
                             </h4>
                             <span className="hidden sm:block text-[10px] bg-indigo-100 text-indigo-600 px-2 py-1 rounded font-bold uppercase tracking-widest">圖表分析專用</span>
@@ -708,7 +708,7 @@ export default function AssessmentsPage({
 
                     {/* 體能數據群組 */}
                     <div className="bg-amber-50/30 p-6 md:p-8 rounded-3xl border border-amber-100 shadow-sm">
-                        <h4 className="text-lg font-black text-amber-900 mb-5 flex items-center gap-2 border-b border-amber-200/50 pb-3">
+                        <h4 className="text-lg font-bold text-amber-900 mb-5 flex items-center gap-2 border-b border-amber-200/50 pb-3">
                             <Zap className="text-amber-500"/> 體能與爆發力
                         </h4>
                         {/* 👇 手握力就在這排 👇 */}
@@ -739,38 +739,38 @@ export default function AssessmentsPage({
 
                     {/* 技術數據群組 */}
                     <div className="bg-blue-50/30 p-6 md:p-8 rounded-3xl border border-blue-100 shadow-sm">
-                        <h4 className="text-lg font-black text-blue-900 mb-5 flex items-center gap-2 border-b border-blue-200/50 pb-3">
+                        <h4 className="text-lg font-bold text-blue-900 mb-5 flex items-center gap-2 border-b border-blue-200/50 pb-3">
                             <Dumbbell className="text-blue-500"/> 壁球專項技術
                         </h4>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             <div>
                                 <label className="text-xs font-bold text-slate-500 block mb-1">正手長球 <span className="text-[10px] text-blue-600 bg-blue-100 px-1 rounded">滿 10 球</span></label>
-                                <input type="number" min="0" max="10" placeholder="打進幾球" value={newAssessment.fhDrive || ''} onChange={e => handleChange('fhDrive', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-blue-500 transition-all shadow-sm" />
+                                <input type="number" min="0" max="10" placeholder="打進幾球" value={newAssessment.fhDrive || ''} onChange={e => handleChange('fhDrive', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-[#0B1B3A] transition-all shadow-sm" />
                             </div>
                             <div>
                                 <label className="text-xs font-bold text-slate-500 block mb-1">反手長球 <span className="text-[10px] text-blue-600 bg-blue-100 px-1 rounded">滿 10 球</span></label>
-                                <input type="number" min="0" max="10" placeholder="打進幾球" value={newAssessment.bhDrive || ''} onChange={e => handleChange('bhDrive', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-blue-500 transition-all shadow-sm" />
+                                <input type="number" min="0" max="10" placeholder="打進幾球" value={newAssessment.bhDrive || ''} onChange={e => handleChange('bhDrive', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-[#0B1B3A] transition-all shadow-sm" />
                             </div>
                             <div>
                                 <label className="text-xs font-bold text-slate-500 block mb-1">正手截擊 <span className="text-[10px] text-blue-600 bg-blue-100 px-1 rounded">滿 7 球</span></label>
-                                <input type="number" min="0" max="7" placeholder="打進幾球" value={newAssessment.fhVolley || ''} onChange={e => handleChange('fhVolley', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-blue-500 transition-all shadow-sm" />
+                                <input type="number" min="0" max="7" placeholder="打進幾球" value={newAssessment.fhVolley || ''} onChange={e => handleChange('fhVolley', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-[#0B1B3A] transition-all shadow-sm" />
                             </div>
                             <div>
                                 <label className="text-xs font-bold text-slate-500 block mb-1">反手截擊 <span className="text-[10px] text-blue-600 bg-blue-100 px-1 rounded">滿 7 球</span></label>
-                                <input type="number" min="0" max="7" placeholder="打進幾球" value={newAssessment.bhVolley || ''} onChange={e => handleChange('bhVolley', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-blue-500 transition-all shadow-sm" />
+                                <input type="number" min="0" max="7" placeholder="打進幾球" value={newAssessment.bhVolley || ''} onChange={e => handleChange('bhVolley', e.target.value)} className="w-full bg-white p-3 rounded-xl border border-slate-200 outline-none font-mono text-lg text-slate-800 focus:border-[#0B1B3A] transition-all shadow-sm" />
                             </div>
                         </div>
                     </div>
 
                     {/* 教練總評 */}
                     <div>
-                        <label className="text-sm font-black text-slate-600 mb-2 block uppercase tracking-widest">教練評語與建議 (顯示於學生儀表板)</label>
+                        <label className="text-sm font-bold text-slate-600 mb-2 block uppercase tracking-widest">教練評語與建議 (顯示於學生儀表板)</label>
                         <textarea 
                             rows="3" 
                             placeholder="在此輸入對球員本階段訓練的觀察..." 
                             value={newAssessment.notes || ''} 
                             onChange={e => handleChange('notes', e.target.value)}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-5 outline-none focus:border-blue-500 transition-all text-base font-medium resize-none shadow-sm" 
+                            className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-5 outline-none focus:border-[#0B1B3A] transition-all text-base font-medium resize-none shadow-sm" 
                         />
                     </div>
                 </div>

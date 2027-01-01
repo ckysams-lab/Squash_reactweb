@@ -525,7 +525,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode('library')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
                   academyMode === 'library' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -534,8 +534,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode('ai_duel')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
-                  academyMode === 'ai_duel' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  academyMode === 'ai_duel' ? 'bg-[#0B1B3A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Bot size={14} /> 人機戰術對弈
@@ -543,7 +543,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode('referee')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
                   academyMode === 'referee' ? 'bg-amber-500 text-slate-950 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -552,7 +552,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode('swing')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
                   academyMode === 'swing' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -561,8 +561,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode('hawkeye')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all ${
-                  academyMode === 'hawkeye' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+                  academyMode === 'hawkeye' ? 'bg-[#0B1B3A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <Radar size={14} /> 鷹眼比賽分析
@@ -572,8 +572,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <button
                 type="button"
                 onClick={() => setAcademyMode((m) => (m === 'builder' ? 'library' : 'builder'))}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black shadow-xs transition-all active:scale-95 ${
-                  academyMode === 'builder' ? 'bg-slate-900 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white'
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shadow-xs transition-all active:scale-95 ${
+                  academyMode === 'builder' ? 'bg-slate-900 text-white' : 'bg-[#0B1B3A] hover:bg-[#132954] text-white'
                 }`}
               >
                 <Plus size={14} />
@@ -588,7 +588,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
       {academyMode === 'library' && visibleAssignments.length > 0 && (
         <div className="bg-white rounded-2xl border border-blue-200/80 p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <ClipboardCheck size={16} className="text-blue-600" />
               {role === 'admin' ? `已指派戰術功課 (${visibleAssignments.length})` : `教練指派的戰術功課 (${visibleAssignments.length})`}
             </h3>
@@ -619,7 +619,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
                           {a.targetType === 'all' ? '全體隊員' : a.targetClass}
                         </span>
                         {role === 'admin' && (
@@ -628,7 +628,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                           </span>
                         )}
                       </div>
-                      <div className="text-xs font-black text-slate-900 truncate">{a.patternTitle}</div>
+                      <div className="text-xs font-bold text-slate-900 truncate">{a.patternTitle}</div>
                       {a.note && <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{a.note}</p>}
                       {role === 'admin' && completedList.length > 0 && (
                         <p className="text-[10px] text-emerald-700 font-semibold mt-1 truncate">
@@ -654,7 +654,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                         setSelectedCategory('ALL');
                         setActivePatternId(a.patternId);
                       }}
-                      className="flex-1 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-black text-slate-700 transition-colors"
+                      className="flex-1 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 transition-colors"
                     >
                       觀看動畫
                     </button>
@@ -662,10 +662,10 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       <button
                         type="button"
                         onClick={() => handleToggleLearned(a)}
-                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 transition-all ${
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
                           isLearnedByMe
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-blue-600 hover:bg-blue-700 text-white'
+                            : 'bg-[#0B1B3A] hover:bg-[#132954] text-white'
                         }`}
                       >
                         <CheckCircle2 size={13} />
@@ -724,12 +724,12 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
           <Card className="lg:col-span-7 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[11px] font-black text-amber-600 uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-amber-600 uppercase tracking-wider">
                   {activeRefScenario.ruleRef} · 第 {refIdx + 1} / {WSF_REFEREE_SCENARIOS.length} 題
                 </span>
-                <h3 className="text-lg font-black text-slate-900 mt-0.5">{activeRefScenario.title}</h3>
+                <h3 className="text-lg font-bold text-slate-900 mt-0.5">{activeRefScenario.title}</h3>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-black flex items-center gap-1.5">
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5">
                 <Trophy size={14} className="text-amber-400" />
                 裁判 IQ：{refCorrectCount} / {WSF_REFEREE_SCENARIOS.length}
               </div>
@@ -743,7 +743,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
 
           <Card className="lg:col-span-5 space-y-5">
             <div className="space-y-2">
-              <div className="text-xs font-black text-slate-500 uppercase tracking-wider">實戰衝突情境描述</div>
+              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">實戰衝突情境描述</div>
               <p className="text-sm font-bold text-slate-800 leading-relaxed bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
                 {activeRefScenario.question}
               </p>
@@ -751,7 +751,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
 
             {/* 三大官方判決按鈕 */}
             <div className="space-y-2.5">
-              <div className="text-xs font-black text-slate-500 uppercase tracking-wider">你是主裁判，請下達判決：</div>
+              <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">你是主裁判，請下達判決：</div>
               <div className="grid grid-cols-3 gap-2.5">
                 {[
                   { id: 'yes_let', label: 'Yes Let', sub: '重打', style: 'hover:border-blue-500 hover:bg-blue-50' },
@@ -775,7 +775,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       onClick={() => setRefAnswers((prev) => ({ ...prev, [activeRefScenario.id]: choice.id }))}
                       className={`p-3.5 rounded-2xl border-2 text-center transition-all active:scale-95 ${btnClass}`}
                     >
-                      <div className="text-sm font-black">{choice.label}</div>
+                      <div className="text-sm font-bold">{choice.label}</div>
                       <div className="text-[10px] font-bold opacity-80 mt-0.5">{choice.sub}</div>
                     </button>
                   );
@@ -792,7 +792,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                     : 'bg-rose-50 border-rose-300 text-rose-950'
                 }`}
               >
-                <div className="flex items-center gap-2 text-sm font-black">
+                <div className="flex items-center gap-2 text-sm font-bold">
                   {refAnswers[activeRefScenario.id] === activeRefScenario.correctCall ? (
                     <>
                       <CheckCircle2 size={18} className="text-emerald-600" /> 判罰精準！符合 {activeRefScenario.ruleRef}
@@ -820,7 +820,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                         key={sc.id}
                         type="button"
                         onClick={() => setRefIdx(i)}
-                        className={`w-8 h-8 rounded-lg text-xs font-black border transition-all ${
+                        className={`w-8 h-8 rounded-lg text-xs font-bold border transition-all ${
                           i === refIdx
                             ? 'bg-slate-900 text-white border-slate-900'
                             : ok
@@ -850,7 +850,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               {refAnsweredCount === WSF_REFEREE_SCENARIOS.length && (
                 <div className="p-4 rounded-2xl bg-slate-900 text-white text-center space-y-1">
                   <div className="text-[10px] font-mono uppercase tracking-widest text-amber-400">WSF REFEREE CERTIFICATION</div>
-                  <div className="text-base font-black">
+                  <div className="text-base font-bold">
                     {refCorrectCount >= 5
                       ? '🏅 獲得稱號：WSF 國際金章小裁判！'
                       : refCorrectCount >= 3
@@ -899,7 +899,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 <Wand2 size={18} />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">編排專屬戰術動畫</h3>
+                <h3 className="text-base font-bold text-slate-900">編排專屬戰術動畫</h3>
                 <p className="text-xs text-slate-500">選擇球路類型後，直接點擊左側球場設定落點即可自動產生牆面反彈動畫！</p>
               </div>
             </div>
@@ -912,7 +912,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   value={draftTitle}
                   onChange={(e) => setDraftTitle(e.target.value)}
                   placeholder="例如：校隊必修 — 反手壓底接前右放短"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-blue-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-[#0B1B3A] focus:bg-white"
                 />
               </div>
               <div>
@@ -922,14 +922,14 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   value={draftSummary}
                   onChange={(e) => setDraftSummary(e.target.value)}
                   placeholder="簡述這套戰術的使用時機與核心觀念..."
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-blue-500 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:border-[#0B1B3A] focus:bg-white"
                 />
               </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-black text-slate-700">
+                <span className="text-xs font-bold text-slate-700">
                   {clickTool === 'draw_p1' || clickTool === 'draw_p2'
                     ? draftSteps.length > 0
                       ? `同步綁定後續跑位 → 第 ${(editingStepIdx ?? draftSteps.length - 1) + 1} 拍`
@@ -940,8 +940,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setClickTool('p1_start')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
-                      clickTool === 'p1_start' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                      clickTool === 'p1_start' ? 'bg-[#0B1B3A] text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
                     藍起點
@@ -949,7 +949,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setClickTool('p2_start')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
                       clickTool === 'p2_start' ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
@@ -958,8 +958,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setClickTool('draw_p1')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
-                      clickTool === 'draw_p1' ? 'bg-blue-600 text-white border-blue-600' : 'bg-blue-50 text-blue-700 border-blue-200'
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                      clickTool === 'draw_p1' ? 'bg-[#0B1B3A] text-white border-blue-600' : 'bg-blue-50 text-blue-700 border-blue-200'
                     }`}
                   >
                     ✏️ 畫藍方路線
@@ -967,7 +967,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setClickTool('draw_p2')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
                       clickTool === 'draw_p2' ? 'bg-rose-600 text-white border-rose-600' : 'bg-rose-50 text-rose-700 border-rose-200'
                     }`}
                   >
@@ -976,7 +976,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setClickTool('shot')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black border ${
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
                       clickTool === 'shot' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
@@ -988,7 +988,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               {/* 已手繪球員跑動路線預覽狀態條 */}
               {(draftP1Path.length >= 2 || draftP2Path.length >= 2) && (
                 <div className="p-2.5 rounded-xl bg-white border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex items-center gap-2 font-black">
+                  <div className="flex items-center gap-2 font-bold">
                     {draftP1Path.length >= 2 && <span className="text-blue-600">✓ 藍方路線 ({draftP1Path.length}點)</span>}
                     {draftP2Path.length >= 2 && <span className="text-rose-600">✓ 紅方路線 ({draftP2Path.length}點)</span>}
                   </div>
@@ -996,7 +996,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                     <button
                       type="button"
                       onClick={handleAddFootworkStep}
-                      className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black"
+                      className="px-2.5 py-1 rounded-lg bg-[#0B1B3A] hover:bg-[#132954] text-white text-[10px] font-bold"
                     >
                       直接加入此跑動拍
                     </button>
@@ -1017,8 +1017,8 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 <button
                   type="button"
                   onClick={() => setDraftHitter(1)}
-                  className={`py-2 rounded-xl text-xs font-black border transition-all ${
-                    draftHitter === 1 ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
+                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                    draftHitter === 1 ? 'bg-[#0B1B3A] text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200'
                   }`}
                 >
                   藍方主攻 (A) 擊球
@@ -1026,7 +1026,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 <button
                   type="button"
                   onClick={() => setDraftHitter(2)}
-                  className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
                     draftHitter === 2 ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-200'
                   }`}
                 >
@@ -1053,7 +1053,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
 
               {/* 本拍結果／失誤／致勝球模式 */}
               <div className="space-y-1.5">
-                <span className="text-[11px] font-black text-slate-600 block">本拍結果（呈現失誤卡位、下網或致勝絕殺）</span>
+                <span className="text-[11px] font-bold text-slate-600 block">本拍結果（呈現失誤卡位、下網或致勝絕殺）</span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {[
                     { id: 'normal', label: '一般回合', active: 'bg-slate-900 text-white border-slate-900', idle: 'bg-white text-slate-600 border-slate-200' },
@@ -1065,7 +1065,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       key={o.id}
                       type="button"
                       onClick={() => setDraftOutcome(o.id)}
-                      className={`px-2 py-1.5 rounded-lg text-[11px] font-black border transition-all ${
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
                         draftOutcome === o.id ? o.active : o.idle
                       }`}
                     >
@@ -1080,13 +1080,13 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 value={draftTip}
                 onChange={(e) => setDraftTip(e.target.value)}
                 placeholder="此拍教練解說（選填，留空將自動生成）"
-                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-blue-500"
+                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium outline-none focus:border-[#0B1B3A]"
               />
             </div>
 
             {/* 已編排拍數清單 */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs font-black text-slate-500">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-500">
                 <span>已編排拍數：{draftSteps.length} 拍</span>
                 {draftSteps.length > 0 && (
                   <button
@@ -1124,12 +1124,12 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                             #{idx + 1} {s.hitter === 1 ? '藍方 A' : '紅方 B'} · {s.shotName}
                           </span>
                           {Array.isArray(s.p1Path) && s.p1Path.length >= 2 && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[9px] font-black shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 text-[9px] font-bold shrink-0">
                               藍跑位
                             </span>
                           )}
                           {Array.isArray(s.p2Path) && s.p2Path.length >= 2 && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-bold shrink-0">
                               紅跑位
                             </span>
                           )}
@@ -1156,7 +1156,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                 type="button"
                 disabled={isSavingDraft || draftSteps.length === 0}
                 onClick={handleSaveCustomPattern}
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-[#0B1B3A] hover:bg-[#132954] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
                 {isSavingDraft ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                 發布至球隊戰術庫
@@ -1171,7 +1171,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
           <div className="lg:col-span-5 space-y-4">
             {/* 戰術測驗通關進度條 */}
             <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2 shadow-xs">
-              <div className="flex items-center justify-between text-xs font-black">
+              <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-700 flex items-center gap-1.5">
                   <Trophy size={14} className="text-amber-500" /> 職業戰術決策通關進度
                 </span>
@@ -1199,7 +1199,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                     selectedCategory === cat
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
@@ -1227,7 +1227,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap mb-1">
                           <span
-                            className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                               selected
                                 ? 'bg-blue-500/30 text-blue-200'
                                 : p.isCustom
@@ -1241,12 +1241,12 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                             {p.steps?.length || 0} 拍 · {p.level}
                           </span>
                           {masteredIds.includes(p.id) && (
-                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500">
                               ✓ 已通關
                             </span>
                           )}
                         </div>
-                        <h4 className="text-sm sm:text-base font-black truncate">{p.title}</h4>
+                        <h4 className="text-sm sm:text-base font-bold truncate">{p.title}</h4>
                         <p className={`text-[11px] font-mono mt-0.5 ${selected ? 'text-slate-400' : 'text-slate-400'}`}>
                           {p.enTitle}
                         </p>
@@ -1282,11 +1282,11 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <Sparkles size={15} className="text-blue-600" />
-                  <span className="text-xs font-black text-blue-600 uppercase tracking-wider">
+                  <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
                     {activePattern.category} · {activePattern.enTitle}
                   </span>
                 </div>
-                <h3 className="text-xl font-black text-slate-900">{activePattern.title}</h3>
+                <h3 className="text-xl font-bold text-slate-900">{activePattern.title}</h3>
                 <p className="text-xs text-slate-500 font-medium mt-1 leading-relaxed">
                   {activePattern.summary}
                 </p>
@@ -1298,9 +1298,9 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <button
                     type="button"
                     onClick={() => setAssignBoxOpen((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black border transition-all ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                       assignBoxOpen
-                        ? 'bg-blue-600 text-white border-blue-600'
+                        ? 'bg-[#0B1B3A] text-white border-blue-600'
                         : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'
                     }`}
                   >
@@ -1311,7 +1311,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                   <select
                     value={heatmapPlayer}
                     onChange={(e) => setHeatmapPlayer(e.target.value)}
-                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-blue-500"
+                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-[#0B1B3A]"
                     title="疊加學員真實比賽落點熱區"
                   >
                     <option value="">不疊加熱區</option>
@@ -1326,7 +1326,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
             {/* 教練 3 秒指派戰術功課面板 */}
             {role === 'admin' && assignBoxOpen && (
               <div className="p-3.5 rounded-2xl bg-blue-50/80 border border-blue-200 space-y-2.5 animate-in fade-in">
-                <div className="text-xs font-black text-blue-900">指派「{activePattern.title}」給學員自學</div>
+                <div className="text-xs font-bold text-blue-900">指派「{activePattern.title}」給學員自學</div>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={assignTargetClass}
@@ -1349,7 +1349,7 @@ export default function TacticalAcademyPage({ role, currentUserInfo = null, db, 
                     type="button"
                     disabled={isAssigning}
                     onClick={handleAssignCurrentPattern}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
+                    className="px-4 py-2 rounded-xl bg-[#0B1B3A] hover:bg-[#132954] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 shrink-0"
                   >
                     {isAssigning ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
                     立即指派

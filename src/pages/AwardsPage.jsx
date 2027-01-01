@@ -73,7 +73,7 @@ const AwardCard = React.memo(function AwardCard({
       <div className={`h-1.5 w-full ${rankStyles.topBar}`} />
 
       {isTeam && (
-        <div className="absolute top-4 left-4 px-3 py-1 bg-[#0B1B3A]/90 text-[#F3D98B] text-[10px] font-black uppercase tracking-widest rounded-full shadow-md flex items-center gap-1 z-30 border border-[#D4AF37]/45 backdrop-blur-sm">
+        <div className="absolute top-4 left-4 px-3 py-1 bg-[#0B1B3A]/90 text-[#F3D98B] text-[10px] font-bold uppercase tracking-widest rounded-full shadow-md flex items-center gap-1 z-30 border border-[#D4AF37]/45 backdrop-blur-sm">
           <Users size={11} /> 團隊榮譽
         </div>
       )}
@@ -116,7 +116,7 @@ const AwardCard = React.memo(function AwardCard({
           )}
 
           <div
-            className={`absolute bottom-3 right-3 px-3.5 py-1 rounded-full text-xs sm:text-sm font-black shadow-lg border backdrop-blur-sm ${rankStyles.ribbon}`}
+            className={`absolute bottom-3 right-3 px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold shadow-lg border backdrop-blur-sm ${rankStyles.ribbon}`}
           >
             {award.rank}
           </div>
@@ -126,7 +126,7 @@ const AwardCard = React.memo(function AwardCard({
           <p className="text-xs font-bold text-[#B8901E]">
             {award.date} · {acaYear}
           </p>
-          <h4 className="text-lg sm:text-xl font-black leading-snug mt-1 mb-2 text-[#0B1B3A]">
+          <h4 className="text-lg sm:text-xl font-bold leading-snug mt-1 mb-2 text-[#0B1B3A]">
             {award.title}
           </h4>
           {award.description && (
@@ -163,12 +163,12 @@ const AwardCard = React.memo(function AwardCard({
             title={student ? '點擊查看球員卡' : ''}
           >
             <div
-              className={`w-9 h-9 rounded-full flex shrink-0 items-center justify-center text-sm font-black bg-[#0B1B3A] text-[#F3D98B] shadow-xs border-2 ${rankStyles.avatarBorder}`}
+              className={`w-9 h-9 rounded-full flex shrink-0 items-center justify-center text-sm font-bold bg-[#0B1B3A] text-[#F3D98B] shadow-xs border-2 ${rankStyles.avatarBorder}`}
             >
               {isTeam ? <Users size={16} /> : student ? student.name?.[0] : award.studentName?.[0]}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-black text-sm text-[#0B1B3A] truncate">{award.studentName}</p>
+              <p className="font-bold text-sm text-[#0B1B3A] truncate">{award.studentName}</p>
               {student && (
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                   Class {student.class}
@@ -375,10 +375,10 @@ export default function AwardsPage({
               <Award size={26} />
             </div>
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-black tracking-[0.18em] uppercase mb-1.5">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F3D98B] text-[10px] font-bold tracking-[0.18em] uppercase mb-1.5">
                 HALL OF HONOURS · 校隊獲獎紀錄
               </div>
-              <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
                 獎項成就 <span className="text-[#F3D98B]/50 font-normal">|</span> Achievements
               </h3>
               <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1">
@@ -392,7 +392,7 @@ export default function AwardsPage({
               <button
                 type="button"
                 onClick={() => setAwardsViewMode('grid')}
-                className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
+                className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
                   awardsViewMode === 'grid'
                     ? 'bg-white text-[#0B1B3A] shadow-sm'
                     : 'text-slate-200 hover:text-white'
@@ -403,7 +403,7 @@ export default function AwardsPage({
               <button
                 type="button"
                 onClick={() => setAwardsViewMode('timeline')}
-                className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-black transition-all ${
+                className={`min-h-[40px] flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
                   awardsViewMode === 'timeline'
                     ? 'bg-white text-[#0B1B3A] shadow-sm'
                     : 'text-slate-200 hover:text-white'
@@ -417,7 +417,7 @@ export default function AwardsPage({
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="min-h-[42px] px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-black flex items-center gap-1.5 backdrop-blur-sm transition-all"
+                className="min-h-[42px] px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-bold flex items-center gap-1.5 backdrop-blur-sm transition-all"
                 title="匯出目前篩選結果作為校務報告或 Portfolio"
               >
                 <Download size={15} className="text-[#F3D98B]" />
@@ -429,7 +429,7 @@ export default function AwardsPage({
               <button
                 type="button"
                 onClick={() => setShowAddAwardModal(true)}
-                className="min-h-[42px] bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] text-[#0B1B3A] px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer hover:brightness-105 shadow-md transition-all font-black text-xs active:scale-95"
+                className="min-h-[42px] bg-gradient-to-r from-[#C9A227] to-[#E2BE4D] text-[#0B1B3A] px-4 py-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer hover:brightness-105 shadow-md transition-all font-bold text-xs active:scale-95"
               >
                 <PlusCircle size={16} /> 新增獎項
               </button>
@@ -446,7 +446,7 @@ export default function AwardsPage({
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-bold text-[#F3D98B]/90 truncate">隊史總冠軍</p>
-                <h4 className="text-2xl sm:text-3xl font-black font-mono text-white tabular-nums mt-0.5">
+                <h4 className="text-2xl sm:text-3xl font-bold font-mono text-white tabular-nums mt-0.5">
                   {dashboardStats.totalGold}
                 </h4>
               </div>
@@ -457,7 +457,7 @@ export default function AwardsPage({
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-xs font-bold text-slate-300 truncate">歷年總獎牌</p>
-                <h4 className="text-2xl sm:text-3xl font-black font-mono text-white tabular-nums mt-0.5">
+                <h4 className="text-2xl sm:text-3xl font-bold font-mono text-white tabular-nums mt-0.5">
                   {dashboardStats.totalMedals}
                 </h4>
               </div>
@@ -470,7 +470,7 @@ export default function AwardsPage({
                 <p className="text-[10px] sm:text-xs font-bold text-slate-300 truncate" title={dashboardStats.currentAcaYear}>
                   本學年獲獎
                 </p>
-                <h4 className="text-2xl sm:text-3xl font-black font-mono text-[#F3D98B] tabular-nums mt-0.5">
+                <h4 className="text-2xl sm:text-3xl font-bold font-mono text-[#F3D98B] tabular-nums mt-0.5">
                   {dashboardStats.thisYearMedals}
                 </h4>
               </div>
@@ -483,7 +483,7 @@ export default function AwardsPage({
       {topMedalists.length > 0 && (
         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_4px_20px_-6px_rgba(11,27,58,0.06)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-base font-black text-[#0B1B3A] flex items-center gap-2">
+            <h4 className="text-base font-bold text-[#0B1B3A] flex items-center gap-2">
               <Crown size={18} className="text-[#C9A227]" /> 隊史個人獎牌榜 (Top Medalists)
             </h4>
             <span className="text-[11px] text-slate-400 font-bold">
@@ -513,7 +513,7 @@ export default function AwardsPage({
                   >
                     <div className="flex items-center justify-between w-full">
                       <span
-                        className={`text-xs font-black px-2 py-0.5 rounded-full ${
+                        className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                           isSelectedMedalist
                             ? 'bg-[#C9A227] text-[#0B1B3A]'
                             : idx === 0
@@ -523,17 +523,17 @@ export default function AwardsPage({
                       >
                         #{idx + 1}
                       </span>
-                      <span className={`text-[11px] font-black ${isSelectedMedalist ? 'text-[#F3D98B]' : 'text-slate-400'}`}>
+                      <span className={`text-[11px] font-bold ${isSelectedMedalist ? 'text-[#F3D98B]' : 'text-slate-400'}`}>
                         共 {m.total} 獎
                       </span>
                     </div>
-                    <p className={`text-base font-black truncate ${isSelectedMedalist ? 'text-white' : 'text-[#0B1B3A]'}`}>
+                    <p className={`text-base font-bold truncate ${isSelectedMedalist ? 'text-white' : 'text-[#0B1B3A]'}`}>
                       {m.name}
                     </p>
                   </button>
 
                   <div className="flex items-center justify-between gap-2 mt-auto pt-1">
-                    <div className="flex items-center gap-2 text-xs font-mono font-black">
+                    <div className="flex items-center gap-2 text-xs font-mono font-bold">
                       <span className={isSelectedMedalist ? 'text-[#F3D98B]' : 'text-amber-600'}>🥇{m.gold}</span>
                       <span className={isSelectedMedalist ? 'text-slate-200' : 'text-slate-500'}>🥈{m.silver}</span>
                       <span className={isSelectedMedalist ? 'text-orange-300' : 'text-orange-600'}>🥉{m.bronze}</span>
@@ -620,7 +620,7 @@ export default function AwardsPage({
             <button
               type="button"
               onClick={resetAllFilters}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
             >
               <RotateCcw size={14} /> 重設
             </button>
@@ -634,14 +634,14 @@ export default function AwardsPage({
           <div className="w-12 h-12 rounded-2xl bg-[#0B1B3A] text-[#F3D98B] flex items-center justify-center shadow-md">
             <Loader2 size={22} className="animate-spin" />
           </div>
-          <p className="text-sm font-black text-[#0B1B3A]">正在載入校隊獲獎紀錄...</p>
+          <p className="text-sm font-bold text-[#0B1B3A]">正在載入校隊獲獎紀錄...</p>
         </div>
       ) : awards.length === 0 ? (
         <div className="bg-white rounded-3xl p-16 sm:p-20 border border-dashed border-slate-300 flex flex-col items-center justify-center text-center shadow-xs">
           <div className="mb-5">
             <RealisticTrophy tier="gold" size={88} />
           </div>
-          <p className="text-xl sm:text-2xl font-black text-[#0B1B3A]">目前暫無獎項紀錄</p>
+          <p className="text-xl sm:text-2xl font-bold text-[#0B1B3A]">目前暫無獎項紀錄</p>
           <p className="text-slate-500 text-sm font-medium mt-2">
             點擊上方「新增獎項」開始記錄校隊輝煌戰績
           </p>
@@ -649,11 +649,11 @@ export default function AwardsPage({
       ) : filteredAwards.length === 0 ? (
         <div className="py-16 px-6 text-center text-slate-500 font-bold animate-in fade-in bg-white rounded-3xl border border-dashed border-slate-300 space-y-4">
           <Filter size={30} className="mx-auto text-slate-300" />
-          <p className="text-base font-black text-[#0B1B3A]">找不到符合篩選條件的獎項紀錄</p>
+          <p className="text-base font-bold text-[#0B1B3A]">找不到符合篩選條件的獎項紀錄</p>
           <button
             type="button"
             onClick={resetAllFilters}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0B1B3A] hover:bg-[#153166] text-[#F3D98B] text-xs font-black shadow-sm transition-all"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0B1B3A] hover:bg-[#153166] text-[#F3D98B] text-xs font-bold shadow-sm transition-all"
           >
             <RotateCcw size={14} /> 清除所有篩選條件
           </button>
@@ -685,14 +685,14 @@ export default function AwardsPage({
                   {/* 學年分組標題橫條 */}
                   <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <span className="px-3.5 py-1.5 rounded-xl bg-[#0B1B3A] text-[#F3D98B] text-sm font-black tracking-wide shadow-xs">
+                      <span className="px-3.5 py-1.5 rounded-xl bg-[#0B1B3A] text-[#F3D98B] text-sm font-bold tracking-wide shadow-xs">
                         {group.acaYear === '未知' ? '其他年份' : group.acaYear}
                       </span>
-                      <span className="text-sm font-black text-[#0B1B3A]">
+                      <span className="text-sm font-bold text-[#0B1B3A]">
                         共獲得 {group.items.length} 項榮譽
                       </span>
                     </div>
-                    <div className="flex items-center gap-2.5 text-xs font-mono font-black">
+                    <div className="flex items-center gap-2.5 text-xs font-mono font-bold">
                       <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
                         🥇 {group.gold} 冠
                       </span>
@@ -752,10 +752,10 @@ export default function AwardsPage({
               className="max-h-[78vh] max-w-full object-contain rounded-2xl shadow-2xl border border-white/10"
             />
             <div className="text-center text-white">
-              <p className="text-xs text-[#F3D98B] font-black">
+              <p className="text-xs text-[#F3D98B] font-bold">
                 {lightboxAward.date} • {lightboxAward.rank}
               </p>
-              <h4 className="text-xl font-black mt-1">{lightboxAward.title}</h4>
+              <h4 className="text-xl font-bold mt-1">{lightboxAward.title}</h4>
               <p className="text-sm text-white/80 mt-0.5">{lightboxAward.studentName}</p>
             </div>
           </div>

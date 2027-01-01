@@ -261,7 +261,7 @@ export default function SettingsPage({
               <Palette size={18} />
             </div>
             <div>
-              <h3 className="text-lg font-black text-slate-900">白牌品牌客製中心（White-Label）</h3>
+              <h3 className="text-lg font-bold text-slate-900">白牌品牌客製中心（White-Label）</h3>
               <p className="text-xs text-slate-500 font-medium">
                 自訂球會／學校名稱、專屬品牌主色調與 Logo，即時套用至登入頁、側邊欄、瀏覽器標題與學員登入小卡
               </p>
@@ -283,14 +283,14 @@ export default function SettingsPage({
               )}
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-black tracking-tight truncate">{branding.clubName}</div>
+              <div className="text-sm font-bold tracking-tight truncate">{branding.clubName}</div>
               <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 truncate">
                 {branding.clubSubtitle}
               </div>
             </div>
           </div>
           <span
-            className="px-3 py-1 rounded-full text-[11px] font-black text-white shrink-0"
+            className="px-3 py-1 rounded-full text-[11px] font-bold text-white shrink-0"
             style={{ backgroundColor: branding.accentColor }}
           >
             即時預覽
@@ -306,7 +306,7 @@ export default function SettingsPage({
                 value={systemConfig.clubName ?? ''}
                 onChange={(e) => setSystemConfig({ ...systemConfig, clubName: e.target.value })}
                 placeholder="例如：正覺壁球 / 香港壁球精英學院"
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-blue-500 focus:bg-white transition-all"
+                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-[#0B1B3A] focus:bg-white transition-all"
               />
             </div>
             <div>
@@ -316,7 +316,7 @@ export default function SettingsPage({
                 value={systemConfig.clubSubtitle ?? ''}
                 onChange={(e) => setSystemConfig({ ...systemConfig, clubSubtitle: e.target.value })}
                 placeholder="例如：BCKLAS SQUASH / HK SQUASH ACADEMY"
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm uppercase focus:border-blue-500 focus:bg-white transition-all"
+                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm uppercase focus:border-[#0B1B3A] focus:bg-white transition-all"
               />
             </div>
           </div>
@@ -329,7 +329,7 @@ export default function SettingsPage({
                 value={systemConfig.systemTitle ?? ''}
                 onChange={(e) => setSystemConfig({ ...systemConfig, systemTitle: e.target.value })}
                 placeholder="留空則自動使用「球會名稱 + 管理系統」"
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-blue-500 focus:bg-white transition-all"
+                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-[#0B1B3A] focus:bg-white transition-all"
               />
             </div>
             <div>
@@ -337,7 +337,7 @@ export default function SettingsPage({
               <select
                 value={systemConfig.theme || 'default'}
                 onChange={(e) => setSystemConfig({ ...systemConfig, theme: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-blue-500 transition-all"
+                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-[#0B1B3A] transition-all"
               >
                 <option value="default">預設 (專業白底藍)</option>
                 <option value="championship-gold">冠軍金 (黑金質感)</option>
@@ -386,7 +386,7 @@ export default function SettingsPage({
               <select
                 value={importEncoding}
                 onChange={(e) => setImportEncoding(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-blue-500 transition-all"
+                className="w-full bg-slate-50 border border-slate-200 px-4 py-3 rounded-xl outline-none font-bold text-sm focus:border-[#0B1B3A] transition-all"
               >
                 <option value="AUTO">自動偵測 (推薦)</option>
                 <option value="UTF8">萬用編碼 (UTF-8)</option>
@@ -459,7 +459,7 @@ export default function SettingsPage({
             <Users size={18} />
           </div>
           <div>
-            <h3 className="text-lg font-black text-slate-900">多教練權限分級管理（RBAC）</h3>
+            <h3 className="text-lg font-bold text-slate-900">多教練權限分級管理（RBAC）</h3>
             <p className="text-xs text-slate-500 font-medium">
               分配「總教練 (Owner)」與「駐場助教 (Assistant)」角色；助教不可檢視財務收支、不可刪除隊員或進入系統設定
             </p>
@@ -504,7 +504,7 @@ export default function SettingsPage({
 
         {/* 新增教練／助教表單 */}
         <form onSubmit={handleAddStaff} className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-3 mb-6">
-          <div className="text-xs font-black text-slate-700 flex items-center gap-1.5">
+          <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
             <UserPlus size={14} className="text-indigo-600" /> 新增教練／助教帳號
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -550,7 +550,7 @@ export default function SettingsPage({
             <button
               type="submit"
               disabled={isSavingStaff}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B1B3A] hover:bg-[#132954] text-white text-xs font-bold transition-colors disabled:opacity-50"
             >
               {isSavingStaff ? <Loader2 size={14} className="animate-spin" /> : <UserPlus size={14} />}
               加入團隊名冊
@@ -560,17 +560,17 @@ export default function SettingsPage({
 
         {/* 現有教練團隊列表 */}
         <div className="space-y-2">
-          <div className="text-xs font-black text-slate-500 uppercase tracking-wider">
+          <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             團隊名冊（預設總教練 {OWNER_EMAIL_WHITELIST.length} 位 ＋ 自訂 {staffDirectory.length} 位）
           </div>
           <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 overflow-hidden">
             {OWNER_EMAIL_WHITELIST.map((email) => (
               <div key={email} className="px-4 py-3 flex items-center justify-between gap-3 bg-slate-50/50">
                 <div>
-                  <div className="text-xs font-black text-slate-900">{email}</div>
+                  <div className="text-xs font-bold text-slate-900">{email}</div>
                   <div className="text-[11px] text-slate-400 font-medium">系統核心預設總教練</div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200">
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                   總教練 (Owner)
                 </span>
               </div>
@@ -578,14 +578,14 @@ export default function SettingsPage({
             {staffDirectory.map((member) => (
               <div key={member.email} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white">
                 <div>
-                  <div className="text-xs font-black text-slate-900">{member.name}</div>
+                  <div className="text-xs font-bold text-slate-900">{member.name}</div>
                   <div className="text-[11px] text-slate-500 font-mono">{member.email}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => handleToggleStaffRole(member)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-black border transition-colors ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
                       member.role === 'owner'
                         ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
                         : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
@@ -613,7 +613,7 @@ export default function SettingsPage({
       <Card className="border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-white">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+            <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
               <GraduationCap className="text-indigo-600" size={24} /> 小學年度升班與畢業精靈
             </h3>
             <p className="text-slate-500 text-xs sm:text-sm mt-1">
@@ -622,7 +622,7 @@ export default function SettingsPage({
           </div>
           <button
             onClick={() => setShowPromotionModal(true)}
-            className="w-full sm:w-auto px-6 py-3.5 bg-indigo-600 text-white rounded-2xl font-black text-sm hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2 shrink-0"
+            className="w-full sm:w-auto px-6 py-3.5 bg-[#0B1B3A] text-white rounded-2xl font-bold text-sm hover:bg-[#132954] shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-2 shrink-0"
           >
             <GraduationCap size={18} /> 開啟升班精靈
           </button>
@@ -633,7 +633,7 @@ export default function SettingsPage({
       <Card className="border-emerald-100 bg-gradient-to-br from-emerald-50/50 to-white">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+            <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
               <Database className="text-emerald-600" size={22} /> 資料庫一鍵完整備份 (JSON)
             </h3>
             <p className="text-slate-500 text-xs sm:text-sm mt-1">
@@ -644,7 +644,7 @@ export default function SettingsPage({
             type="button"
             disabled={isBackingUp}
             onClick={handleExportDatabaseBackup}
-            className="w-full sm:w-auto px-6 py-3.5 bg-emerald-600 text-white rounded-2xl font-black text-sm hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+            className="w-full sm:w-auto px-6 py-3.5 bg-emerald-600 text-white rounded-2xl font-bold text-sm hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition-all flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
           >
             {isBackingUp ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
             {isBackingUp ? '備份匯出中...' : '下載完整備份'}

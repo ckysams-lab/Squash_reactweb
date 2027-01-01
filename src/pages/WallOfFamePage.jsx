@@ -61,8 +61,8 @@ const TrophyInfoModal = ({ group, role, onClose, onDeleteTrophy }) => {
           <button onClick={onClose} className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-800 bg-white rounded-full shadow-sm transition-colors">
             <X size={20} />
           </button>
-          <p className="text-xs font-black text-amber-700 tracking-widest uppercase">{group.year}</p>
-          <h2 className="text-2xl font-black text-slate-800 mt-1">{group.tournamentName}</h2>
+          <p className="text-xs font-bold text-amber-700 tracking-widest uppercase">{group.year}</p>
+          <h2 className="text-2xl font-bold text-slate-800 mt-1">{group.tournamentName}</h2>
         </div>
 
         <div className="p-6 sm:p-8 overflow-y-auto space-y-5">
@@ -84,7 +84,7 @@ const TrophyInfoModal = ({ group, role, onClose, onDeleteTrophy }) => {
                   <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${style.bgClass}`}>
                     <RealisticTrophy tier={style.tier} size={46} />
                   </div>
-                  <h3 className="text-lg font-black text-slate-800">{award.awardName}</h3>
+                  <h3 className="text-lg font-bold text-slate-800">{award.awardName}</h3>
                 </div>
 
                 {Array.isArray(award.roster) && award.roster.length > 0 ? (
@@ -352,21 +352,21 @@ export default function WallOfFamePage({
           <div className="p-3 bg-white/20 rounded-2xl"><Crown size={26} /></div>
           <div>
             <p className="text-[11px] uppercase tracking-widest text-amber-100">殿堂冠軍獎盃</p>
-            <p className="text-3xl font-black font-mono">{goldTrophyCount}</p>
+            <p className="text-3xl font-bold font-mono">{goldTrophyCount}</p>
           </div>
         </div>
         <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl"><Trophy size={26} /></div>
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">典藏獎盃總數</p>
-            <p className="text-3xl font-black text-slate-800 font-mono">{trophies.length}</p>
+            <p className="text-3xl font-bold text-slate-800 font-mono">{trophies.length}</p>
           </div>
         </div>
         <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl"><GraduationCap size={26} /></div>
           <div>
             <p className="text-[11px] uppercase tracking-widest text-slate-400">傳奇校友名錄</p>
-            <p className="text-3xl font-black text-slate-800 font-mono">{alumni.length}</p>
+            <p className="text-3xl font-bold text-slate-800 font-mono">{alumni.length}</p>
           </div>
         </div>
       </div>
@@ -381,7 +381,7 @@ export default function WallOfFamePage({
               setYearFilter('ALL');
               setSearchQuery('');
             }}
-            className={`flex-1 lg:flex-none px-5 py-2.5 rounded-xl text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 lg:flex-none px-5 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
               activeTab === 'trophies' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -394,7 +394,7 @@ export default function WallOfFamePage({
               setYearFilter('ALL');
               setSearchQuery('');
             }}
-            className={`flex-1 lg:flex-none px-5 py-2.5 rounded-xl text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 lg:flex-none px-5 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
               activeTab === 'alumni' ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -410,7 +410,7 @@ export default function WallOfFamePage({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={activeTab === 'trophies' ? '搜尋賽事、獎項或隊員...' : '搜尋校友姓名或事蹟...'}
-              className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-blue-500"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:border-[#0B1B3A]"
             />
           </div>
 
@@ -418,7 +418,7 @@ export default function WallOfFamePage({
             <select
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value)}
-              className="min-h-[44px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black text-slate-700 outline-none focus:border-blue-500"
+              className="min-h-[44px] px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none focus:border-[#0B1B3A]"
             >
               <option value="ALL">{activeTab === 'trophies' ? '全部年份' : '全部屆別'}</option>
               {availableYears.map((y) => (
@@ -431,8 +431,8 @@ export default function WallOfFamePage({
             <button
               type="button"
               onClick={() => (activeTab === 'trophies' ? setShowTrophyModal(true) : openAddAlumniModal())}
-              className={`min-h-[44px] px-5 py-2.5 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
-                activeTab === 'trophies' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-indigo-600 hover:bg-indigo-700'
+              className={`min-h-[44px] px-5 py-2.5 text-white rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
+                activeTab === 'trophies' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-[#0B1B3A] hover:bg-[#132954]'
               }`}
             >
               <Plus size={15} /> {activeTab === 'trophies' ? '新增獎盃' : '新增校友'}
@@ -444,7 +444,7 @@ export default function WallOfFamePage({
       {/* ===== TAB 1: 實體木質獎盃櫃 ===== */}
       {activeTab === 'trophies' && (
         <div
-          className="p-6 sm:p-10 rounded-[2.5rem] sm:rounded-[3rem] border-8 border-yellow-900/80 shadow-2xl relative overflow-hidden"
+          className="p-6 sm:p-10 rounded-2xl sm:rounded-2xl border-8 border-yellow-900/80 shadow-2xl relative overflow-hidden"
           style={{ background: 'linear-gradient(to bottom, #4a2c0f, #2d1804)' }}
         >
           <div
@@ -453,10 +453,10 @@ export default function WallOfFamePage({
           />
 
           <div className="text-center mb-8 relative z-10">
-            <span className="inline-block px-3 py-0.5 rounded-full bg-amber-300/15 border border-amber-300/35 text-amber-200 text-[10px] font-black tracking-[0.22em] uppercase mb-2">
+            <span className="inline-block px-3 py-0.5 rounded-full bg-amber-300/15 border border-amber-300/35 text-amber-200 text-[10px] font-bold tracking-[0.22em] uppercase mb-2">
               BCKLAS SQUASH HALL OF FAME
             </span>
-            <h2 className="text-xl sm:text-3xl font-black text-yellow-100 drop-shadow-md tracking-tight">
+            <h2 className="text-xl sm:text-3xl font-bold text-yellow-100 drop-shadow-md tracking-tight">
               🏆 校隊典藏獎盃櫃
             </h2>
           </div>
@@ -464,7 +464,7 @@ export default function WallOfFamePage({
           {groupedTrophies.length === 0 ? (
             <div className="py-16 text-center text-yellow-100/60 relative z-10 space-y-2">
               <Trophy size={48} className="mx-auto opacity-40" />
-              <p className="text-lg font-black">目前獎盃櫃尚無符合條件的獎盃</p>
+              <p className="text-lg font-bold">目前獎盃櫃尚無符合條件的獎盃</p>
               {role === 'admin' && (
                 <p className="text-xs">教練可點上方「新增獎盃」，或於「獎項成就」新增時勾選同步收藏。</p>
               )}
@@ -511,7 +511,7 @@ export default function WallOfFamePage({
                         );
                       })}
                       {extraCount > 0 && (
-                        <div className="absolute -top-1 -right-1 bg-gradient-to-br from-amber-400 to-amber-600 text-amber-950 text-[10px] font-black w-6 h-6 rounded-full flex items-center justify-center border-2 border-[#2d1804] shadow-md z-20">
+                        <div className="absolute -top-1 -right-1 bg-gradient-to-br from-amber-400 to-amber-600 text-amber-950 text-[10px] font-bold w-6 h-6 rounded-full flex items-center justify-center border-2 border-[#2d1804] shadow-md z-20">
                           +{extraCount}
                         </div>
                       )}
@@ -520,8 +520,8 @@ export default function WallOfFamePage({
                     <div className="h-2.5 w-[112%] bg-gradient-to-b from-[#9c6633] via-[#6e421b] to-[#3d210a] rounded-full shadow-[0_6px_14px_rgba(0,0,0,0.65)] mb-4 -mx-4 border-t border-amber-200/20" />
 
                     <div className="bg-gradient-to-b from-yellow-300 to-yellow-600 text-yellow-950 px-4 py-2.5 rounded-lg text-center w-full border-b-2 border-yellow-700 shadow-inner">
-                      <p className="font-black text-xs mb-0.5 opacity-80">{group.year}</p>
-                      <p className="font-black text-sm truncate" title={group.tournamentName}>
+                      <p className="font-bold text-xs mb-0.5 opacity-80">{group.year}</p>
+                      <p className="font-bold text-sm truncate" title={group.tournamentName}>
                         {group.tournamentName}
                       </p>
                     </div>
@@ -536,9 +536,9 @@ export default function WallOfFamePage({
       {/* ===== TAB 2: 傳奇校友名錄 ===== */}
       {activeTab === 'alumni' && (
         filteredAlumni.length === 0 ? (
-          <div className="bg-white rounded-[2.5rem] border border-dashed p-16 text-center text-slate-400 space-y-2">
+          <div className="bg-white rounded-2xl border border-dashed p-16 text-center text-slate-400 space-y-2">
             <GraduationCap size={44} className="mx-auto opacity-40" />
-            <p className="text-lg font-black text-slate-500">暫無符合條件的傳奇校友紀錄</p>
+            <p className="text-lg font-bold text-slate-500">暫無符合條件的傳奇校友紀錄</p>
             <p className="text-xs">可於「系統設定 → 年度升班精靈」自動轉入小六畢業生，或由教練直接新增。</p>
           </div>
         ) : (
@@ -546,7 +546,7 @@ export default function WallOfFamePage({
             {filteredAlumni.map((person) => (
               <div
                 key={person.id}
-                className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-4 relative group"
+                className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm hover:shadow-lg transition-all flex flex-col justify-between gap-4 relative group"
               >
                 {role === 'admin' && (
                   <div className="absolute top-4 right-4 flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
@@ -574,9 +574,9 @@ export default function WallOfFamePage({
                     <Star size={26} />
                   </div>
                   <div className="min-w-0 pr-10">
-                    <h4 className="text-xl font-black text-slate-800 truncate">{person.name}</h4>
+                    <h4 className="text-xl font-bold text-slate-800 truncate">{person.name}</h4>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className="text-[11px] font-black bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">
+                      <span className="text-[11px] font-bold bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full">
                         {person.graduationYear} 屆畢業
                       </span>
                       {person.lastClass && (
@@ -611,9 +611,9 @@ export default function WallOfFamePage({
           className="fixed inset-0 z-[400] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
           onClick={() => !isSaving && setShowTrophyModal(false)}
         >
-          <div className="bg-white rounded-[2rem] max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+              <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                 <Trophy className="text-amber-500" size={22} /> 新增獎盃進獎盃櫃
               </h3>
               <button type="button" onClick={() => setShowTrophyModal(false)} className="p-1.5 text-slate-400 hover:text-slate-700">
@@ -622,7 +622,7 @@ export default function WallOfFamePage({
             </div>
             <div className="space-y-3.5">
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">年份 *</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">年份 *</label>
                 <input
                   type="number"
                   value={trophyForm.year}
@@ -631,7 +631,7 @@ export default function WallOfFamePage({
                 />
               </div>
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">賽事名稱 *</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">賽事名稱 *</label>
                 <input
                   type="text"
                   placeholder="例如：全港學界精英壁球比賽"
@@ -641,7 +641,7 @@ export default function WallOfFamePage({
                 />
               </div>
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">獎項名次 *</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">獎項名次 *</label>
                 <input
                   type="text"
                   placeholder="例如：男子甲組團體 冠軍"
@@ -651,7 +651,7 @@ export default function WallOfFamePage({
                 />
               </div>
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">獲獎隊員名單（以逗號分隔）</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">獲獎隊員名單（以逗號分隔）</label>
                 <textarea
                   rows={2}
                   placeholder="例如：陳小明, 李大文, 張美玲"
@@ -662,14 +662,14 @@ export default function WallOfFamePage({
               </div>
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
-              <button type="button" onClick={() => setShowTrophyModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-black">
+              <button type="button" onClick={() => setShowTrophyModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold">
                 取消
               </button>
               <button
                 type="button"
                 disabled={isSaving}
                 onClick={handleSaveTrophy}
-                className="px-6 py-2.5 bg-amber-600 text-white rounded-xl text-sm font-black hover:bg-amber-700 flex items-center gap-2 disabled:opacity-50"
+                className="px-6 py-2.5 bg-amber-600 text-white rounded-xl text-sm font-bold hover:bg-amber-700 flex items-center gap-2 disabled:opacity-50"
               >
                 {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} 收入獎盃櫃
               </button>
@@ -684,9 +684,9 @@ export default function WallOfFamePage({
           className="fixed inset-0 z-[400] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
           onClick={() => !isSaving && setShowAlumniModal(false)}
         >
-          <div className="bg-white rounded-[2rem] max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+              <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                 <GraduationCap className="text-indigo-600" size={22} />
                 {editingAlumniId ? '編輯傳奇校友' : '新增傳奇校友'}
               </h3>
@@ -696,7 +696,7 @@ export default function WallOfFamePage({
             </div>
             <div className="space-y-3.5">
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">校友姓名 *</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">校友姓名 *</label>
                 <input
                   type="text"
                   placeholder="例如：高偉諾"
@@ -707,7 +707,7 @@ export default function WallOfFamePage({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-black text-slate-500 block mb-1">畢業年份 *</label>
+                  <label className="text-xs font-bold text-slate-500 block mb-1">畢業年份 *</label>
                   <input
                     type="number"
                     value={alumniForm.graduationYear}
@@ -716,7 +716,7 @@ export default function WallOfFamePage({
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-black text-slate-500 block mb-1">畢業班別</label>
+                  <label className="text-xs font-bold text-slate-500 block mb-1">畢業班別</label>
                   <input
                     type="text"
                     placeholder="例如：6A"
@@ -727,7 +727,7 @@ export default function WallOfFamePage({
                 </div>
               </div>
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">代表成就／事蹟</label>
+                <label className="text-xs font-bold text-slate-500 block mb-1">代表成就／事蹟</label>
                 <textarea
                   rows={3}
                   placeholder="例如：2024 學界男子甲組冠軍、校隊隊長"
@@ -738,14 +738,14 @@ export default function WallOfFamePage({
               </div>
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
-              <button type="button" onClick={() => setShowAlumniModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-black">
+              <button type="button" onClick={() => setShowAlumniModal(false)} className="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold">
                 取消
               </button>
               <button
                 type="button"
                 disabled={isSaving}
                 onClick={handleSaveAlumni}
-                className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-black hover:bg-indigo-700 flex items-center gap-2 disabled:opacity-50"
+                className="px-6 py-2.5 bg-[#0B1B3A] text-white rounded-xl text-sm font-bold hover:bg-[#132954] flex items-center gap-2 disabled:opacity-50"
               >
                 {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />} 儲存
               </button>

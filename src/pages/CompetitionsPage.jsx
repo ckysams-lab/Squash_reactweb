@@ -378,7 +378,7 @@ export default function CompetitionsPage({
                                     title="生成推薦名單"
                                 >
                                     <ListChecks size={17} className="text-[#F3D98B]" />
-                                    <span className="text-xs font-black">推薦名單</span>
+                                    <span className="text-xs font-bold">推薦名單</span>
                                 </button>
                                 <button
                                     onClick={() => setShowAddModal(true)}
@@ -386,7 +386,7 @@ export default function CompetitionsPage({
                                     title="新增公告"
                                 >
                                     <Plus size={17}/>
-                                    <span className="text-xs font-black">新增公告</span>
+                                    <span className="text-xs font-bold">新增公告</span>
                                 </button>
                             </div>
                         )}
@@ -396,7 +396,7 @@ export default function CompetitionsPage({
                 <div className="p-5 sm:p-8 space-y-4 relative z-10">
                     {competitions.length === 0 && (
                         <div className="text-center py-16 sm:py-20 bg-slate-50 rounded-3xl border border-dashed border-slate-200">
-                            <p className="text-slate-300 font-black">目前暫無公告發佈</p>
+                            <p className="text-slate-300 font-bold">目前暫無公告發佈</p>
                         </div>
                     )}
                     
@@ -414,8 +414,8 @@ export default function CompetitionsPage({
                                             <TrophyIcon size={24}/>
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="font-black text-lg sm:text-xl text-slate-800 break-words">{c.title}</p>
-                                            <div className="flex flex-wrap items-center gap-3 text-slate-400 text-[11px] font-black uppercase tracking-widest mt-1">
+                                            <p className="font-bold text-lg sm:text-xl text-slate-800 break-words">{c.title}</p>
+                                            <div className="flex flex-wrap items-center gap-3 text-slate-400 text-[11px] font-bold uppercase tracking-widest mt-1">
                                                 <span className="flex items-center gap-1"><CalendarIcon size={12}/> {c.date}</span>
                                                 {rsvpEnabled && (
                                                     <span className="bg-blue-100/80 text-blue-700 px-2.5 py-0.5 rounded-full flex items-center gap-1">
@@ -430,10 +430,10 @@ export default function CompetitionsPage({
                                         {role === 'student' && rsvpEnabled && (
                                             <button
                                                 onClick={() => handleToggleCompetitionRsvp(c)}
-                                                className={`flex-1 md:flex-none px-4 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${
+                                                className={`flex-1 md:flex-none px-4 py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                                                     isSignedUp
                                                         ? 'bg-emerald-100 text-emerald-700 border border-emerald-300 hover:bg-emerald-200'
-                                                        : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-md shadow-indigo-100'
+                                                        : 'bg-[#0B1B3A] text-white hover:bg-[#132954] shadow-md shadow-indigo-100'
                                                 }`}
                                             >
                                                 <UserCheck size={14} />
@@ -444,7 +444,7 @@ export default function CompetitionsPage({
                                         {role === 'admin' && rsvpEnabled && (
                                             <button
                                                 onClick={() => setExpandedRsvpCompId(isExpanded ? null : c.id)}
-                                                className="flex-1 md:flex-none px-4 py-3 bg-white border border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-600 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                                                className="flex-1 md:flex-none px-4 py-3 bg-white border border-slate-200 text-slate-700 hover:border-blue-400 hover:text-blue-600 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                                             >
                                                 <Users size={14} /> 報名名單 ({rsvpList.length})
                                             </button>
@@ -452,7 +452,7 @@ export default function CompetitionsPage({
 
                                         <button 
                                             onClick={() => handleOpenLink(c.url)}
-                                            className={`flex-1 md:flex-none px-5 py-3 border rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 ${c.url ? 'bg-blue-600 text-white border-transparent hover:bg-blue-700' : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'}`}
+                                            className={`flex-1 md:flex-none px-5 py-3 border rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${c.url ? 'bg-[#0B1B3A] text-white border-transparent hover:bg-[#132954]' : 'bg-white border-slate-200 text-slate-400 hover:text-slate-600'}`}
                                         >
                                             <ExternalLink size={14}/> 查看詳情
                                         </button>
@@ -485,7 +485,7 @@ export default function CompetitionsPage({
                                                         <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-center shrink-0">
                                                             <button
                                                                 onClick={() => copyRsvpList(c)}
-                                                                className="px-3 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                                className="px-3 py-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-bold flex items-center gap-1.5"
                                                             >
                                                                 <Copy size={13} /> 複製名單
                                                             </button>
@@ -502,7 +502,7 @@ export default function CompetitionsPage({
                                                                     setTimeout(() => URL.revokeObjectURL(url), 2000);
                                                                     toast.success(`已匯出 ${rsvpList.length} 人報名表 CSV（含自動 U9/U11/U13 年齡組別）！`);
                                                                 }}
-                                                                className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                                className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-bold flex items-center gap-1.5"
                                                             >
                                                                 <FileDown size={13} /> 報名表 CSV
                                                             </button>
@@ -512,7 +512,7 @@ export default function CompetitionsPage({
                                                                     const ok = printCompetitionEntrySheet({ competition: c, rsvpList, students });
                                                                     if (!ok) toast.warning('瀏覽器封鎖了列印視窗，請允許彈出視窗。');
                                                                 }}
-                                                                className="px-3 py-2 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black flex items-center gap-1.5"
+                                                                className="px-3 py-2 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5"
                                                             >
                                                                 <Printer size={13} /> 列印帶隊點名表
                                                             </button>
@@ -523,7 +523,7 @@ export default function CompetitionsPage({
                                             {unresponded.length > 0 && (
                                                 <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-2">
                                                     <div className="flex items-center justify-between gap-2">
-                                                        <span className="text-xs font-black text-amber-900">
+                                                        <span className="text-xs font-bold text-amber-900">
                                                             ⏳ 尚未報名／回覆 ({unresponded.length} 人)
                                                         </span>
                                                         <button
@@ -541,7 +541,7 @@ export default function CompetitionsPage({
                                                                     toast.error('複製失敗，請檢查瀏覽器權限。');
                                                                 }
                                                             }}
-                                                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black flex items-center gap-1"
+                                                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold flex items-center gap-1"
                                                         >
                                                             <Copy size={12} /> 複製 WhatsApp 催促名單
                                                         </button>
@@ -576,8 +576,8 @@ export default function CompetitionsPage({
                         </div>
                         <div>
                             <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-xl sm:text-2xl font-black text-slate-800">官方賽事自動情報站</h3>
-                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                                <h3 className="text-xl sm:text-2xl font-bold text-slate-800">官方賽事自動情報站</h3>
+                                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
                                     HK Squash + ASF 自動同步
                                 </span>
                             </div>
@@ -597,7 +597,7 @@ export default function CompetitionsPage({
                             href="https://www.hksquash.org.hk/public/index.php/tournaments/list/pages_id/4.html"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                            className="px-3.5 py-2.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
                         >
                             HK Squash 官網 <ExternalLink size={12} />
                         </a>
@@ -605,7 +605,7 @@ export default function CompetitionsPage({
                             href="https://www.asiansquash.org/eventpage/ajss-event"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-2.5 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                            className="px-3.5 py-2.5 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
                         >
                             ASF AJSS 官網 <ExternalLink size={12} />
                         </a>
@@ -613,7 +613,7 @@ export default function CompetitionsPage({
                             type="button"
                             disabled={feedLoading}
                             onClick={() => loadOfficialFeed(true)}
-                            className="px-4 py-2.5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all disabled:opacity-50"
+                            className="px-4 py-2.5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
                         >
                             <RefreshCw size={13} className={feedLoading ? 'animate-spin' : ''} />
                             {feedLoading ? '同步中...' : '立即同步'}
@@ -633,9 +633,9 @@ export default function CompetitionsPage({
                             key={tab.id}
                             type="button"
                             onClick={() => setFeedFilter(tab.id)}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
+                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
                                 feedFilter === tab.id
-                                    ? 'bg-indigo-600 text-white shadow-sm'
+                                    ? 'bg-[#0B1B3A] text-white shadow-sm'
                                     : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-100'
                             }`}
                         >
@@ -652,7 +652,7 @@ export default function CompetitionsPage({
                     </div>
                 ) : feedError ? (
                     <div className="py-10 px-6 bg-amber-50/70 border border-amber-200 rounded-3xl text-center space-y-2">
-                        <p className="text-sm font-black text-amber-800">{feedError}</p>
+                        <p className="text-sm font-bold text-amber-800">{feedError}</p>
                         <p className="text-xs text-amber-700">您可點擊上方「HK Squash 官網」或「ASF 亞壁聯官網」直接瀏覽最新賽事。</p>
                     </div>
                 ) : filteredFeedItems.length === 0 ? (
@@ -677,7 +677,7 @@ export default function CompetitionsPage({
                                 >
                                     <div className="space-y-2">
                                         <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full ${
+                                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
                                                 item.source === 'hksquash'
                                                     ? 'bg-blue-100 text-blue-700'
                                                     : 'bg-purple-100 text-purple-700'
@@ -685,7 +685,7 @@ export default function CompetitionsPage({
                                                 {item.sourceLabel}
                                             </span>
                                             {item.isJunior && (
-                                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 flex items-center gap-1">
+                                                <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 flex items-center gap-1">
                                                     <Sparkles size={10} /> 青少年推薦
                                                 </span>
                                             )}
@@ -695,7 +695,7 @@ export default function CompetitionsPage({
                                                 </span>
                                             )}
                                         </div>
-                                        <h4 className="text-sm sm:text-base font-black text-slate-800 leading-snug">
+                                        <h4 className="text-sm sm:text-base font-bold text-slate-800 leading-snug">
                                             {item.title}
                                         </h4>
                                         {item.summary && (
@@ -707,14 +707,14 @@ export default function CompetitionsPage({
                                         <button
                                             type="button"
                                             onClick={() => handleOpenLink(item.url)}
-                                            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all"
+                                            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
                                         >
                                             <ExternalLink size={12} /> 前往官網
                                         </button>
 
                                         {role === 'admin' && (
                                             alreadyImported ? (
-                                                <span className="px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-black flex items-center gap-1">
+                                                <span className="px-3 py-2 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold flex items-center gap-1">
                                                     <CheckCircle2 size={13} /> 已發佈至校隊
                                                 </span>
                                             ) : (
@@ -722,7 +722,7 @@ export default function CompetitionsPage({
                                                     type="button"
                                                     disabled={isImporting}
                                                     onClick={() => handleImportOfficialItem(item)}
-                                                    className="px-3.5 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                                                    className="px-3.5 py-2 bg-[#0B1B3A] text-white hover:bg-[#132954] rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
                                                 >
                                                     {isImporting ? <Loader2 size={12} className="animate-spin" /> : <Plus size={13} />}
                                                     一鍵發佈至校隊公告

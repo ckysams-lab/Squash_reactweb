@@ -149,9 +149,9 @@ export default function MonthlyStarsAdminPage({
         <PosterGenerator ref={posterRef} data={posterData} schoolLogo={posterData?.schoolLogo} />
       </div>
 
-      <div className="bg-white p-6 sm:p-10 rounded-3xl sm:rounded-[3rem] border border-slate-100 shadow-sm mb-6 sm:mb-8">
+      <div className="bg-white p-6 sm:p-10 rounded-3xl sm:rounded-2xl border border-slate-100 shadow-sm mb-6 sm:mb-8">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 sm:mb-8 gap-4">
-          <h3 className="text-2xl sm:text-3xl font-black">每月之星內容管理</h3>
+          <h3 className="text-2xl sm:text-3xl font-bold">每月之星內容管理</h3>
           <input
             type="month"
             value={selectedMonth}
@@ -162,7 +162,7 @@ export default function MonthlyStarsAdminPage({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
           <div className="bg-slate-50/70 p-5 sm:p-8 rounded-3xl border border-slate-100 space-y-4">
-            <h4 className="text-xl font-black text-blue-600">每月之星 (男)</h4>
+            <h4 className="text-xl font-bold text-blue-600">每月之星 (男)</h4>
             <div>
               <label className="text-xs font-bold text-slate-400 mb-2 block">選擇學員</label>
               <select
@@ -222,9 +222,9 @@ export default function MonthlyStarsAdminPage({
                     <button
                       type="button"
                       onClick={() => handleFieldChange('maleWinner', 'photoFit', 'contain')}
-                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         (editData.maleWinner?.photoFit || 'contain') === 'contain'
-                          ? 'bg-blue-600 text-white'
+                          ? 'bg-[#0B1B3A] text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
@@ -233,9 +233,9 @@ export default function MonthlyStarsAdminPage({
                     <button
                       type="button"
                       onClick={() => handleFieldChange('maleWinner', 'photoFit', 'cover')}
-                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         editData.maleWinner?.photoFit === 'cover'
-                          ? 'bg-blue-600 text-white'
+                          ? 'bg-[#0B1B3A] text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
@@ -274,7 +274,7 @@ export default function MonthlyStarsAdminPage({
           </div>
 
           <div className="bg-slate-50/70 p-5 sm:p-8 rounded-3xl border border-slate-100 space-y-4">
-            <h4 className="text-xl font-black text-pink-500">每月之星 (女)</h4>
+            <h4 className="text-xl font-bold text-pink-500">每月之星 (女)</h4>
             <div>
               <label className="text-xs font-bold text-slate-400 mb-2 block">選擇學員</label>
               <select
@@ -334,7 +334,7 @@ export default function MonthlyStarsAdminPage({
                     <button
                       type="button"
                       onClick={() => handleFieldChange('femaleWinner', 'photoFit', 'contain')}
-                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         (editData.femaleWinner?.photoFit || 'contain') === 'contain'
                           ? 'bg-pink-500 text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -345,7 +345,7 @@ export default function MonthlyStarsAdminPage({
                     <button
                       type="button"
                       onClick={() => handleFieldChange('femaleWinner', 'photoFit', 'cover')}
-                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-black transition-colors ${
+                      className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                         editData.femaleWinner?.photoFit === 'cover'
                           ? 'bg-pink-500 text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -391,14 +391,14 @@ export default function MonthlyStarsAdminPage({
         <button
           onClick={handleGeneratePoster}
           disabled={isGeneratingPoster || !editData.maleWinner?.studentId || !editData.femaleWinner?.studentId}
-          className="flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-white rounded-2xl shadow-xl shadow-emerald-100 hover:bg-emerald-600 transition-all font-black disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-white rounded-2xl shadow-xl shadow-emerald-100 hover:bg-emerald-600 transition-all font-bold disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {isGeneratingPoster ? <Loader2 className="animate-spin" /> : <Printer />} 下載本月海報
         </button>
         <button
           onClick={handleSaveMonthlyStar}
           disabled={isSaving}
-          className="flex items-center justify-center gap-3 px-8 py-4 bg-blue-600 text-white rounded-2xl shadow-xl shadow-blue-100 hover:bg-blue-700 transition-all font-black disabled:opacity-50"
+          className="flex items-center justify-center gap-3 px-8 py-4 bg-[#0B1B3A] text-white rounded-2xl shadow-xl shadow-blue-100 hover:bg-[#132954] transition-all font-bold disabled:opacity-50"
         >
           {isSaving ? <Loader2 className="animate-spin" /> : <Save />} 發佈 / 更新
         </button>
