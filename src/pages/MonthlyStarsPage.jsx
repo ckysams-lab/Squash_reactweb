@@ -28,34 +28,27 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
         );
     }
 
-    // 負責渲染單一得獎者資料的內部小元件
+    // 負責渲染單一得獎者資料的內部小元件（皇家深藍＋香檳金頒獎台規格）
     const WinnerProfile = ({ winner, gender }) => {
         if (!winner || !winner.studentId) return null;
         
         const isMale = gender === 'male';
-        // 使用完整靜態類別對照表，確保 Tailwind v4 不會因動態字串插值遺漏樣式
         const theme = isMale
             ? {
-                cardBorder: 'border-blue-100 hover:border-blue-300',
-                glowBg: 'bg-blue-50',
-                badgeBg: 'bg-blue-500',
-                nameText: 'text-blue-600',
-                quoteIcon: 'text-blue-400',
+                badgeBg: 'bg-[#0B1B3A] text-[#F3D98B] border-[#C9A227]/40',
+                accentBar: 'from-[#0B1B3A] via-[#C9A227] to-[#0B1B3A]',
+                quoteIcon: 'text-[#0B1B3A]',
             }
             : {
-                cardBorder: 'border-pink-100 hover:border-pink-300',
-                glowBg: 'bg-pink-50',
-                badgeBg: 'bg-pink-500',
-                nameText: 'text-pink-600',
-                quoteIcon: 'text-pink-400',
+                badgeBg: 'bg-[#7A1C46] text-[#FDE68A] border-amber-300/40',
+                accentBar: 'from-[#7A1C46] via-[#C9A227] to-[#7A1C46]',
+                quoteIcon: 'text-[#7A1C46]',
             };
         const ThemeIcon = isMale ? Trophy : Star;
 
         return (
-            <div className={`flex flex-col bg-white rounded-3xl border-2 ${theme.cardBorder} shadow-sm overflow-hidden transition-all hover:shadow-xl relative group`}>
-                
-                {/* 裝飾性背景 */}
-                <div className={`absolute -top-24 -right-24 w-48 h-48 ${theme.glowBg} rounded-full opacity-50 blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-700`}></div>
+            <div className="flex flex-col bg-white rounded-2xl border border-slate-200/90 hover:border-[#0B1B3A]/35 shadow-[0_2px_12px_rgba(11,27,58,0.05)] hover:shadow-[0_12px_28px_-10px_rgba(11,27,58,0.14)] overflow-hidden transition-all relative group card-metallic-sheen">
+                <div className={`h-1 w-full bg-gradient-to-r ${theme.accentBar}`} />
 
                 {/* 照片區塊（預設完整顯示不裁切人臉＋柔和模糊底圖；若教練選擇滿版裁切則套用精準人臉焦點座標） */}
                 <div className="w-full aspect-[4/3.6] max-h-[420px] bg-slate-900/5 relative flex items-center justify-center border-b border-slate-100 overflow-hidden">
@@ -88,43 +81,48 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                         </>
                     ) : (
                         <div className="flex flex-col items-center text-slate-300">
-                            <ImageIcon size={64} className="mb-2 opacity-50" />
-                            <span className="text-sm font-bold">尚未上傳照片</span>
+                            <ImageIcon size={56} className="mb-2 opacity-50" />
+                            <span className="text-xs font-medium">尚未上傳照片</span>
                         </div>
                     )}
                     {/* 性別與獎項標籤 */}
-                    <div className={`absolute top-4 left-4 z-20 ${theme.badgeBg} text-white px-4 py-1.5 rounded-full text-xs font-black shadow-lg flex items-center gap-2 tracking-widest`}>
-                        <ThemeIcon size={14} /> 
+                    <div className={`absolute top-3.5 left-3.5 z-20 ${theme.badgeBg} border px-3.5 py-1.5 rounded-full text-xs font-semibold shadow-md flex items-center gap-1.5 tracking-wide`}>
+                        <ThemeIcon size={13} /> 
                         {isMale ? '最佳男隊員' : '最佳女隊員'}
                     </div>
                 </div>
 
                 {/* 資料區塊 */}
-                <div className="p-8 flex-1 flex flex-col relative z-10">
-                    <div className="mb-6 border-b border-slate-100 pb-4">
-                        <h3 className={`text-3xl font-black ${theme.nameText} mb-1`}>{winner.studentName}</h3>
-                        <p className="text-sm font-bold text-slate-500 uppercase tracking-widest flex items-center gap-2">
-                             <User size={14} /> Class {winner.studentClass}
-                        </p>
+                <div className="p-6 sm:p-7 flex-1 flex flex-col relative z-10">
+                    <div className="mb-5 border-b border-slate-100 pb-4 flex items-end justify-between gap-3">
+                        <div>
+                            <h3 className="text-2xl sm:text-3xl font-bold text-[#0B1B3A] tracking-tight">{winner.studentName}</h3>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5 mt-1">
+                                 <User size={13} className="text-slate-400" /> Class {winner.studentClass}
+                            </p>
+                        </div>
+                        <span className="text-[11px] font-semibold text-[#9A7414] bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-lg">
+                            Monthly Star
+                        </span>
                     </div>
 
-                    <div className="space-y-6 flex-1">
+                    <div className="space-y-4 flex-1">
                         {/* 獲選原因 */}
                         <div>
-                            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                <Quote size={14} className={theme.quoteIcon} /> 教練評語 (獲選原因)
+                            <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <Quote size={13} className={theme.quoteIcon} /> 教練評語（獲選原因）
                             </h4>
-                            <p className="text-slate-700 font-medium leading-relaxed bg-slate-50 p-4 rounded-2xl text-sm border border-slate-100">
+                            <p className="text-slate-700 font-normal leading-relaxed bg-slate-50/80 p-4 rounded-xl text-sm border border-slate-200/70">
                                 {winner.reason || "教練尚未填寫評語。"}
                             </p>
                         </div>
 
                         {/* 本年度目標 */}
                         <div>
-                            <h4 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                <Target size={14} className="text-amber-500" /> 球員期許 (年度目標)
+                            <h4 className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                                <Target size={13} className="text-[#C9A227]" /> 球員期許（年度目標）
                             </h4>
-                            <p className="text-slate-700 font-medium leading-relaxed bg-amber-50/50 p-4 rounded-2xl text-sm border border-amber-100">
+                            <p className="text-slate-700 font-normal leading-relaxed bg-amber-50/40 p-4 rounded-xl text-sm border border-amber-200/60">
                                 {winner.goals || "尚未設定目標。"}
                             </p>
                         </div>
@@ -135,7 +133,7 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
     };
 
     return (
-        <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-700 font-bold">
+        <div className="space-y-10 animate-in fade-in duration-300 max-w-6xl mx-auto">
             
             <PageHeader 
                 title="每月之星" 
@@ -153,24 +151,19 @@ export default function MonthlyStarsPage({ monthlyStarsData }) {
                     const displayMonth = `${year} 年 ${monthNames[parseInt(monthNum, 10) - 1]}`;
 
                     return (
-                        <div key={data.id} className="relative">
-                            
-                            {/* 月份裝飾標籤 */}
-                            <div className="sticky top-20 z-20 flex justify-center -mb-6 pointer-events-none">
-                                <div className="bg-slate-800 text-white px-8 py-3 rounded-full text-lg font-black shadow-xl border-4 border-white flex items-center gap-3">
-                                    <Star className="text-yellow-400" fill="currentColor" size={20} />
+                        <div key={data.id} className="space-y-4">
+                            <div className="flex items-center gap-3">
+                                <div className="inline-flex items-center gap-2 bg-[#0B1B3A] text-white px-4 py-2 rounded-xl text-sm font-bold shadow-xs">
+                                    <Star className="text-[#F3D98B]" fill="currentColor" size={15} />
                                     {displayMonth}
                                 </div>
+                                <div className="h-px flex-1 bg-slate-200/80" />
                             </div>
 
-                            {/* 卡片本體 */}
-                            <Card className="pt-16 pb-8 px-6 md:px-12 bg-gradient-to-b from-slate-50 to-white">
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 md:gap-12">
-                                    <WinnerProfile winner={data.maleWinner} gender="male" />
-                                    <WinnerProfile winner={data.femaleWinner} gender="female" />
-                                </div>
-                            </Card>
-                            
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <WinnerProfile winner={data.maleWinner} gender="male" />
+                                <WinnerProfile winner={data.femaleWinner} gender="female" />
+                            </div>
                         </div>
                     );
                 })

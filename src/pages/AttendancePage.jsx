@@ -125,6 +125,26 @@ export default function AttendancePage({
     return map;
   }, [attendanceLogs, offlineQueue, selectedDate, effectiveTrainingClass]);
 
+  // Tremor 風格：建立每位隊員最近 8 次已記錄訓練的出席狀態條索引（由舊至新排列）
+  const recentTrackerByStudent = useMemo(() => {
+    const map = {};
+    (attendanceLogs || []).forEach((log) => {
+      if (!log?.studentId || !log?.date) return;
+      if (!map[log.studentId]) map[log.studentId] = [];
+      map[log.studentId].push({
+        date: log.date,
+        status: log.status || 'present',
+        trainingClass: log.trainingClass || '',
+      });
+    });
+    Object.keys(map).forEach((sid) => {
+      map[sid] = map[sid]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-8);
+    });
+    return map;
+  }, [attendanceLogs]);
+
   // 取得該場次學員預先提交的 RSVP 狀態（由 studentId 對應）
   const rsvpByStudentId = useMemo(() => {
     const map = {};
@@ -505,70 +525,70 @@ export default function AttendancePage({
           <button
             onClick={handleSaveAttendance}
             disabled={isSaving}
-            className="w-full sm:w-auto flex items-center justify-center gap-4 px-6 sm:px-8 py-4 sm:py-5 bg-blue-600 text-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-blue-500/30 hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50"
+            className="w-full sm:w-auto flex items-center justify-center gap-3.5 px-6 sm:px-7 py-3.5 sm:py-4 bg-[#0B1B3A] text-white rounded-2xl shadow-2xl shadow-slate-900/25 hover:bg-[#132954] transition-all active:scale-95 disabled:opacity-50"
           >
-            {isSaving ? <Loader2 size={24} className="animate-spin" /> : <Save size={24} />}
+            {isSaving ? <Loader2 size={22} className="animate-spin text-[#F3D98B]" /> : <Save size={22} className="text-[#F3D98B]" />}
             <div className="text-left">
-              <span className="text-base sm:text-xl font-black block">儲存點名紀錄 ({pendingCount} 人)</span>
-              <span className="block text-[11px] text-blue-100">{selectedDate} • {effectiveTrainingClass}</span>
+              <span className="text-base sm:text-lg font-bold block">儲存點名紀錄 ({pendingCount} 人)</span>
+              <span className="block text-[11px] text-slate-300">{selectedDate} • {effectiveTrainingClass}</span>
             </div>
           </button>
         </div>
       )}
 
       {/* 工具與報表匯出列 */}
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+      <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl shrink-0"><FileBarChart size={22} /></div>
+          <div className="p-2.5 bg-slate-100 text-[#0B1B3A] rounded-xl shrink-0"><FileBarChart size={20} /></div>
           <div>
-            <h4 className="font-black text-slate-800 text-sm sm:text-base">出席率報表與快捷操作</h4>
-            <p className="text-[11px] text-slate-400">支援出席 (v)、遲到 (L)、請假 (E) 狀態統計匯出</p>
+            <h4 className="font-bold text-[#0B1B3A] text-sm sm:text-base">出席率報表與快捷操作</h4>
+            <p className="text-xs text-slate-500 font-normal">支援出席 (v)、遲到 (L)、請假 (E) 統計，每張卡附近期 8 節出席狀態條</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
             onClick={handleSelectAllPresent}
-            className="flex-1 sm:flex-none px-4 py-2.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-none px-3.5 py-2 bg-[#0B1B3A] text-white hover:bg-[#132954] rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
           >
-            <CheckSquare size={15} /> 全選未點名
+            <CheckSquare size={14} className="text-[#F3D98B]" /> 全選未點名
           </button>
           {pendingCount > 0 && (
             <button
               onClick={() => setPendingMap({})}
-              className="px-4 py-2.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+              className="px-3.5 py-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
             >
-              <RotateCcw size={15} /> 清空待存
+              <RotateCcw size={14} /> 清空待存
             </button>
           )}
           <button
             onClick={handleCopyAttendanceWhatsApp}
-            className="flex-1 sm:flex-none px-4 py-2.5 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-none px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-[#0B1B3A] rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
             title="一鍵複製今日出席／遲到／請假／未到名單，直接貼到 WhatsApp"
           >
-            <Copy size={15} /> 複製 WhatsApp 總結
+            <Copy size={14} className="text-emerald-600" /> 複製 WhatsApp 總結
           </button>
           <button
             onClick={handleExportMatrixCSV}
-            className="flex-1 sm:flex-none px-5 py-2.5 bg-emerald-500 text-white hover:bg-emerald-600 rounded-xl text-xs font-black shadow-md shadow-emerald-100 transition-all flex items-center justify-center gap-1.5"
+            className="flex-1 sm:flex-none px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-[#0B1B3A] rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
           >
-            <Download size={15} /> 匯出班級總表 CSV
+            <Download size={14} className="text-slate-500" /> 匯出班級總表 CSV
           </button>
         </div>
       </div>
 
       {/* 班別過濾、搜尋與視角切換 */}
-      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-100 shadow-sm space-y-4">
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(11,27,58,0.04)] space-y-4">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <Filter size={18} className="text-slate-400 shrink-0 mr-1" />
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <Filter size={16} className="text-slate-400 shrink-0 mr-1" />
             {uniqueTrainingClasses.map((cls) => (
               <button
                 key={cls}
                 onClick={() => setAttendanceClassFilter(cls)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap transition-all ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
                   attendanceClassFilter === cls
-                    ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                    : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-100'
+                    ? 'bg-[#0B1B3A] text-white shadow-2xs'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100 border border-slate-200/80'
                 }`}
               >
                 {cls === 'ALL' ? '全部學員' : cls}
@@ -576,31 +596,31 @@ export default function AttendancePage({
             ))}
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="relative flex-1 lg:w-60">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜尋姓名或班別..."
-                className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold outline-none focus:border-blue-500"
+                className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-medium outline-none focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 transition-colors"
               />
             </div>
-            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0">
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'grid' ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-400 hover:text-slate-700'}`}
                 title="網格模式"
               >
-                <LayoutGrid size={18} />
+                <LayoutGrid size={17} />
               </button>
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'list' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-400'}`}
+                className={`p-1.5 rounded-lg transition-colors ${viewMode === 'list' ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-400 hover:text-slate-700'}`}
                 title="列表模式"
               >
-                <List size={18} />
+                <List size={17} />
               </button>
             </div>
           </div>
@@ -661,10 +681,34 @@ export default function AttendancePage({
                   >
                     {s.name?.[0]}
                   </div>
-                  <p className="font-black text-base sm:text-lg text-slate-800 truncate max-w-full">{s.name}</p>
-                  <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest">{s.class} ({s.classNo})</p>
+                  <p className="font-bold text-base text-[#0B1B3A] truncate max-w-full">{s.name}</p>
+                  <p className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider">{s.class} ({s.classNo})</p>
                   {s.squashClass && (
-                    <span className="mt-1 text-[10px] text-blue-500 font-bold truncate max-w-full px-2">{s.squashClass}</span>
+                    <span className="mt-1 text-[10px] text-slate-500 font-medium truncate max-w-full px-2">{s.squashClass}</span>
+                  )}
+
+                  {/* Tremor 風格：近期 8 節出席狀態條 */}
+                  {(recentTrackerByStudent[s.id]?.length || 0) > 0 && (
+                    <div className="w-full mt-2.5 px-1" onClick={(e) => e.stopPropagation()} title="近期訓練出席走勢（左舊右新）">
+                      <div className="flex items-center gap-1 justify-center">
+                        {recentTrackerByStudent[s.id].map((rec, idx) => {
+                          const barColor =
+                            rec.status === 'late'
+                              ? 'bg-amber-400'
+                              : rec.status === 'excused'
+                              ? 'bg-purple-400'
+                              : 'bg-emerald-500';
+                          const statusLabel = STATUS_META[rec.status]?.label || '出席';
+                          return (
+                            <span
+                              key={`${rec.date}-${idx}`}
+                              className={`h-2.5 flex-1 max-w-[14px] rounded-[3px] ${barColor}`}
+                              title={`${rec.date}（${rec.trainingClass || '訓練'}）：${statusLabel}`}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
 
                   {/* 三態快捷按鈕 */}
@@ -736,9 +780,30 @@ export default function AttendancePage({
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-slate-400 font-bold">
+                      <p className="text-xs text-slate-500 font-medium">
                         {s.class} ({s.classNo}) {s.squashClass ? `• ${s.squashClass}` : ''}
                       </p>
+                      {(recentTrackerByStudent[s.id]?.length || 0) > 0 && (
+                        <div className="flex items-center gap-1 mt-1.5" title="近期訓練出席走勢（左舊右新）">
+                          <span className="text-[10px] text-slate-400 mr-1">近期</span>
+                          {recentTrackerByStudent[s.id].map((rec, idx) => {
+                            const barColor =
+                              rec.status === 'late'
+                                ? 'bg-amber-400'
+                                : rec.status === 'excused'
+                                ? 'bg-purple-400'
+                                : 'bg-emerald-500';
+                            const statusLabel = STATUS_META[rec.status]?.label || '出席';
+                            return (
+                              <span
+                                key={`${rec.date}-${idx}`}
+                                className={`h-2.5 w-2 rounded-[2px] ${barColor}`}
+                                title={`${rec.date}（${rec.trainingClass || '訓練'}）：${statusLabel}`}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
 

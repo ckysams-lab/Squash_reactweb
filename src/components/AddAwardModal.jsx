@@ -7,7 +7,13 @@ import { getHkTodayStr } from '../utils/helpers';
 import { uploadMediaDataUrl } from '../utils/mediaUpload';
 import { isTeamAwardRecord } from '../features/awards/model';
 
-const QUICK_RANKS = ['冠軍', '亞軍', '季軍', '殿軍', '優異獎'];
+const QUICK_MAIN_RANKS = ['冠軍', '亞軍', '季軍', '殿軍', '優異獎'];
+const QUICK_PLATE_GROUPS = [
+  { label: '首圈負方', ranks: ['遺材賽冠軍', '遺材賽亞軍'] },
+  { label: '次圈負方', ranks: ['優秀遺材賽冠軍', '優秀遺材賽亞軍'] },
+  { label: '第三圈負方', ranks: ['特別遺材賽冠軍', '特別遺材賽亞軍'] },
+  { label: '第四圈／八強負方', ranks: ['經典遺材賽冠軍', '經典遺材賽亞軍'] },
+];
 
 export default function AddAwardModal({
   onClose,
@@ -172,44 +178,47 @@ export default function AddAwardModal({
 
   return (
     <div
-      className="fixed inset-0 z-[400] bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-[400] bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={() => !isUpdating && onClose()}
     >
       <div
-        className="bg-white rounded-[2.5rem] w-full max-w-2xl shadow-2xl relative animate-in fade-in zoom-in-95 flex flex-col max-h-[92vh] overflow-hidden"
+        className="bg-white rounded-2xl border border-slate-200/90 w-full max-w-2xl shadow-2xl relative animate-in fade-in zoom-in-95 flex flex-col max-h-[92vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 sm:p-8 border-b border-slate-100 flex items-center justify-between bg-amber-50/60">
+        <div className="px-6 py-4.5 border-b border-slate-200/80 flex items-center justify-between bg-[#0B1B3A] text-white">
           <div>
-            <h3 className="text-2xl font-black text-slate-800 flex items-center gap-2.5">
-              <Trophy className="text-amber-500" size={24} />
+            <h3 className="text-lg sm:text-xl font-bold flex items-center gap-2 tracking-tight">
+              <Trophy className="text-[#F3D98B]" size={20} />
               {isEditing ? '編輯獎項成就' : '新增輝煌成就'}
             </h3>
-            <p className="text-xs text-slate-500 font-bold mt-1">
-              支援個人與團體獎項，並可直接連動榮譽殿堂與球隊動態牆
+            <p className="text-xs text-slate-300 font-normal mt-0.5">
+              支援主賽、各級遺材賽與校隊團體獎項，並可一鍵同步動態牆
             </p>
           </div>
           <button
             type="button"
             disabled={isUpdating}
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-800 bg-white rounded-full shadow-sm transition-colors"
+            aria-label="關閉視窗"
+            className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        <div className="p-6 sm:p-8 overflow-y-auto space-y-5 font-bold">
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
           {/* 類型切換：個人單打 / 校隊團體 */}
-          <div className="flex bg-slate-100 p-1 rounded-2xl">
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70">
             <button
               type="button"
               onClick={() => setFormData((prev) => ({ ...prev, isTeam: false }))}
-              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
-                !formData.isTeam ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'
+              className={`flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                !formData.isTeam ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <User size={16} /> 個人單打榮譽
+              <User size={15} /> 個人單打榮譽
             </button>
             <button
               type="button"
@@ -221,11 +230,11 @@ export default function AddAwardModal({
                 }));
                 if (!isEditing) setSyncToWallOfFame(true);
               }}
-              className={`flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
-                formData.isTeam ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500'
+              className={`flex-1 py-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                formData.isTeam ? 'bg-white text-[#0B1B3A] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Users size={16} /> 校隊團體榮譽
+              <Users size={15} /> 校隊團體榮譽
             </button>
           </div>
 
@@ -275,29 +284,59 @@ export default function AddAwardModal({
               </div>
 
               <div>
-                <label className="text-xs font-black text-slate-500 block mb-1">名次 *</label>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">名次 *</label>
                 <input
                   type="text"
-                  placeholder="例如：男子乙組 冠軍"
+                  placeholder="例如：男子乙組 冠軍 或 優秀遺材賽冠軍"
                   value={formData.rank}
                   onChange={(e) => setFormData({ ...formData, rank: e.target.value })}
-                  className="w-full bg-slate-50 p-3 rounded-xl outline-none border border-slate-200 focus:border-blue-500 text-sm"
+                  className="w-full bg-white px-3.5 py-2.5 rounded-xl outline-none border border-slate-300/90 focus:border-[#0B1B3A] focus:ring-2 focus:ring-[#0B1B3A]/15 text-sm font-medium transition-colors"
                 />
-                <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {QUICK_RANKS.map((rk) => (
-                    <button
-                      key={rk}
-                      type="button"
-                      onClick={() => setFormData((prev) => ({ ...prev, rank: rk }))}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all ${
-                        formData.rank === rk
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-white text-slate-500 border-slate-200 hover:border-amber-400'
-                      }`}
-                    >
-                      {rk}
-                    </button>
-                  ))}
+                <div className="mt-2 space-y-2">
+                  <div>
+                    <p className="text-[10px] font-semibold text-slate-400 mb-1">主賽名次</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUICK_MAIN_RANKS.map((rk) => (
+                        <button
+                          key={rk}
+                          type="button"
+                          onClick={() => setFormData((prev) => ({ ...prev, rank: rk }))}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                            formData.rank === rk
+                              ? 'bg-[#0B1B3A] text-white border-[#0B1B3A]'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-[#0B1B3A]/40 hover:text-[#0B1B3A]'
+                          }`}
+                        >
+                          {rk}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-1.5">
+                    <p className="text-[10px] font-semibold text-slate-500">本地壁球賽遺材賽（只設冠／亞軍）</p>
+                    <div className="space-y-1.5">
+                      {QUICK_PLATE_GROUPS.map((group) => (
+                        <div key={group.label} className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] text-slate-400 font-medium w-[92px] shrink-0">{group.label}</span>
+                          {group.ranks.map((rk) => (
+                            <button
+                              key={rk}
+                              type="button"
+                              onClick={() => setFormData((prev) => ({ ...prev, rank: rk }))}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors ${
+                                formData.rank === rk
+                                  ? 'bg-[#0B1B3A] text-[#F3D98B] border-[#0B1B3A]'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:border-[#C9A227] hover:text-[#0B1B3A]'
+                              }`}
+                            >
+                              {rk}
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -416,12 +455,12 @@ export default function AddAwardModal({
           )}
         </div>
 
-        <div className="p-5 sm:p-6 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+        <div className="px-6 py-4 border-t border-slate-200/80 bg-slate-50 flex justify-end gap-2.5">
           <button
             type="button"
             disabled={isUpdating}
             onClick={onClose}
-            className="px-5 py-3 bg-white border border-slate-200 text-slate-600 rounded-2xl font-black text-sm hover:bg-slate-100"
+            className="px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl font-medium text-sm hover:bg-slate-100 transition-colors"
           >
             取消
           </button>
@@ -429,9 +468,9 @@ export default function AddAwardModal({
             type="button"
             onClick={handleSaveAward}
             disabled={isUpdating}
-            className="flex items-center gap-2 px-7 py-3 bg-amber-500 text-white rounded-2xl shadow-lg shadow-amber-200 hover:bg-amber-600 transition-all font-black text-sm disabled:opacity-50"
+            className="flex items-center gap-2 px-5 py-2.5 bg-[#0B1B3A] text-white rounded-xl shadow-xs hover:bg-[#132954] transition-colors font-semibold text-sm disabled:opacity-50"
           >
-            {isUpdating ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            {isUpdating ? <Loader2 size={15} className="animate-spin text-[#F3D98B]" /> : <Save size={15} className="text-[#F3D98B]" />}
             {isEditing ? '儲存修改' : '儲存獎項'}
           </button>
         </div>

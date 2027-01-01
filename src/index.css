@@ -88,6 +88,41 @@
   box-shadow: 0 10px 28px -8px rgba(11, 27, 58, 0.1);
 }
 
+/* React Bits 風格：克制金屬光澤掃過動效（供球員卡與每月之星使用） */
+@keyframes metallic-sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.card-metallic-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.card-metallic-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(243, 217, 139, 0.14) 50%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.card-metallic-sheen:hover::after {
+  animation: metallic-sheen-sweep 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* 全域字體與渲染精緻度 */
 @layer base {
   html {

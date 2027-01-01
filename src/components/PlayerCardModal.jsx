@@ -4,6 +4,7 @@ import React, { useRef, useState, useMemo } from 'react';
 import { ChevronRight, Download, Loader2, X, Star } from 'lucide-react';
 import { useFeedback } from '../context/FeedbackContext';
 import { DEFAULT_SCHOOL_LOGO_URL } from '../config';
+import CountUpNumber from './CountUpNumber';
 
 const getAcademicYear = (dateString) => {
     const date = new Date(dateString);
@@ -240,8 +241,8 @@ const PlayerCardModal = ({
         </button>
 
         <div className="relative w-full max-w-[360px] flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
-          {/* Figma FIFA 球員卡 2.0 外框 */}
-          <div ref={cardRef} className={`w-full rounded-[1.85rem] p-[2.5px] bg-gradient-to-br ${cardTheme.border} ${cardTheme.glow} relative isolate overflow-hidden`}>
+          {/* Figma FIFA 球員卡 2.0 外框（附克制金屬掃光） */}
+          <div ref={cardRef} className={`w-full rounded-[1.85rem] p-[2.5px] bg-gradient-to-br ${cardTheme.border} ${cardTheme.glow} card-metallic-sheen relative isolate overflow-hidden`}>
             <div className={`w-full rounded-[1.72rem] bg-gradient-to-br ${cardTheme.bg} p-5 flex flex-col gap-3.5 relative overflow-hidden isolate`}>
               {/* 頂部冠軍金皇冠細線 */}
               <div className="h-1 w-full rounded-full bg-gradient-to-r from-[#C9A227] via-[#F3D98B] to-[#C9A227]" />
@@ -250,7 +251,7 @@ const PlayerCardModal = ({
               <div className="flex items-center justify-between gap-3">
                 <div className="flex flex-col leading-none">
                   <span className={`text-5xl font-black tracking-tighter tabular-nums ${cardTheme.text}`} style={{ textShadow: '0 4px 16px rgba(0,0,0,0.45)' }}>
-                    {stats.OVR}
+                    <CountUpNumber key={`${student.id}-ovr`} value={stats.OVR} duration={650} />
                   </span>
                   <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#C9A227] mt-1">
                     OVR · {(role === 'admin' || currentUserInfo?.id === student.id) && student.squashClass ? student.squashClass.substring(0, 4) : 'SQUASH'}
@@ -301,7 +302,9 @@ const PlayerCardModal = ({
               <div className="grid grid-cols-3 gap-2">
                 {statItems.map((s) => (
                   <div key={s.code} className="rounded-xl bg-white/[0.07] border border-[#D4AF37]/25 py-2 px-2 text-center">
-                    <div className={`text-lg font-black leading-tight tabular-nums ${cardTheme.text}`}>{s.val}</div>
+                    <div className={`text-lg font-black leading-tight tabular-nums ${cardTheme.text}`}>
+                      <CountUpNumber key={`${student.id}-${s.code}`} value={s.val} duration={550} />
+                    </div>
                     <div className="text-[10px] font-bold text-slate-300 mt-0.5">{s.label} {s.code}</div>
                   </div>
                 ))}
