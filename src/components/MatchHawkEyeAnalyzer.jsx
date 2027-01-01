@@ -87,14 +87,16 @@ export default function MatchHawkEyeAnalyzer() {
   const [scanProgress, setScanProgress] = useState(0);
   const [rallyResult, setRallyResult] = useState({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
 
-  // 雲端 GPU API 網址（選配）與匯入的訓練模型追蹤結果
+  // 雲端 GPU API 網址（優先讀本機暫存，其次讀 Vercel 全站環境變數 VITE_HAWKEYE_API_URL）
   const [cloudApiUrl, setCloudApiUrl] = useState(() => {
+    const envDefault = (import.meta.env.VITE_HAWKEYE_API_URL || '').trim();
     try {
-      return localStorage.getItem(CLOUD_API_STORAGE_KEY) || '';
+      return localStorage.getItem(CLOUD_API_STORAGE_KEY) || envDefault;
     } catch {
-      return '';
+      return envDefault;
     }
   });
+  const [apiHealth, setApiHealth] = useState(null); // null | 'checking' | 'ok' | 'error'
   const [isCallingCloud, setIsCallingCloud] = useState(false);
   const [trainedTrack, setTrainedTrack] = useState(null); // { frames, shots, modelName, hitSource }
 
@@ -301,6 +303,31 @@ export default function MatchHawkEyeAnalyzer() {
       toast.error('JSON 解析失敗，請確認是 Colab 腳本產出的 squash_ai_track.json。');
     } finally {
       e.target.value = '';
+    }
+  };
+
+  const handleTestCloudApi = async () => {
+    const cleanUrl = cloudApiUrl.trim().replace(/\/$/, '');
+    if (!cleanUrl) {
+      toast.warning('請先貼上 Modal 雲端 GPU API 網址！');
+      return;
+    }
+    try {
+      localStorage.setItem(CLOUD_API_STORAGE_KEY, cleanUrl);
+    } catch {
+      // ignore
+    }
+    setApiHealth('checking');
+    try {
+      const resp = await fetch(`${cleanUrl}/health`, { method: 'GET' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      setApiHealth('ok');
+      toast.success(`雲端 GPU API 連線正常！（${data.gpu || 'GPU'} · ${data.model || 'YOLOv8'}）`);
+    } catch (err) {
+      console.error('Cloud API health check failed:', err);
+      setApiHealth('error');
+      toast.error('未能連線到雲端 GPU API，請檢查 Modal 網址是否已部署成功。');
     }
   };
 
@@ -752,12 +779,23 @@ export default function MatchHawkEyeAnalyzer() {
                 type="button"
                 disabled={isScanningRallies}
                 onClick={handleAutoScanRallies}
-                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
                 {isScanningRallies ? <Loader2 size={13} className="animate-spin" /> : <Scissors size={13} />}
                 {isScanningRallies ? `掃描精華 ${scanProgress}%` : '自動去死球・切純精華'}
               </button>
-              <label className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer flex items-center gap-1.5">
+              {cloudApiUrl.trim() && (
+                <button
+                  type="button"
+                  disabled={isCallingCloud}
+                  onClick={handleAnalyzeWithCloudApi}
+                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {isCallingCloud ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
+                  {isCallingCloud ? 'Modal GPU 分析中...' : '雲端 GPU 一鍵分析'}
+                </button>
+              )}
+              <label className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer flex items-center gap-1.5">
                 <FileJson size={13} /> 匯入 AI 追蹤檔 (.json)
                 <input type="file" accept="application/json,.json" onChange={handleImportJsonTrack} className="hidden" />
               </label>
@@ -978,26 +1016,48 @@ export default function MatchHawkEyeAnalyzer() {
               </button>
             </div>
 
-            {videoUrl && (
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <input
-                  type="url"
-                  value={cloudApiUrl}
-                  onChange={(e) => setCloudApiUrl(e.target.value)}
-                  placeholder="選配：貼上已部署的雲端 GPU API 網址（如 https://xxx.modal.run）"
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 outline-none focus:border-violet-500"
-                />
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <input
+                type="url"
+                value={cloudApiUrl}
+                onChange={(e) => {
+                  setCloudApiUrl(e.target.value);
+                  setApiHealth(null);
+                }}
+                placeholder="貼上 Modal 雲端 GPU API 網址（例如 https://ckysams-lab--squash-hawkeye-gpu-fastapi-app.modal.run）"
+                className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-slate-200 outline-none focus:border-violet-500"
+              />
+              <button
+                type="button"
+                disabled={apiHealth === 'checking' || !cloudApiUrl.trim()}
+                onClick={handleTestCloudApi}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0 transition-colors ${
+                  apiHealth === 'ok'
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                    : apiHealth === 'error'
+                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                }`}
+              >
+                {apiHealth === 'checking' ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <CheckCircle2 size={13} />
+                )}
+                {apiHealth === 'ok' ? '已連線' : apiHealth === 'error' ? '連線失敗' : '測試連線'}
+              </button>
+              {videoUrl && (
                 <button
                   type="button"
                   disabled={isCallingCloud || !cloudApiUrl.trim()}
                   onClick={handleAnalyzeWithCloudApi}
-                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0"
+                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0"
                 >
                   {isCallingCloud ? <Loader2 size={13} className="animate-spin" /> : <Cloud size={13} />}
                   {isCallingCloud ? '雲端 GPU 分析中...' : '送交雲端 GPU 分析'}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </div>

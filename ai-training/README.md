@@ -28,5 +28,19 @@
   2. 點選 **「匯入 AI 追蹤檔 (.json)」** 選擇剛下載的 `squash_ai_track.json`。
   3. 按播放即可享受 **Two Dots AI 等級 60fps 精準 3D 雙人走位與球路同步回放！**
 
-### 步驟 4（進階）：部署雲端 GPU API（一鍵在網頁直接分析）
-- 若希望未來在手機網頁上「免開 Colab、一鍵上傳自動分析」，可將 `cloud_api.py` 與訓練好的 `best.pt` 部署到 **Modal / RunPod**（按秒計費，分析 1 分鐘影片約 HK\$0.3–0.5），再把 API 網址貼進本網站的「雲端 AI API 網址」欄位即可！
+### 步驟 4（推薦 · 3 分鐘一鍵上線）：部署至 Modal Serverless GPU（按秒計費，唔用 \$0）
+免自己標註訓練、免寫 Dockerfile！直接用本資料夾的 `modal_app.py` 即可啟用 NVIDIA T4 GPU ＋ YOLOv8 + ByteTrack（Modal 每月送 US\$30 免費額度，夠小學壁球校隊分析數百段比賽片）：
+
+1. 安裝並登入 Modal（在自己電腦或 GitHub Codespaces 執行）：
+   ```bash
+   pip install modal
+   modal setup
+   ```
+2. 一鍵部署雲端 GPU API：
+   ```bash
+   modal deploy ai-training/modal_app.py
+   ```
+3. 部署完成後，終端機會顯示專屬 HTTPS 網址（例如 `https://<你的帳號>--squash-hawkeye-gpu-fastapi-app.modal.run`）。
+4. **連接到你的網站（二選一）**：
+   - **即時測試**：直接把網址貼進網站「鷹眼比賽分析」的「雲端 GPU API 網址」欄位，按「測試連線」顯示綠燈即可使用！
+   - **全校永久預設**：在 Vercel 專案後台 **Settings → Environment Variables** 新增 `VITE_HAWKEYE_API_URL` = 你的 Modal 網址，重新部署後全校教練打開網站即自動連線！
