@@ -1,8 +1,9 @@
-# ai-training/modal_app.py — 商業級非同步 Modal Serverless NVIDIA T4 GPU 架構（永不 HTTP 逾時取消）
-# 架構優勢：
-#   1. CPU Web 端點秒收影片串流至 Modal Volume（唔浪費 GPU 秒數等上傳，支援高達 500MB 高清片）
-#   2. 背景喚醒 NVIDIA T4 GPU（FP16 + 5fps cap.grab + 場內球衣顏色雙人鎖定）
-#   3. 前端透過 POST /submit + GET /status/{jobId} 輪詢結果，徹底免疫 150s HTTP 閘道逾時！
+# ai-training/modal_app.py — 高精度非同步 Modal NVIDIA T4 GPU 壁球鷹眼引擎（YOLOv8s-Pose 17點骨架 + 10fps）
+# 精準度核心升級：
+#   1. yolov8s-pose.pt 17點骨架：直接取左右腳踝(15,16)中點投影落地板，弓步救球亦零偏移
+#   2. 肩至髖軀幹(5,6,11,12)精準取色：完全排除白色牆壁背景，P1/P2 T點交叉零互換
+#   3. 雙手腕(9,10)即時揮拍速度 s1/s2：驅動前端 3D 球路引擎精準判別揮拍者與擊球瞬間
+#   4. 10fps cap.grab + FP16 半精度 + Modal Volume 非同步背景輪詢，永不逾時
 #
 # 部署指令：
 #   git pull
@@ -30,7 +31,7 @@ gpu_image = (
         "opencv-python-headless>=4.10.0",
         "numpy>=1.26.0",
     )
-    .run_commands('python -c "from ultralytics import YOLO; YOLO(\'yolov8s.pt\')"')
+    .run_commands('python -c "from ultralytics import YOLO; YOLO(\'yolov8s-pose.pt\')"')
 )
 
 
@@ -48,8 +49,7 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
 
     upload_vol.reload()
     full_path = os.path.join("/vol", rel_video_path)
-    model_path = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s.pt")
-    player_class_id = int(os.environ.get("SQUASH_PLAYER_CLASS_ID", "0"))
+    model_path = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s-pose.pt")
     wsf_dst = np.array([[0, 0], [100, 0], [100, 152], [0, 152]], dtype=np.float32)
 
     try:
@@ -70,24 +70,76 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
         frames_out = []
         last_p1 = None
         last_p2 = None
+        last_w1 = None
+        last_w2 = None
+        last_t = None
         p1_color = None
         p2_color = None
         frame_idx = 0
 
-        def extract_jersey_rgb(img_bgr, x1, y1, x2, y2):
-            bw = max(1.0, x2 - x1)
-            bh = max(1.0, y2 - y1)
-            cx1 = max(0, int(x1 + bw * 0.25))
-            cx2 = min(w, int(x1 + bw * 0.75))
-            cy1 = max(0, int(y1 + bh * 0.22))
-            cy2 = min(h, int(y1 + bh * 0.55))
+        def extract_torso_rgb(img_bgr, kps, x1, y1, x2, y2):
+            # 優先使用左右肩(5,6)與左右髖(11,12)圍出的內縮軀幹區，避開白色牆壁背景
+            torso_pts = []
+            if kps is not None:
+                for idx in (5, 6, 11, 12):
+                    if kps[idx][2] >= 0.25:
+                        torso_pts.append((float(kps[idx][0]), float(kps[idx][1])))
+            if len(torso_pts) >= 3:
+                xs = [p[0] for p in torso_pts]
+                ys = [p[1] for p in torso_pts]
+                pad_x = max(2.0, (max(xs) - min(xs)) * 0.15)
+                cx1 = max(0, int(min(xs) + pad_x))
+                cx2 = min(w, int(max(xs) - pad_x))
+                cy1 = max(0, int(min(ys)))
+                cy2 = min(h, int(max(ys)))
+            else:
+                bw = max(1.0, x2 - x1)
+                bh = max(1.0, y2 - y1)
+                cx1 = max(0, int(x1 + bw * 0.30))
+                cx2 = min(w, int(x1 + bw * 0.70))
+                cy1 = max(0, int(y1 + bh * 0.22))
+                cy2 = min(h, int(y1 + bh * 0.52))
             if cx2 <= cx1 or cy2 <= cy1:
                 return None
             crop = img_bgr[cy1:cy2, cx1:cx2]
             if crop.size == 0:
                 return None
-            mean_bgr = crop.mean(axis=(0, 1))
-            return (float(mean_bgr[2]), float(mean_bgr[1]), float(mean_bgr[0]))
+            med_bgr = np.median(crop.reshape(-1, 3), axis=0)
+            return (float(med_bgr[2]), float(med_bgr[1]), float(med_bgr[0]))
+
+        def extract_foot_point(kps, x1, y1, x2, y2):
+            bh = max(1.0, y2 - y1)
+            if kps is not None:
+                la_x, la_y, la_c = float(kps[15][0]), float(kps[15][1]), float(kps[15][2])
+                ra_x, ra_y, ra_c = float(kps[16][0]), float(kps[16][1]), float(kps[16][2])
+                if la_c >= 0.30 and ra_c >= 0.30:
+                    fx = (la_x + ra_x) / 2.0
+                    fy = (max(la_y, ra_y) * 0.65 + min(la_y, ra_y) * 0.35) + bh * 0.025
+                    return fx, min(float(h - 1), fy)
+                if la_c >= 0.30:
+                    return la_x, min(float(h - 1), la_y + bh * 0.025)
+                if ra_c >= 0.30:
+                    return ra_x, min(float(h - 1), ra_y + bh * 0.025)
+            return (x1 + x2) / 2.0, y2
+
+        def extract_wrists(kps):
+            if kps is None:
+                return (None, None)
+            lw = (float(kps[9][0]) / w, float(kps[9][1]) / h) if kps[9][2] >= 0.25 else None
+            rw = (float(kps[10][0]) / w, float(kps[10][1]) / h) if kps[10][2] >= 0.25 else None
+            return (lw, rw)
+
+        def calc_wrist_speed(prev_w, curr_w, dt):
+            if not prev_w or not curr_w or dt <= 0.01:
+                return 0.0
+            best = 0.0
+            for idx in (0, 1):
+                if prev_w[idx] is not None and curr_w[idx] is not None:
+                    d = float(np.hypot(curr_w[idx][0] - prev_w[idx][0], curr_w[idx][1] - prev_w[idx][1]))
+                    spd = (d / dt) * 6.0
+                    if spd > best:
+                        best = spd
+            return round(min(18.0, best), 2)
 
         def blend_color(old_c, new_c):
             if new_c is None:
@@ -105,16 +157,17 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
             if prev_pos is not None:
                 pos_c = float(
                     np.hypot(cand["pos"]["x"] - prev_pos["x"], cand["pos"]["y"] - prev_pos["y"])
-                ) / 60.0
+                ) / 55.0
             col_c = 0.0
             if cand["color"] is not None and ref_color is not None:
                 dr = cand["color"][0] - ref_color[0]
                 dg = cand["color"][1] - ref_color[1]
                 db = cand["color"][2] - ref_color[2]
-                col_c = (float(np.sqrt(dr * dr + dg * dg + db * db)) / 442.0) * 2.2
+                col_c = (float(np.sqrt(dr * dr + dg * dg + db * db)) / 442.0) * 2.8
             return pos_c + col_c
 
-        frame_step = max(1, int(round(fps / 5.0)))
+        # 提升至 10fps 高精度骨架取樣＋cap.grab() 跳幀＋T4 FP16 加速
+        frame_step = max(1, int(round(fps / 10.0)))
         while True:
             if not cap.grab():
                 break
@@ -124,9 +177,11 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
                     frame_idx += 1
                     continue
                 t_sec = round(frame_idx / fps, 3)
+                dt = (t_sec - last_t) if last_t is not None else 0.1
+                last_t = t_sec
+
                 res = model.predict(
                     frame,
-                    classes=[player_class_id],
                     conf=0.30,
                     imgsz=640,
                     half=True,
@@ -136,10 +191,15 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
                 candidates = []
                 if res and res[0].boxes is not None and len(res[0].boxes) > 0:
                     boxes = res[0].boxes.xyxy.cpu().numpy()
-                    for box in boxes:
+                    kps_all = (
+                        res[0].keypoints.data.cpu().numpy()
+                        if res[0].keypoints is not None and res[0].keypoints.data is not None
+                        else None
+                    )
+                    for i, box in enumerate(boxes):
                         x1, y1, x2, y2 = float(box[0]), float(box[1]), float(box[2]), float(box[3])
-                        fx = (x1 + x2) / 2.0
-                        fy = y2
+                        kps = kps_all[i] if (kps_all is not None and i < len(kps_all)) else None
+                        fx, fy = extract_foot_point(kps, x1, y1, x2, y2)
                         pt = cv2.perspectiveTransform(
                             np.array([[[fx, fy]]], dtype=np.float32), H_mat
                         )[0][0]
@@ -150,7 +210,8 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
                                         "x": round(float(np.clip(pt[0], 2, 98)), 2),
                                         "y": round(float(np.clip(pt[1], 4, 148)), 2),
                                     },
-                                    "color": extract_jersey_rgb(frame, x1, y1, x2, y2),
+                                    "color": extract_torso_rgb(frame, kps, x1, y1, x2, y2),
+                                    "wrists": extract_wrists(kps),
                                     "area": max(1.0, (x2 - x1) * (y2 - y1)),
                                 }
                             )
@@ -186,11 +247,17 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
                     else:
                         p1_cand = c0
 
+                s1 = 0.0
+                s2 = 0.0
                 if p1_cand is not None:
+                    s1 = calc_wrist_speed(last_w1, p1_cand["wrists"], dt)
                     last_p1 = p1_cand["pos"]
+                    last_w1 = p1_cand["wrists"]
                     p1_color = blend_color(p1_color, p1_cand["color"])
                 if p2_cand is not None:
+                    s2 = calc_wrist_speed(last_w2, p2_cand["wrists"], dt)
                     last_p2 = p2_cand["pos"]
+                    last_w2 = p2_cand["wrists"]
                     p2_color = blend_color(p2_color, p2_cand["color"])
 
                 frames_out.append(
@@ -198,14 +265,16 @@ def run_gpu_analysis(rel_video_path: str, corners: list):
                         "t": t_sec,
                         "p1": p1_cand["pos"] if p1_cand is not None else None,
                         "p2": p2_cand["pos"] if p2_cand is not None else None,
+                        "s1": s1,
+                        "s2": s2,
                     }
                 )
             frame_idx += 1
 
         cap.release()
         return {
-            "version": "2.0",
-            "model": f"Modal T4 ({model_path})",
+            "version": "2.1-pose",
+            "model": f"Modal T4 Pose ({model_path})",
             "frames": frames_out,
             "shots": [],
         }
@@ -228,7 +297,7 @@ def fastapi_app():
     from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
 
-    web_app = FastAPI(title="Squash AI Hawk-Eye Modal Async API")
+    web_app = FastAPI(title="Squash AI Hawk-Eye Modal Async Pose API")
 
     raw_origins = os.environ.get("ALLOWED_ORIGINS", "*").strip()
     allowed_origins = ["*"] if raw_origins == "*" else [o.strip() for o in raw_origins.split(",") if o.strip()]
@@ -241,12 +310,12 @@ def fastapi_app():
     )
 
     api_key = os.environ.get("SQUASH_API_KEY", "").strip()
-    model_path = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s.pt")
+    model_path = os.environ.get("SQUASH_YOLO_MODEL", "yolov8s-pose.pt")
     max_upload_bytes = int(os.environ.get("MAX_UPLOAD_MB", "500")) * 1024 * 1024
 
     @web_app.get("/health")
     async def health():
-        return {"status": "ok", "model": model_path, "gpu": "T4", "mode": "async-v2"}
+        return {"status": "ok", "model": model_path, "gpu": "T4", "mode": "async-pose-10fps"}
 
     @web_app.post("/submit")
     async def submit_match_video(

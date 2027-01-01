@@ -15,6 +15,7 @@ import {
   applyKalman2DSmoothing,
   computeAdvancedSquashAnalytics,
   buildDemoHawkEyeTrack,
+  buildDeepAnalysisFromTimeline,
 } from '../features/hawkeye/courtVision';
 import {
   extractAudioHitTimestampsFromFile,
@@ -217,15 +218,23 @@ export default function MatchHawkEyeAnalyzer() {
       let finalShots = Array.isArray(payload.shots) ? payload.shots : [];
       let hitSource = 'model';
 
-      // 若 Colab 輸出的 JSON 僅含雙人座標（shots 為空），自動以影片音軌擊球聲波＋雙向平滑補齊 3D 球路！
+      // 若模型已回傳真實骨架手腕揮拍速度 s1/s2，優先用骨架揮拍峰值重建精準 3D 球路；否則以音軌聲波補齊
       if (finalShots.length === 0) {
-        const audioHits = videoFileRef.current
-          ? await extractAudioHitTimestampsFromFile(videoFileRef.current)
-          : [];
-        const enriched = buildV2DeepAnalysis(payload.frames, audioHits);
-        finalFrames = enriched.frames;
-        finalShots = enriched.shots;
-        hitSource = enriched.hitSource;
+        const hasWristSignals = finalFrames.some((f) => (f?.s1 || 0) > 0 || (f?.s2 || 0) > 0);
+        if (hasWristSignals) {
+          const deepPose = buildDeepAnalysisFromTimeline(finalFrames);
+          finalFrames = deepPose.frames;
+          finalShots = deepPose.shots;
+          hitSource = 'pose_wrist';
+        } else {
+          const audioHits = videoFileRef.current
+            ? await extractAudioHitTimestampsFromFile(videoFileRef.current)
+            : [];
+          const enriched = buildV2DeepAnalysis(finalFrames, audioHits);
+          finalFrames = enriched.frames;
+          finalShots = enriched.shots;
+          hitSource = enriched.hitSource;
+        }
       }
 
       // 透過 2D 卡爾曼濾波器平滑球員軌跡，消除遮擋瞬間跳幀
