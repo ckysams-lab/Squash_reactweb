@@ -12,12 +12,16 @@ import {
   logicalDistToMeters,
   computePlayerCourtMetrics,
   detectActiveRallies,
+  applyKalman2DSmoothing,
+  computeAdvancedSquashAnalytics,
+  buildDemoHawkEyeTrack,
 } from '../features/hawkeye/courtVision';
 import {
   extractAudioHitTimestampsFromFile,
   buildV2DeepAnalysis,
 } from '../features/hawkeye/visionV2';
 import HawkEye3DCourt from './HawkEye3DCourt';
+import HawkEyeHeatmapCanvas from './HawkEyeHeatmapCanvas';
 import { useFeedback } from '../context/FeedbackContext';
 
 const CORNER_LABELS = ['1. 前左角', '2. 前右角', '3. 後右角', '4. 後左角'];
@@ -220,20 +224,52 @@ export default function MatchHawkEyeAnalyzer() {
         hitSource = enriched.hitSource;
       }
 
+      // 透過 2D 卡爾曼濾波器平滑球員軌跡，消除遮擋瞬間跳幀
+      const smoothedFrames = applyKalman2DSmoothing(finalFrames);
+
       const trackObj = {
-        frames: finalFrames,
+        frames: smoothedFrames,
         shots: finalShots,
         modelName: payload.model || 'Custom YOLO',
         hitSource,
       };
       setTrainedTrack(trackObj);
-      setP1Metrics(computePlayerCourtMetrics(finalFrames.map((f) => f.p1).filter(Boolean)));
-      setP2Metrics(computePlayerCourtMetrics(finalFrames.map((f) => f.p2).filter(Boolean)));
+      setP1Metrics(computePlayerCourtMetrics(smoothedFrames.map((f) => f.p1).filter(Boolean)));
+      setP2Metrics(computePlayerCourtMetrics(smoothedFrames.map((f) => f.p2).filter(Boolean)));
       lastShotIdRef.current = '';
-      setLiveCourtPos(sampleTrackFrameAtTime(finalFrames, currentTime));
-      toast.success(`已載入訓練模型數據（${finalFrames.length} 幀、${finalShots.length} 拍球路）！按播放即可 3D 同步觀看。`);
+      setLiveCourtPos(sampleTrackFrameAtTime(smoothedFrames, currentTime));
+      toast.success(`已載入並套用 2D 卡爾曼平滑（${smoothedFrames.length} 幀、${finalShots.length} 拍球路）！`);
     },
     [currentTime, toast]
+  );
+
+  const handleLoadDemoTrack = useCallback(() => {
+    const demo = buildDemoHawkEyeTrack();
+    setTrainedTrack({
+      frames: demo.frames,
+      shots: demo.shots,
+      modelName: demo.sourceLabel,
+      hitSource: 'demo',
+    });
+    setP1Metrics(computePlayerCourtMetrics(demo.frames.map((f) => f.p1).filter(Boolean)));
+    setP2Metrics(computePlayerCourtMetrics(demo.frames.map((f) => f.p2).filter(Boolean)));
+    lastShotIdRef.current = '';
+    setLiveCourtPos(sampleTrackFrameAtTime(demo.frames, 4.2));
+    setActiveShot(demo.shots[2] || null);
+    toast.success('已載入 PSA 示範比賽數據！可即時瀏覽 3D 球場、連續高斯熱力圖與戰術指標。');
+  }, [toast]);
+
+  const p1Points = useMemo(
+    () => (trainedTrack?.frames || []).map((f) => f.p1).filter(Boolean),
+    [trainedTrack]
+  );
+  const p2Points = useMemo(
+    () => (trainedTrack?.frames || []).map((f) => f.p2).filter(Boolean),
+    [trainedTrack]
+  );
+  const advancedAnalytics = useMemo(
+    () => computeAdvancedSquashAnalytics(trainedTrack?.frames, trainedTrack?.shots),
+    [trainedTrack]
   );
 
   const handleVideoUpload = (e) => {
@@ -831,28 +867,115 @@ export default function MatchHawkEyeAnalyzer() {
 
               <div className="p-3 rounded-2xl bg-orange-950/35 border border-orange-500/25 flex items-center justify-between">
                 <div>
-                  <div className="text-[11px] font-black text-orange-300">{p2Name}</div>
+                  <div className="text-[11px] font-bold text-orange-300">{p2Name}</div>
                   <div className="text-[10px] text-slate-400 font-mono">
                     前{p2Metrics.frontPct}% · 中{p2Metrics.midPct}% · 後{p2Metrics.backPct}%
                   </div>
                 </div>
                 <div className="text-right font-mono">
-                  <div className="text-sm font-black text-white">T 控制 {p2Metrics.tControlPct}%</div>
-                  <div className="text-[11px] font-bold text-orange-300">總跑動 {p2Metrics.distanceMeters} m</div>
+                  <div className="text-sm font-bold text-white">T 控制 {p2Metrics.tControlPct}%</div>
+                  <div className="text-[11px] font-semibold text-orange-300">總跑動 {p2Metrics.distanceMeters} m</div>
                 </div>
               </div>
             </div>
+
+            {/* ===== PSA 進階戰術分析（借鏡 simpleheat 連續高斯熱力圖 + Cross-Court-Analytics） ===== */}
+            <div className="pt-3 border-t border-slate-800/80 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                  <Radar size={14} className="text-[#F3D98B]" /> PSA 進階戰術分析（2D 卡爾曼平滑 ＋ 高斯熱力圖）
+                </div>
+                <span className="text-[10px] font-mono text-slate-400">{trainedTrack.modelName}</span>
+              </div>
+
+              {/* 連續高斯熱力圖（雙方對比） */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <HawkEyeHeatmapCanvas points={p1Points} title={`${p1Name} 站位熱力圖`} accentColor="#a78bfa" />
+                <HawkEyeHeatmapCanvas points={p2Points} title={`${p2Name} 站位熱力圖`} accentColor="#fb923c" />
+              </div>
+
+              {/* 回 T 點速度與衝刺表現對比 */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                  <div className="text-[10px] text-slate-400">{p1Name} 平均回 T 時間</div>
+                  <div className="text-lg font-mono font-bold text-violet-300 tabular-nums mt-0.5">
+                    {advancedAnalytics.p1.avgTimeToTSec !== null ? `${advancedAnalytics.p1.avgTimeToTSec}s` : '—'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                  <div className="text-[10px] text-slate-400">{p2Name} 平均回 T 時間</div>
+                  <div className="text-lg font-mono font-bold text-orange-300 tabular-nums mt-0.5">
+                    {advancedAnalytics.p2.avgTimeToTSec !== null ? `${advancedAnalytics.p2.avgTimeToTSec}s` : '—'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                  <div className="text-[10px] text-slate-400">{p1Name} 最高衝刺</div>
+                  <div className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                    {advancedAnalytics.p1.peakSpeedMs} <span className="text-xs font-normal text-slate-400">m/s</span>
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+                  <div className="text-[10px] text-slate-400">{p2Name} 最高衝刺</div>
+                  <div className="text-lg font-mono font-bold text-white tabular-nums mt-0.5">
+                    {advancedAnalytics.p2.peakSpeedMs} <span className="text-xs font-normal text-slate-400">m/s</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 雙方球種分佈統計 */}
+              {(advancedAnalytics.p1.shots.total > 0 || advancedAnalytics.p2.shots.total > 0) && (
+                <div className="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                    <span>球種戰術分佈</span>
+                    <span className="font-mono text-slate-400 tabular-nums">
+                      {p1Name} {advancedAnalytics.p1.shots.total} 拍 vs {p2Name} {advancedAnalytics.p2.shots.total} 拍
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {[
+                      { key: 'Drive', label: '直線球 Drive' },
+                      { key: 'Cross-Court', label: '斜線球 Cross' },
+                      { key: 'Drop', label: '前場小球 Drop' },
+                      { key: 'Volley', label: '截擊 Volley' },
+                      { key: 'Lob', label: '高吊球 Lob' },
+                    ].map((st) => {
+                      const c1 = advancedAnalytics.p1.shots.counts[st.key] || 0;
+                      const c2 = advancedAnalytics.p2.shots.counts[st.key] || 0;
+                      const sum = Math.max(1, c1 + c2);
+                      return (
+                        <div key={st.key} className="grid grid-cols-12 items-center gap-2 text-[11px]">
+                          <span className="col-span-4 text-slate-400 truncate">{st.label}</span>
+                          <span className="col-span-1 text-right font-mono font-bold text-violet-300 tabular-nums">{c1}</span>
+                          <div className="col-span-6 h-2 rounded-full bg-slate-800 overflow-hidden flex">
+                            <div className="h-full bg-violet-400" style={{ width: `${(c1 / sum) * 100}%` }} />
+                            <div className="h-full bg-orange-400" style={{ width: `${(c2 / sum) * 100}%` }} />
+                          </div>
+                          <span className="col-span-1 font-mono font-bold text-orange-300 tabular-nums">{c2}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         ) : (
-          /* ===== 尚未匯入訓練模型：乾淨引導連接 Colab / 雲端 GPU 模型 ===== */
+          /* ===== 尚未匯入訓練模型：乾淨引導連接 Colab / 雲端 GPU 模型 或 預覽示範 ===== */
           <div className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-black text-violet-300">3D 數位孿生球場（需接上已訓練 YOLOv8 模型數據）</div>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex-1 min-w-[220px]">
+                <div className="text-xs font-bold text-violet-300">3D 數位孿生球場 ＋ 連續高斯熱力圖</div>
                 <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                  已停用不穩定的純瀏覽器猜測追蹤。請使用專案 <code className="text-emerald-300">ai-training/train_squash_yolo.ipynb</code> 在免費 Google Colab GPU 跑完影片後，匯入產出的 <code className="text-emerald-300">squash_ai_track.json</code>，或貼上您的雲端 GPU API 網址！
+                  可匯入 Google Colab / Modal GPU 產出的 <code className="text-emerald-300">squash_ai_track.json</code>，或點擊右側立即載入示範比賽數據預覽 3D 球場與熱力圖分析！
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={handleLoadDemoTrack}
+                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-[#F3D98B] text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
+              >
+                <Sparkles size={13} /> 載入 PSA 示範比賽數據
+              </button>
             </div>
 
             {videoUrl && (

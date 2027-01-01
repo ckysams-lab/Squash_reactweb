@@ -474,3 +474,192 @@ export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
 
   return { frames, shots };
 }
+
+/**
+ * 借鏡 kalman-filter：輕量常速度 2D 卡爾曼濾波器，針對球員座標時間軸平滑去噪並過濾遮擋瞬移
+ */
+export function applyKalman2DSmoothing(frames = [], { processNoise = 0.35, measurementNoise = 1.6 } = {}) {
+  if (!Array.isArray(frames) || frames.length < 2) return frames || [];
+
+  const filterSeries = (getter) => {
+    let x = null;
+    let y = null;
+    let vx = 0;
+    let vy = 0;
+    let pPos = 1;
+    let lastT = null;
+
+    return frames.map((f) => {
+      const obs = getter(f);
+      const t = Number(f?.t) || 0;
+      if (!obs || !Number.isFinite(obs.x) || !Number.isFinite(obs.y)) {
+        return x !== null ? { x: +x.toFixed(2), y: +y.toFixed(2) } : null;
+      }
+      if (x === null) {
+        x = obs.x;
+        y = obs.y;
+        lastT = t;
+        return { x: +x.toFixed(2), y: +y.toFixed(2) };
+      }
+
+      const dt = Math.max(0.016, Math.min(0.5, t - (lastT ?? t)));
+      lastT = t;
+
+      // 1. 預測步（依上一幀速度推估目前慣性位置）
+      const predX = x + vx * dt;
+      const predY = y + vy * dt;
+      const predP = pPos + processNoise * dt;
+
+      // 2. 異常瞬移阻尼（若單幀跳動 > 2.4m，降低觀測權重以防遮擋誤跳）
+      const jumpM = logicalDistToMeters({ x: predX, y: predY }, obs);
+      const effectiveR = jumpM > 2.4 ? measurementNoise * 6 : measurementNoise;
+
+      // 3. 卡爾曼增益與更新步
+      const K = predP / (predP + effectiveR);
+      const nextX = predX + K * (obs.x - predX);
+      const nextY = predY + K * (obs.y - predY);
+      vx = vx * 0.55 + ((nextX - x) / dt) * 0.45;
+      vy = vy * 0.55 + ((nextY - y) / dt) * 0.45;
+      x = Math.max(-5, Math.min(105, nextX));
+      y = Math.max(-5, Math.min(157, nextY));
+      pPos = (1 - K) * predP;
+
+      return { x: +x.toFixed(2), y: +y.toFixed(2) };
+    });
+  };
+
+  const p1Filtered = filterSeries((f) => f.p1);
+  const p2Filtered = filterSeries((f) => f.p2);
+
+  return frames.map((f, idx) => ({
+    ...f,
+    p1: p1Filtered[idx],
+    p2: p2Filtered[idx],
+  }));
+}
+
+/**
+ * 借鏡 Cross-Court-Analytics / Squash-Video-Analysis-Project：
+ * 計算壁球專屬進階戰術指標（平均回 T 點時間、最高衝刺速度 m/s、球種分佈統計）
+ */
+export function computeAdvancedSquashAnalytics(frames = [], shots = []) {
+  const safeFrames = Array.isArray(frames) ? frames : [];
+  const safeShots = Array.isArray(shots) ? shots : [];
+
+  const computeMovementSpeed = (getter) => {
+    let peakSpeed = 0;
+    let totalDist = 0;
+    let totalDt = 0;
+
+    for (let i = 1; i < safeFrames.length; i += 1) {
+      const prev = getter(safeFrames[i - 1]);
+      const curr = getter(safeFrames[i]);
+      const dt = (Number(safeFrames[i].t) || 0) - (Number(safeFrames[i - 1].t) || 0);
+      if (!prev || !curr || dt <= 0.02 || dt > 1.0) continue;
+      const dist = logicalDistToMeters(prev, curr);
+      const speed = dist / dt;
+      // 人類壁球場內合理衝刺上限約 7.5 m/s，過濾異常跳幀
+      if (speed <= 7.5) {
+        totalDist += dist;
+        totalDt += dt;
+        if (speed > peakSpeed) peakSpeed = speed;
+      }
+    }
+
+    return {
+      peakSpeedMs: +peakSpeed.toFixed(1),
+      avgSpeedMs: totalDt > 0 ? +(totalDist / totalDt).toFixed(1) : 0,
+    };
+  };
+
+  const computeAvgTimeToT = (playerNum) => {
+    const getter = playerNum === 1 ? (f) => f.p1 : (f) => f.p2;
+    const playerShots = safeShots.filter((s) => Number(s.hitter) === playerNum);
+    const recoveries = [];
+
+    playerShots.forEach((shot) => {
+      const hitT = Number(shot.t) || 0;
+      // 擊球後 4 秒內尋找第一次回到距 T 點 <= 1.85m 的時間差
+      for (let i = 0; i < safeFrames.length; i += 1) {
+        const f = safeFrames[i];
+        const ft = Number(f.t) || 0;
+        if (ft <= hitT + 0.15) continue;
+        if (ft > hitT + 4.0) break;
+        const pos = getter(f);
+        if (pos && logicalDistToMeters(pos, WSF_T_LOGICAL) <= 1.85) {
+          recoveries.push(ft - hitT);
+          break;
+        }
+      }
+    });
+
+    if (recoveries.length === 0) return null;
+    const avg = recoveries.reduce((a, b) => a + b, 0) / recoveries.length;
+    return +avg.toFixed(2);
+  };
+
+  const computeShotBreakdown = (playerNum) => {
+    const counts = { Drive: 0, 'Cross-Court': 0, Drop: 0, Volley: 0, Lob: 0, Serve: 0 };
+    let total = 0;
+    safeShots.forEach((s) => {
+      if (Number(s.hitter) !== playerNum) return;
+      const key = counts[s.shotType] !== undefined ? s.shotType : 'Drive';
+      counts[key] += 1;
+      total += 1;
+    });
+    return { total, counts };
+  };
+
+  return {
+    p1: {
+      ...computeMovementSpeed((f) => f.p1),
+      avgTimeToTSec: computeAvgTimeToT(1),
+      shots: computeShotBreakdown(1),
+    },
+    p2: {
+      ...computeMovementSpeed((f) => f.p2),
+      avgTimeToTSec: computeAvgTimeToT(2),
+      shots: computeShotBreakdown(2),
+    },
+  };
+}
+
+/**
+ * 產生一段 18 秒真實感壁球對打示範時間軸（供教練無須先跑 Colab 即可即時示範 3D 球場＋高斯熱力圖＋戰術指標）
+ */
+export function buildDemoHawkEyeTrack() {
+  const frames = [];
+  const dt = 0.2;
+  for (let i = 0; i <= 90; i += 1) {
+    const t = +(i * dt).toFixed(2);
+    const phase = t * 1.15;
+    // P1 偏重 T 點主導與前場小球壓迫；P2 偏重後場防守救球
+    const p1 = {
+      x: +(50 + Math.sin(phase) * 28 + Math.cos(phase * 0.5) * 8).toFixed(2),
+      y: +(78 + Math.cos(phase * 1.3) * 32).toFixed(2),
+    };
+    const p2 = {
+      x: +(50 - Math.sin(phase * 0.95) * 34).toFixed(2),
+      y: +(102 + Math.sin(phase * 1.2) * 34).toFixed(2),
+    };
+    frames.push({ t, p1, p2 });
+  }
+
+  const shots = [
+    { id: 'demo_1', t: 0.6, endT: 2.2, hitter: 1, shotType: 'Serve', from: { x: 82, y: 98, z: 1.0 }, wall: { x: 46, y: 2, z: 2.8 }, bounce: { x: 14, y: 132, z: 0.06 } },
+    { id: 'demo_2', t: 2.3, endT: 4.0, hitter: 2, shotType: 'Drive', from: { x: 16, y: 134, z: 0.9 }, wall: { x: 13, y: 2, z: 1.85 }, bounce: { x: 12, y: 136, z: 0.06 } },
+    { id: 'demo_3', t: 4.2, endT: 5.8, hitter: 1, shotType: 'Volley', from: { x: 22, y: 80, z: 1.35 }, wall: { x: 54, y: 2, z: 1.4 }, bounce: { x: 86, y: 128, z: 0.06 } },
+    { id: 'demo_4', t: 6.0, endT: 7.7, hitter: 2, shotType: 'Cross-Court', from: { x: 84, y: 128, z: 0.95 }, wall: { x: 48, y: 2, z: 2.15 }, bounce: { x: 16, y: 126, z: 0.06 } },
+    { id: 'demo_5', t: 8.0, endT: 9.6, hitter: 1, shotType: 'Drop', from: { x: 24, y: 58, z: 0.9 }, wall: { x: 18, y: 2, z: 0.8 }, bounce: { x: 14, y: 24, z: 0.06 } },
+    { id: 'demo_6', t: 9.8, endT: 11.8, hitter: 2, shotType: 'Lob', from: { x: 18, y: 28, z: 0.85 }, wall: { x: 52, y: 2, z: 3.5 }, bounce: { x: 86, y: 142, z: 0.06 } },
+    { id: 'demo_7', t: 12.1, endT: 13.8, hitter: 1, shotType: 'Drive', from: { x: 86, y: 138, z: 0.95 }, wall: { x: 88, y: 2, z: 1.85 }, bounce: { x: 88, y: 136, z: 0.06 } },
+    { id: 'demo_8', t: 14.2, endT: 16.0, hitter: 2, shotType: 'Drive', from: { x: 86, y: 132, z: 0.95 }, wall: { x: 84, y: 2, z: 1.9 }, bounce: { x: 82, y: 128, z: 0.06 } },
+    { id: 'demo_9', t: 16.2, endT: 17.8, hitter: 1, shotType: 'Drop', from: { x: 74, y: 66, z: 1.1 }, wall: { x: 82, y: 2, z: 0.78 }, bounce: { x: 86, y: 22, z: 0.06 } },
+  ];
+
+  return {
+    frames: applyKalman2DSmoothing(frames),
+    shots,
+    sourceLabel: 'PSA 示範比賽數據 (Demo)',
+  };
+}

@@ -4,6 +4,9 @@ import {
   projectPointHomography,
   computePlayerCourtMetrics,
   detectActiveRallies,
+  applyKalman2DSmoothing,
+  computeAdvancedSquashAnalytics,
+  buildDemoHawkEyeTrack,
 } from './courtVision';
 
 describe('Mobile PSA Hawk-Eye Court Vision & Auto-Rally Engine', () => {
@@ -59,5 +62,24 @@ describe('Mobile PSA Hawk-Eye Court Vision & Auto-Rally Engine', () => {
     expect(res.rallies[0].start).toBeLessThanOrEqual(4);
     expect(res.rallies[0].end).toBeGreaterThanOrEqual(10);
     expect(res.deadTimeSavedPct).toBeGreaterThan(40);
+  });
+
+  it('smooths trajectory jitter with 2D Kalman filter and computes Time-to-T & shot analytics', () => {
+    const demo = buildDemoHawkEyeTrack();
+    expect(demo.frames.length).toBeGreaterThan(50);
+    expect(demo.shots.length).toBeGreaterThanOrEqual(5);
+
+    const smoothed = applyKalman2DSmoothing([
+      { t: 0, p1: { x: 50, y: 85 }, p2: { x: 20, y: 120 } },
+      { t: 0.2, p1: { x: 52, y: 86 }, p2: { x: 22, y: 118 } },
+      { t: 0.4, p1: { x: 95, y: 10 }, p2: { x: 24, y: 116 } }, // 模擬異常跳幀
+    ]);
+    // 卡爾曼阻尼應抑制單幀瞬移，不會直接跳到 x=95
+    expect(smoothed[2].p1.x).toBeLessThan(85);
+
+    const analytics = computeAdvancedSquashAnalytics(demo.frames, demo.shots);
+    expect(analytics.p1.peakSpeedMs).toBeGreaterThan(0);
+    expect(analytics.p1.shots.total).toBeGreaterThan(0);
+    expect(analytics.p2.shots.total).toBeGreaterThan(0);
   });
 });
