@@ -361,7 +361,7 @@ export default function MatchHawkEyeAnalyzer() {
     setIsCallingCloud(true);
     setCloudStatus({
       state: 'running',
-      message: `正在上傳影片（${fileMb} MB）並由 Modal T4 GPU 逐幀追蹤中…`,
+      message: `正在上傳影片（${fileMb} MB）至 Modal 伺服器… 0%`,
       elapsedSec: 0,
     });
     const startedAt = Date.now();
@@ -377,24 +377,72 @@ export default function MatchHawkEyeAnalyzer() {
       const form = new FormData();
       form.append('video', videoFileRef.current);
       form.append('corners_json', JSON.stringify(usedCorners));
-      const resp = await fetch(`${cleanUrl}/analyze`, { method: 'POST', body: form });
-      if (!resp.ok) {
-        let detail = '';
-        try {
-          const errJson = await resp.json();
-          detail = errJson?.detail || JSON.stringify(errJson);
-        } catch {
-          detail = (await resp.text().catch(() => '')).slice(0, 180);
+
+      // 步驟 1：使用 XMLHttpRequest 上傳影片至 /submit 並顯示即時上傳百分比（0% → 100%）
+      const submitRes = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${cleanUrl}/submit`);
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable) {
+            const pct = Math.min(100, Math.round((evt.loaded / evt.total) * 100));
+            setCloudStatus((prev) => ({
+              ...prev,
+              message:
+                pct < 100
+                  ? `正在上傳影片（${fileMb} MB）至 Modal 伺服器… ${pct}%`
+                  : `影片上傳完成（100%），正在喚醒 Modal T4 GPU 背景分析…`,
+            }));
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              resolve(JSON.parse(xhr.responseText));
+            } catch {
+              reject(new Error('伺服器回傳格式錯誤'));
+            }
+          } else if (xhr.status === 404) {
+            reject(new Error('找不到 /submit 端點 — 請先於 Codespaces 執行 git pull && modal deploy ai-training/modal_app.py'));
+          } else {
+            reject(new Error(`HTTP ${xhr.status} — ${(xhr.responseText || '').slice(0, 160)}`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('上傳影片時網絡中斷，請檢查連線或縮短影片'));
+        xhr.send(form);
+      });
+
+      const jobId = submitRes?.jobId;
+      if (!jobId) throw new Error('未能取得 Modal 背景任務編號 (jobId)');
+
+      // 步驟 2：每 2 秒輪詢 /status/{jobId}（完全不會觸發 HTTP 逾時或 cancellation signal！）
+      setCloudStatus((prev) => ({
+        ...prev,
+        message: '已進入 Modal NVIDIA T4 GPU 背景分析中…（完成後自動顯示 3D 球場）',
+      }));
+
+      let finalData = null;
+      for (let attempt = 0; attempt < 300; attempt += 1) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const stResp = await fetch(`${cleanUrl}/status/${encodeURIComponent(jobId)}`);
+        if (!stResp.ok) throw new Error(`查詢狀態失敗 HTTP ${stResp.status}`);
+        const stJson = await stResp.json();
+        if (stJson.status === 'done' && stJson.result) {
+          finalData = stJson.result;
+          break;
         }
-        throw new Error(`HTTP ${resp.status}${detail ? ` — ${detail}` : ''}`);
+        if (stJson.status === 'error') {
+          throw new Error(stJson.detail || 'Modal GPU 運算發生錯誤');
+        }
       }
-      const data = await resp.json();
-      await applyImportedTrackPayload(data);
-      const validP1 = (data.frames || []).filter((f) => f?.p1).length;
-      const validP2 = (data.frames || []).filter((f) => f?.p2).length;
+
+      if (!finalData) throw new Error('等待 GPU 分析逾時（超過 10 分鐘）');
+
+      await applyImportedTrackPayload(finalData);
+      const validP1 = (finalData.frames || []).filter((f) => f?.p1).length;
+      const validP2 = (finalData.frames || []).filter((f) => f?.p2).length;
       setCloudStatus({
         state: 'done',
-        message: `分析完成！共回傳 ${data.frames?.length || 0} 幀（有效追蹤：${p1Name} ${validP1} 幀、${p2Name} ${validP2} 幀）`,
+        message: `分析完成！共回傳 ${finalData.frames?.length || 0} 幀（有效追蹤：${p1Name} ${validP1} 幀、${p2Name} ${validP2} 幀）`,
         elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
       });
       setTimeout(() => {
