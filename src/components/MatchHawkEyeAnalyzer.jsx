@@ -306,12 +306,19 @@ export default function MatchHawkEyeAnalyzer() {
     }
   };
 
+  const normalizeCloudApiUrl = (raw) =>
+    String(raw || '')
+      .trim()
+      .replace(/\/(health|analyze)\/?$/i, '')
+      .replace(/\/+$/, '');
+
   const handleTestCloudApi = async () => {
-    const cleanUrl = cloudApiUrl.trim().replace(/\/$/, '');
+    const cleanUrl = normalizeCloudApiUrl(cloudApiUrl);
     if (!cleanUrl) {
       toast.warning('請先貼上 Modal 雲端 GPU API 網址！');
       return;
     }
+    if (cleanUrl !== cloudApiUrl) setCloudApiUrl(cleanUrl);
     try {
       localStorage.setItem(CLOUD_API_STORAGE_KEY, cleanUrl);
     } catch {
@@ -327,12 +334,12 @@ export default function MatchHawkEyeAnalyzer() {
     } catch (err) {
       console.error('Cloud API health check failed:', err);
       setApiHealth('error');
-      toast.error('未能連線到雲端 GPU API，請檢查 Modal 網址是否已部署成功。');
+      toast.error(`未能連線到雲端 GPU API（${err?.message || '網絡錯誤'}），請確認網址正確。`);
     }
   };
 
   const handleAnalyzeWithCloudApi = async () => {
-    const cleanUrl = cloudApiUrl.trim().replace(/\/$/, '');
+    const cleanUrl = normalizeCloudApiUrl(cloudApiUrl);
     if (!cleanUrl) {
       toast.warning('請先輸入已部署的雲端 GPU API 網址（例如 Modal / RunPod 網址）。');
       return;
