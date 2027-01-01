@@ -142,7 +142,7 @@ export default function ParentCenterPage({
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 font-bold">
+    <div className="space-y-6 animate-in fade-in duration-300 max-w-6xl mx-auto">
       <PageHeader
         title="家長通告與學員報告"
         subtitle="一鍵產生中英雙語 WhatsApp／通告、追蹤缺席關心名單，並匯出個別家長學期表現 PDF 報告"
@@ -151,11 +151,11 @@ export default function ParentCenterPage({
 
       {/* 區塊 1: 家長通告產生器 */}
       <Card className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4">
-          <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-            <MessageCircle className="text-emerald-600" size={22} /> 一鍵家長通告 / WhatsApp 產生器
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <h3 className="text-base sm:text-lg font-bold text-[#0B1B3A] flex items-center gap-2">
+            <MessageCircle className="text-emerald-600" size={18} /> 一鍵家長通告 / WhatsApp 產生器
           </h3>
-          <label className="inline-flex items-center gap-2 text-xs font-black text-slate-600 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer">
             <input
               type="checkbox"
               checked={bilingual}
@@ -163,13 +163,13 @@ export default function ParentCenterPage({
                 setBilingual(e.target.checked);
                 setCustomNoticeText('');
               }}
-              className="rounded text-blue-600"
+              className="rounded accent-[#0B1B3A]"
             />
             中英雙語版本 (Bilingual)
           </label>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 flex-wrap gap-0.5">
           {[
             { id: 'training', label: '訓練提醒', icon: CalendarIcon },
             { id: 'weather', label: '惡劣天氣取消', icon: CloudRain },
@@ -177,17 +177,18 @@ export default function ParentCenterPage({
           ].map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => {
                 setNoticeType(item.id);
                 setCustomNoticeText('');
               }}
-              className={`px-4 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2 transition-all ${
+              className={`px-3.5 py-2 rounded-lg text-xs flex items-center gap-1.5 transition-colors ${
                 noticeType === item.id
-                  ? 'bg-blue-600 text-white shadow-md'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  ? 'bg-white text-[#0B1B3A] font-semibold shadow-2xs'
+                  : 'text-slate-500 font-medium hover:text-slate-800'
               }`}
             >
-              <item.icon size={15} /> {item.label}
+              <item.icon size={14} /> {item.label}
             </button>
           ))}
         </div>
@@ -258,37 +259,39 @@ export default function ParentCenterPage({
           className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-medium text-slate-700 leading-relaxed outline-none focus:border-blue-500"
         />
 
-        <div className="flex flex-wrap gap-3 justify-end">
+        <div className="flex flex-wrap gap-2.5 justify-end">
           <button
+            type="button"
             onClick={() => handleCopyText(activeNoticeText)}
-            className="px-5 py-3 bg-slate-900 text-white rounded-2xl text-xs font-black hover:bg-slate-800 flex items-center gap-2"
+            className="px-4 py-2.5 bg-white border border-slate-200/90 text-[#0B1B3A] rounded-xl text-xs font-semibold hover:bg-slate-50 flex items-center gap-1.5 transition-colors"
           >
-            <Copy size={15} /> 複製通告文字
+            <Copy size={14} /> 複製通告文字
           </button>
           <button
+            type="button"
             onClick={() => handleShareWhatsApp(activeNoticeText)}
-            className="px-5 py-3 bg-emerald-600 text-white rounded-2xl text-xs font-black hover:bg-emerald-700 flex items-center gap-2 shadow-md shadow-emerald-100"
+            className="px-4 py-2.5 bg-[#0B1B3A] text-white rounded-xl text-xs font-semibold hover:bg-[#132954] flex items-center gap-1.5 shadow-xs transition-colors"
           >
-            <Share2 size={15} /> 開啟 WhatsApp 發送
+            <Share2 size={14} className="text-[#F3D98B]" /> 開啟 WhatsApp 發送
           </button>
         </div>
       </Card>
 
       {/* 區塊 2: 缺席家長關心跟進名單 */}
       <Card className="space-y-4">
-        <div className="flex items-center justify-between border-b pb-3">
-          <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-            <AlertTriangle className="text-amber-500" size={22} /> 出席關懷名單（需跟進家長）
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 className="text-base sm:text-lg font-bold text-[#0B1B3A] flex items-center gap-2">
+            <AlertTriangle className="text-amber-500" size={18} /> 出席關懷名單（需跟進家長）
           </h3>
-          <span className="text-xs font-black px-3 py-1 rounded-full bg-amber-50 text-amber-700">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 tabular-nums">
             {attendanceAlerts.length} 位待關懷
           </span>
         </div>
 
         {attendanceAlerts.length === 0 ? (
-          <div className="py-8 text-center text-emerald-600 text-sm flex flex-col items-center gap-2">
-            <CheckCircle2 size={32} />
-            <p>太棒了！目前所有已編班學員出席率皆達標，沒有連續缺席紀錄。</p>
+          <div className="py-8 text-center text-emerald-700 text-sm font-medium flex flex-col items-center gap-2">
+            <CheckCircle2 size={28} />
+            <p>目前所有已編班學員出席率皆達標，沒有連續缺席紀錄。</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -297,19 +300,20 @@ export default function ParentCenterPage({
               return (
                 <div
                   key={item.student.id}
-                  className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200 flex items-center justify-between gap-3"
+                  className="p-4 rounded-xl bg-amber-50/40 border border-amber-200/80 flex items-center justify-between gap-3"
                 >
                   <div>
-                    <p className="font-black text-slate-800">
-                      {item.student.name} <span className="text-xs text-slate-500">({item.student.class})</span>
+                    <p className="font-semibold text-[#0B1B3A] text-sm">
+                      {item.student.name} <span className="text-xs font-normal text-slate-500">({item.student.class})</span>
                     </p>
-                    <p className="text-xs text-amber-700 mt-0.5">
+                    <p className="text-xs text-amber-800 mt-0.5 tabular-nums">
                       連續缺席 {item.consecutiveAbsences} 堂 · 出席率 {item.rate ?? '-'}%
                     </p>
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleCopyText(followUpMsg, `${item.student.name} 關懷訊息`)}
-                    className="px-3.5 py-2 bg-white border border-amber-300 text-amber-800 rounded-xl text-xs font-black hover:bg-amber-100 shrink-0"
+                    className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 shrink-0 transition-colors"
                   >
                     複製關懷訊息
                   </button>
@@ -322,15 +326,15 @@ export default function ParentCenterPage({
 
       {/* 區塊 3: 家長學期表現報告 PDF */}
       <Card className="space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4">
-          <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
-            <UserCheck className="text-blue-600" size={22} /> 學員家長表現報告 (A4 PDF)
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <h3 className="text-base sm:text-lg font-bold text-[#0B1B3A] flex items-center gap-2">
+            <UserCheck className="text-[#C9A227]" size={18} /> 學員家長表現報告 (A4 PDF)
           </h3>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={reportStudent?.id || ''}
               onChange={(e) => setReportStudentId(e.target.value)}
-              className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none"
+              className="px-3.5 py-2 bg-white border border-slate-300/90 rounded-xl text-xs sm:text-sm font-semibold text-[#0B1B3A] outline-none focus:border-[#0B1B3A]"
             >
               {students.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -339,11 +343,12 @@ export default function ParentCenterPage({
               ))}
             </select>
             <button
+              type="button"
               onClick={handleExportParentPdf}
               disabled={!reportStudent || isExportingPdf}
-              className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black hover:bg-blue-700 flex items-center gap-2 shadow-md disabled:opacity-50"
+              className="px-4 py-2 bg-[#0B1B3A] text-white rounded-xl text-xs font-semibold hover:bg-[#132954] flex items-center gap-1.5 shadow-xs disabled:opacity-50 transition-colors"
             >
-              {isExportingPdf ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
+              {isExportingPdf ? <Loader2 size={14} className="animate-spin text-[#F3D98B]" /> : <FileDown size={14} className="text-[#F3D98B]" />}
               下載家長報告 PDF
             </button>
           </div>
@@ -352,54 +357,54 @@ export default function ParentCenterPage({
         {reportStudent && studentReportSummary && (
           <div
             ref={reportRef}
-            className="bg-white border-2 border-slate-200 rounded-3xl p-6 sm:p-8 space-y-6 max-w-3xl mx-auto"
+            className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6 max-w-3xl mx-auto"
           >
-            <div className="flex items-center justify-between border-b-2 border-blue-600 pb-4">
+            <div className="flex items-center justify-between border-b-2 border-[#0B1B3A] pb-4">
               <div>
-                <p className="text-[11px] uppercase tracking-widest text-blue-600 font-black">
+                <p className="text-[11px] uppercase tracking-widest text-[#B8901E] font-bold">
                   BCKLAS PRIMARY SCHOOL SQUASH TEAM
                 </p>
-                <h4 className="text-2xl font-black text-slate-800 mt-1">學生壁球校隊家長表現報告</h4>
+                <h4 className="text-xl sm:text-2xl font-bold text-[#0B1B3A] mt-1">學生壁球校隊家長表現報告</h4>
               </div>
               <div className="text-right text-xs text-slate-500">
                 <p>報告日期：{new Date().toLocaleDateString()}</p>
-                <p className="font-black text-slate-800 text-base mt-1">
+                <p className="font-bold text-[#0B1B3A] text-base mt-1">
                   {reportStudent.name} ({reportStudent.class} {reportStudent.classNo})
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-4 rounded-2xl bg-slate-50 border">
-                <p className="text-[11px] text-slate-400">所屬訓練班</p>
-                <p className="text-sm font-black text-slate-800 mt-1">{reportStudent.squashClass || '未編班'}</p>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <p className="text-[11px] text-slate-500 font-medium">所屬訓練班</p>
+                <p className="text-sm font-bold text-[#0B1B3A] mt-1">{reportStudent.squashClass || '未編班'}</p>
               </div>
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
-                <p className="text-[11px] text-emerald-700">出席 / 遲到 / 請假</p>
-                <p className="text-base font-black text-emerald-800 mt-1">
+              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                <p className="text-[11px] text-emerald-700 font-medium">出席 / 遲到 / 請假</p>
+                <p className="text-base font-bold text-emerald-900 mt-1 tabular-nums">
                   {studentReportSummary.present} / {studentReportSummary.late} / {studentReportSummary.excused}
                 </p>
               </div>
-              <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100">
-                <p className="text-[11px] text-blue-700">校內積分 / 章別</p>
-                <p className="text-base font-black text-blue-800 mt-1">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                <p className="text-[11px] text-slate-500 font-medium">校內積分 / 章別</p>
+                <p className="text-base font-bold text-[#0B1B3A] mt-1 tabular-nums">
                   {reportStudent.points || 0} 分 · {reportStudent.badge || '無'}
                 </p>
               </div>
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100">
-                <p className="text-[11px] text-amber-700">完賽 / 勝場 / 勳章</p>
-                <p className="text-base font-black text-amber-800 mt-1">
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                <p className="text-[11px] text-amber-800 font-medium">完賽 / 勝場 / 勳章</p>
+                <p className="text-base font-bold text-amber-900 mt-1 tabular-nums">
                   {studentReportSummary.matchesCount}場 · {studentReportSummary.wins}勝 · {studentReportSummary.badgesCount}徽章
                 </p>
               </div>
             </div>
 
             {studentReportSummary.latestAsm && (
-              <div className="p-4 rounded-2xl bg-slate-50 border space-y-2">
-                <p className="text-xs font-black text-slate-700">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                <p className="text-xs font-bold text-[#0B1B3A]">
                   最新綜合能力評估（{studentReportSummary.latestAsm.date}）
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600 tabular-nums">
                   <span>折返跑：{studentReportSummary.latestAsm.shuttleRun || '-'}</span>
                   <span>握力：{studentReportSummary.latestAsm.gripStrength || '-'}</span>
                   <span>正手直線：{studentReportSummary.latestAsm.fhDrive || '-'}</span>
@@ -408,8 +413,8 @@ export default function ParentCenterPage({
               </div>
             )}
 
-            <div className="p-4 rounded-2xl bg-blue-50/40 border border-blue-100 space-y-1.5">
-              <p className="text-xs font-black text-blue-700">教練評語與成長紀錄</p>
+            <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-1.5">
+              <p className="text-xs font-bold text-[#0B1B3A]">教練評語與成長紀錄</p>
               <p className="text-sm text-slate-700 leading-relaxed">
                 {studentReportSummary.latestJournal?.coachContent ||
                   '同學於訓練期間表現積極投入，請繼續保持規律練習與良好體育精神！'}
@@ -417,8 +422,8 @@ export default function ParentCenterPage({
             </div>
 
             {reportStudent.seasonGoal && (
-              <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-100 space-y-1">
-                <p className="text-xs font-black text-emerald-700">學員本季個人目標</p>
+              <div className="p-4 rounded-xl bg-emerald-50/40 border border-emerald-200/70 space-y-1">
+                <p className="text-xs font-bold text-emerald-800">學員本季個人目標</p>
                 <p className="text-sm text-slate-700">{reportStudent.seasonGoal}</p>
               </div>
             )}

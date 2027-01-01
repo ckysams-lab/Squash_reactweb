@@ -556,14 +556,14 @@ export default function RankingPage({
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className={`inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${rankBadgeStyle}`}>
+                      <span className={`inline-flex w-9 h-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${rankBadgeStyle}`}>
                         {i === 0 ? <Medal size={16} /> : i + 1}
                       </span>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-black text-base text-[#0B1B3A] truncate">{s.name}</span>
+                          <span className="font-bold text-base text-[#0B1B3A] truncate">{s.name}</span>
                           {st.streak >= 2 && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-black">
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-bold">
                               <Flame size={10} /> {st.streak}連勝
                             </span>
                           )}
@@ -575,7 +575,7 @@ export default function RankingPage({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className={`font-mono text-2xl font-black leading-none ${i === 0 ? 'text-amber-600' : 'text-[#0B1B3A]'}`}>
+                      <span className={`font-mono text-2xl font-bold leading-none ${i === 0 ? 'text-amber-600' : 'text-[#0B1B3A]'}`}>
                         {pts}
                       </span>
                       <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5 ml-auto">
@@ -595,7 +595,7 @@ export default function RankingPage({
                         st.recentFive.map((m) => (
                           <span
                             key={m.id}
-                            className={`w-5 h-5 rounded-md text-[10px] font-black inline-flex items-center justify-center text-white ${
+                            className={`w-5 h-5 rounded-md text-[10px] font-bold inline-flex items-center justify-center text-white ${
                               m.isWin ? 'bg-emerald-500' : 'bg-rose-500'
                             }`}
                           >
@@ -622,7 +622,7 @@ export default function RankingPage({
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="text-[10px] text-slate-400 uppercase tracking-[0.18em] bg-white border-b border-slate-100 font-black">
+                <tr className="text-[10px] text-slate-400 uppercase tracking-[0.18em] bg-white border-b border-slate-100 font-bold">
                   <th className="px-5 py-4 text-center w-20">排名</th>
                   <th className="px-4 py-4">隊員與班別</th>
                   <th className="px-4 py-4 text-center hidden md:table-cell">戰績 / 勝率</th>
@@ -669,7 +669,7 @@ export default function RankingPage({
                     >
                       {/* 排名 */}
                       <td className="px-5 py-4 text-center">
-                        <span className={`inline-flex w-10 h-10 items-center justify-center rounded-2xl text-sm font-black transition-transform group-hover:scale-110 ${rankBadgeStyle}`}>
+                        <span className={`inline-flex w-10 h-10 items-center justify-center rounded-2xl text-sm font-bold transition-transform group-hover:scale-110 ${rankBadgeStyle}`}>
                           {i === 0 ? <Medal size={18} /> : i + 1}
                         </span>
                       </td>
@@ -677,7 +677,7 @@ export default function RankingPage({
                       {/* 隊員資料 */}
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3.5">
-                          <div className="w-12 h-12 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200 flex shrink-0 items-center justify-center text-lg font-black text-slate-500 border-2 border-white shadow-sm group-hover:ring-2 group-hover:ring-blue-400 transition-all">
+                          <div className="w-12 h-12 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-100 to-slate-200 flex shrink-0 items-center justify-center text-lg font-bold text-slate-500 border-2 border-white shadow-sm group-hover:ring-2 group-hover:ring-blue-400 transition-all">
                             {s.photo_url ? (
                               <img src={s.photo_url} alt={s.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                             ) : (
@@ -686,11 +686,11 @@ export default function RankingPage({
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-black text-base sm:text-lg text-slate-800 group-hover:text-blue-700 transition-colors truncate">
+                              <span className="font-bold text-base sm:text-lg text-slate-800 group-hover:text-blue-700 transition-colors truncate">
                                 {s.name}
                               </span>
                               {st.streak >= 2 && (
-                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-black">
+                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-orange-100 text-orange-600 text-[10px] font-bold">
                                   <Flame size={11} /> {st.streak}連勝
                                 </span>
                               )}
@@ -700,7 +700,7 @@ export default function RankingPage({
                                 {s.class} ({s.classNo})
                               </span>
                               {role === 'admin' && classes.slice(0, 2).map((c) => (
-                                <span key={c} className="text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 font-black">
+                                <span key={c} className="text-[10px] px-2 py-0.5 rounded-md bg-blue-50 text-blue-600 font-bold">
                                   {c}
                                 </span>
                               ))}
@@ -713,7 +713,7 @@ export default function RankingPage({
                       <td className="px-4 py-4 text-center hidden md:table-cell">
                         {st.played > 0 ? (
                           <div className="inline-flex flex-col items-center">
-                            <span className="font-mono text-xs font-black text-slate-700">
+                            <span className="font-mono text-xs font-bold text-slate-700">
                               <span className="text-emerald-600">{st.wins}W</span> - <span className="text-rose-500">{st.losses}L</span>
                             </span>
                             <span className="text-[10px] font-bold text-slate-400 flex items-center gap-0.5 mt-0.5">
@@ -736,7 +736,7 @@ export default function RankingPage({
                                 <span
                                   key={m.id}
                                   title={`${m.date || ''} ${m.isWin ? '勝' : '負'}`}
-                                  className={`w-5 h-5 rounded-lg text-[10px] font-black inline-flex items-center justify-center text-white shadow-xs transition-transform group-hover:scale-110 ${
+                                  className={`w-5 h-5 rounded-lg text-[10px] font-bold inline-flex items-center justify-center text-white shadow-xs transition-transform group-hover:scale-110 ${
                                     m.isWin
                                       ? 'bg-emerald-500 shadow-emerald-200'
                                       : 'bg-rose-500 shadow-rose-200'
@@ -755,7 +755,7 @@ export default function RankingPage({
 
                       {/* 章別 */}
                       <td className="px-4 py-4 text-center hidden sm:table-cell">
-                        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-black shadow-xs ${BADGE_DATA[s.badge]?.bg} ${BADGE_DATA[s.badge]?.color} ${BADGE_DATA[s.badge]?.border}`}>
+                        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-bold shadow-xs ${BADGE_DATA[s.badge]?.bg} ${BADGE_DATA[s.badge]?.color} ${BADGE_DATA[s.badge]?.border}`}>
                           <span>{BADGE_DATA[s.badge]?.icon}</span>
                           <span>{s.badge || '無'}</span>
                         </div>
@@ -764,7 +764,7 @@ export default function RankingPage({
                       {/* 積分與視覺戰力條 */}
                       <td className="px-5 py-4 text-right">
                         <div className="inline-flex flex-col items-end w-full max-w-[140px]">
-                          <span className={`font-mono text-2xl sm:text-3xl font-black leading-none ${i === 0 ? 'text-amber-600' : 'text-blue-600'}`}>
+                          <span className={`font-mono text-2xl sm:text-3xl font-bold leading-none ${i === 0 ? 'text-amber-600' : 'text-blue-600'}`}>
                             {pts}
                           </span>
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
@@ -781,7 +781,7 @@ export default function RankingPage({
                         <td className="px-5 py-4">
                           <div className="flex justify-center gap-1.5" onClick={(e) => e.stopPropagation()}>
                             <button onClick={() => openMatchModal(s)} className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-600 hover:text-white transition-all shadow-xs" title="輸入對賽成績 (Elo計算)"><Swords size={15} /></button>
-                            <button onClick={() => handleManualAdjust(s, true)} className="p-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-600 hover:text-white transition-all shadow-xs" title="手動加分"><Plus size={15} /></button>
+                            <button onClick={() => handleManualAdjust(s, true)} className="p-2 bg-blue-50 text-blue-600 rounded-xl hover:bg-[#0B1B3A] hover:text-white transition-all shadow-xs" title="手動加分"><Plus size={15} /></button>
                             <button onClick={() => handleManualAdjust(s, false)} className="p-2 bg-orange-50 text-orange-600 rounded-xl hover:bg-orange-600 hover:text-white transition-all shadow-xs" title="手動扣分"><Minus size={15} /></button>
                             <button onClick={() => setCalibrationModalData(s)} className="p-2 bg-amber-50 text-amber-600 rounded-xl hover:bg-amber-600 hover:text-white transition-all shadow-xs" title="設定初始評級 (定級)"><Target size={15} /></button>
                             <button onClick={() => deleteItem('students', s.id)} className="p-2 bg-red-50 text-red-500 rounded-xl hover:bg-red-600 hover:text-white transition-all shadow-xs" title="永久刪除"><Trash2 size={15} /></button>
@@ -801,11 +801,11 @@ export default function RankingPage({
       {/* Match Modal (包含 Tale of the Tape) */}
       {matchModalData && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-xl overflow-hidden border border-slate-100 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-100 max-h-[90vh] overflow-y-auto">
             <div className="p-6 bg-slate-50 border-b flex justify-between items-center sticky top-0 z-10">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-600 text-white rounded-xl shadow-md"><Swords size={20} /></div>
-                <h3 className="text-xl font-black text-slate-800">賽前預測與對戰室</h3>
+                <div className="p-2 bg-[#0B1B3A] text-white rounded-xl shadow-md"><Swords size={20} /></div>
+                <h3 className="text-xl font-bold text-slate-800">賽前預測與對戰室</h3>
               </div>
               <button onClick={() => setMatchModalData(null)} className="p-2 text-slate-400 hover:bg-slate-200 rounded-full transition-all"><X size={20} /></button>
             </div>
@@ -813,7 +813,7 @@ export default function RankingPage({
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1 block">主角球員 (本校)</label>
-                  <div className="p-3 bg-blue-50 border border-blue-100 text-blue-700 rounded-xl font-black">{matchModalData.name}</div>
+                  <div className="p-3 bg-blue-50 border border-blue-100 text-blue-700 rounded-xl font-bold">{matchModalData.name}</div>
                 </div>
                 <div>
                   <label className="flex items-center justify-between text-[10px] font-bold text-orange-500 uppercase tracking-widest mb-1">
@@ -824,7 +824,7 @@ export default function RankingPage({
                     </label>
                   </label>
                   {!isExternal ? (
-                    <select className="w-full p-3 bg-orange-50 border border-orange-100 rounded-xl font-black text-orange-700 outline-none focus:border-orange-500 transition-all" value={opponentId} onChange={(e) => { setOpponentId(e.target.value); setMatchType('internal_challenge'); }}>
+                    <select className="w-full p-3 bg-orange-50 border border-orange-100 rounded-xl font-bold text-orange-700 outline-none focus:border-orange-500 transition-all" value={opponentId} onChange={(e) => { setOpponentId(e.target.value); setMatchType('internal_challenge'); }}>
                       <option value="">-- 點擊選擇校內對手 --</option>
                       {rankedStudents.filter((s) => s.id !== matchModalData.id).map((s) => (<option key={s.id} value={s.id}>{s.name} (積分: {s.totalPoints || 1000})</option>))}
                     </select>
@@ -844,15 +844,15 @@ export default function RankingPage({
 
               {(opponentId || isExternal) && (
                 <div className="bg-slate-900 rounded-2xl p-5 shadow-inner relative overflow-hidden animate-in zoom-in-95 duration-300">
-                  <h4 className="text-center font-black text-slate-400 uppercase tracking-[0.3em] text-[10px] mb-4">Tale of the Tape</h4>
+                  <h4 className="text-center font-bold text-slate-400 uppercase tracking-[0.3em] text-[10px] mb-4">Tale of the Tape</h4>
                   <div className="flex justify-between items-center text-white mb-2 relative z-10">
                     <div className="text-center">
-                      <div className="text-2xl font-black text-blue-400 font-mono">{playerRatingForPredict}</div>
+                      <div className="text-2xl font-bold text-blue-400 font-mono">{playerRatingForPredict}</div>
                       <div className="text-[10px] text-slate-400 uppercase tracking-widest">Elo Rating</div>
                     </div>
-                    <div className="px-4 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-black text-slate-300">VS</div>
+                    <div className="px-4 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300">VS</div>
                     <div className="text-center">
-                      <div className="text-2xl font-black text-orange-400 font-mono">{oppRatingForPredict}</div>
+                      <div className="text-2xl font-bold text-orange-400 font-mono">{oppRatingForPredict}</div>
                       <div className="text-[10px] text-slate-400 uppercase tracking-widest">{isExternal ? '預估 Elo' : 'Elo Rating'}</div>
                     </div>
                   </div>
@@ -868,9 +868,9 @@ export default function RankingPage({
                   </div>
                   {!isExternal && (
                     <div className="mt-5 pt-4 border-t border-slate-700 flex justify-center items-center gap-8 relative z-10 animate-in fade-in">
-                      <div className="text-center"><div className="text-lg font-black text-blue-400">{h2hP1Wins}</div><div className="text-[9px] text-slate-500 uppercase tracking-widest">Wins</div></div>
+                      <div className="text-center"><div className="text-lg font-bold text-blue-400">{h2hP1Wins}</div><div className="text-[9px] text-slate-500 uppercase tracking-widest">Wins</div></div>
                       <div className="text-[10px] text-slate-400 font-bold bg-slate-800 px-3 py-1 rounded-full">歷史對戰 (H2H)</div>
-                      <div className="text-center"><div className="text-lg font-black text-orange-400">{h2hP2Wins}</div><div className="text-[9px] text-slate-500 uppercase tracking-widest">Wins</div></div>
+                      <div className="text-center"><div className="text-lg font-bold text-orange-400">{h2hP2Wins}</div><div className="text-[9px] text-slate-500 uppercase tracking-widest">Wins</div></div>
                     </div>
                   )}
                 </div>
@@ -878,7 +878,7 @@ export default function RankingPage({
 
               <div>
                 <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block mt-2">比賽波幅與重要性 (K-Factor)</label>
-                <select className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-blue-500" value={matchType} onChange={(e) => setMatchType(e.target.value)}>
+                <select className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 outline-none focus:border-[#0B1B3A]" value={matchType} onChange={(e) => setMatchType(e.target.value)}>
                   <option value="internal_challenge">日常校內挑戰賽 (常規波動 x1.0)</option>
                   <option value="friendly_match">友誼賽/交流賽 (中度波動 x1.2)</option>
                   <option value="inter_school">學界官方比賽 (高度波動 x1.5)</option>
@@ -889,15 +889,15 @@ export default function RankingPage({
               <div className="pt-2">
                 <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 block">輸入每局分數（以局數定勝負，同級對決固定有 ±16 分起跳變動）</label>
                 <div className="space-y-3 bg-slate-50 p-5 rounded-[1.5rem] border border-slate-200 shadow-inner">
-                  <div className="flex text-[10px] font-black text-slate-400 uppercase tracking-widest text-center px-4 mb-2">
+                  <div className="flex text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center px-4 mb-2">
                     <div className="flex-1 text-blue-600 text-left">主角得分</div><div className="w-12">VS</div><div className="flex-1 text-orange-600 text-right">對手得分</div>
                   </div>
                   {[1, 2, 3, 4, 5].map((gameNum, idx) => (
                     <div key={gameNum} className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-black text-slate-300 w-6">G{gameNum}</span>
-                      <input type="number" min="0" placeholder="-" className="w-full p-3 text-center bg-white border border-slate-200 rounded-xl font-black text-blue-600 focus:border-blue-500 shadow-sm" value={gameScores[idx].p} onChange={(e) => handleScoreChange(idx, 'p', e.target.value)} />
+                      <span className="text-xs font-bold text-slate-300 w-6">G{gameNum}</span>
+                      <input type="number" min="0" placeholder="-" className="w-full p-3 text-center bg-white border border-slate-200 rounded-xl font-bold text-blue-600 focus:border-[#0B1B3A] shadow-sm" value={gameScores[idx].p} onChange={(e) => handleScoreChange(idx, 'p', e.target.value)} />
                       <span className="text-slate-300 font-bold">-</span>
-                      <input type="number" min="0" placeholder="-" className="w-full p-3 text-center bg-white border border-slate-200 rounded-xl font-black text-orange-600 focus:border-orange-500 shadow-sm" value={gameScores[idx].o} onChange={(e) => handleScoreChange(idx, 'o', e.target.value)} />
+                      <input type="number" min="0" placeholder="-" className="w-full p-3 text-center bg-white border border-slate-200 rounded-xl font-bold text-orange-600 focus:border-orange-500 shadow-sm" value={gameScores[idx].o} onChange={(e) => handleScoreChange(idx, 'o', e.target.value)} />
                     </div>
                   ))}
                 </div>
@@ -907,14 +907,14 @@ export default function RankingPage({
               <div className="text-xs font-bold text-slate-500">
                 {eloPreview ? (
                   <span className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-black tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-bold tabular-nums">
                       局數 {playerGames} - {oppGames}
                     </span>
-                    <span className={`font-black tabular-nums ${eloPreview.playerDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                    <span className={`font-bold tabular-nums ${eloPreview.playerDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                       主角 {eloPreview.playerDelta >= 0 ? `+${eloPreview.playerDelta}` : eloPreview.playerDelta}
                     </span>
                     {!isExternal && (
-                      <span className={`font-black tabular-nums ${eloPreview.oppDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      <span className={`font-bold tabular-nums ${eloPreview.oppDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                         / 對手 {eloPreview.oppDelta >= 0 ? `+${eloPreview.oppDelta}` : eloPreview.oppDelta}
                       </span>
                     )}
@@ -925,7 +925,7 @@ export default function RankingPage({
               </div>
               <div className="flex gap-2">
                 <button onClick={() => setMatchModalData(null)} className="px-6 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-200 transition-all">取消</button>
-                <button onClick={handleMatchSubmit} className="px-6 py-3 rounded-xl font-black bg-blue-600 text-white hover:bg-blue-700 shadow-md hover:shadow-lg transition-all">確認結算</button>
+                <button onClick={handleMatchSubmit} className="px-6 py-3 rounded-xl font-bold bg-[#0B1B3A] text-white hover:bg-[#132954] shadow-md hover:shadow-lg transition-all">確認結算</button>
               </div>
             </div>
           </div>
@@ -935,18 +935,18 @@ export default function RankingPage({
       {/* Calibration Modal */}
       {calibrationModalData && (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden border border-slate-100">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-100">
             <div className="p-6 bg-amber-50 border-b border-amber-100 flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-amber-200 text-amber-700 rounded-xl"><Target size={20} /></div>
-                <h3 className="text-xl font-black text-slate-800">設定初始評級</h3>
+                <h3 className="text-xl font-bold text-slate-800">設定初始評級</h3>
               </div>
               <button onClick={() => setCalibrationModalData(null)} className="p-2 text-slate-400 hover:bg-amber-200/50 rounded-full transition-all"><X size={20} /></button>
             </div>
             <div className="p-6 space-y-6">
               <div className="text-sm text-slate-600 font-bold bg-slate-50 p-4 rounded-xl border">
                 為 <span className="text-amber-600">{calibrationModalData.name}</span> 設定基準積分。<br /><br />
-                目前積分：<span className="text-lg text-blue-600 font-black">{calibrationModalData.totalPoints || 1000} 分</span>
+                目前積分：<span className="text-lg text-blue-600 font-bold">{calibrationModalData.totalPoints || 1000} 分</span>
               </div>
               <div>
                 <select className="w-full p-4 bg-white border-2 border-amber-200 rounded-xl font-bold text-slate-700 outline-none focus:border-amber-500 text-lg" value={calibrationTier} onChange={(e) => setCalibrationTier(e.target.value)}>
@@ -960,7 +960,7 @@ export default function RankingPage({
             </div>
             <div className="p-6 bg-slate-50 border-t flex justify-end gap-3">
               <button onClick={() => setCalibrationModalData(null)} className="px-6 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-200 transition-all">取消</button>
-              <button onClick={handleCalibrationSubmit} className="px-6 py-3 rounded-xl font-black bg-amber-500 text-white hover:bg-amber-600 shadow-md transition-all">確認套用</button>
+              <button onClick={handleCalibrationSubmit} className="px-6 py-3 rounded-xl font-bold bg-amber-500 text-white hover:bg-amber-600 shadow-md transition-all">確認套用</button>
             </div>
           </div>
         </div>

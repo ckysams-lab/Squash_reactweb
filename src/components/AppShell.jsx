@@ -404,9 +404,9 @@ export default function AppShell({
                 className="flex items-center gap-1.5 text-[#0B1B3A] text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200/90 px-2.5 py-1.5 rounded-lg transition-colors"
                 title="點擊立即同步地下室離線點名"
               >
-                <CloudUpload size={13} className="text-blue-600" />
+                <CloudUpload size={13} className="text-[#C9A227]" />
                 <span className="hidden sm:inline">同步點名</span>
-                <span className="tabular-nums font-semibold text-blue-600">{offlineQueueCount}</span>
+                <span className="tabular-nums font-semibold text-[#0B1B3A]">{offlineQueueCount}</span>
               </button>
             )}
             {isUpdating && (

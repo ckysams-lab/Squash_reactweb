@@ -3,7 +3,7 @@
 /* ===== 名校校隊典雅金藍設計系統 Tokens（Royal Navy & Championship Gold）===== */
 
 :root {
-  --theme-bg: #f5f6fa;
+  --theme-bg: #f8fafc;
   --theme-bg-card: #ffffff;
   --theme-text-primary: #0b1b3a;
   --theme-text-secondary: #475569;
@@ -18,7 +18,7 @@
   --theme-sidebar-text: #475569;
   --theme-sidebar-active-bg: #f1f5f9;
   --theme-sidebar-active-text: #0b1b3a;
-  --theme-header-bg: rgba(255, 255, 255, 0.92);
+  --theme-header-bg: rgba(255, 255, 255, 0.94);
 }
 
 /* 冠軍金深色主題 */

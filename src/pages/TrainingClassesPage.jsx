@@ -616,7 +616,7 @@ export default function TrainingClassesPage({
         <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200/70 w-full md:w-auto">
           <button
             onClick={() => setActiveTab('classes')}
-            className={`flex-1 md:flex-none px-5 py-3 rounded-xl text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 md:flex-none px-5 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
               activeTab === 'classes' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -624,7 +624,7 @@ export default function TrainingClassesPage({
           </button>
           <button
             onClick={() => setActiveTab('directory')}
-            className={`flex-1 md:flex-none px-5 py-3 rounded-xl text-sm font-black flex items-center justify-center gap-2 transition-all ${
+            className={`flex-1 md:flex-none px-5 py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
               activeTab === 'directory' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -636,14 +636,14 @@ export default function TrainingClassesPage({
           {activeTab === 'classes' ? (
             <button
               onClick={openCreateClassModal}
-              className="w-full md:w-auto px-6 py-3.5 bg-blue-600 text-white rounded-2xl font-black text-sm shadow-lg shadow-blue-200 hover:bg-blue-700 transition-all flex items-center justify-center gap-2 active:scale-95"
+              className="w-full md:w-auto px-6 py-3.5 bg-[#0B1B3A] text-white rounded-2xl font-bold text-sm shadow-lg shadow-blue-200 hover:bg-[#132954] transition-all flex items-center justify-center gap-2 active:scale-95"
             >
               <Plus size={18} /> 新增訓練班
             </button>
           ) : (
             <>
               <TemplateDownloader type="school_students" />
-              <label className="w-full sm:w-auto px-6 py-3.5 bg-slate-900 text-white rounded-2xl font-black text-sm shadow-lg hover:bg-slate-800 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+              <label className="w-full sm:w-auto px-6 py-3.5 bg-slate-900 text-white rounded-2xl font-bold text-sm shadow-lg hover:bg-slate-800 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
                 {isWorking ? <Loader2 size={18} className="animate-spin" /> : <Upload size={18} />}
                 匯入全校學生 CSV
                 <input type="file" className="hidden" accept=".csv" onChange={handleImportMasterList} disabled={isWorking} />
@@ -659,20 +659,20 @@ export default function TrainingClassesPage({
           {trainingClasses.length === 0 ? (
             <Card className="text-center py-16">
               <Layers size={48} className="mx-auto text-slate-300 mb-4" />
-              <h3 className="text-xl font-black text-slate-700 mb-2">尚未建立任何訓練班</h3>
+              <h3 className="text-xl font-bold text-slate-700 mb-2">尚未建立任何訓練班</h3>
               <p className="text-sm text-slate-400 mb-6 max-w-md mx-auto">
                 建議先切換到「全校學生總名冊」匯入全校 CSV，再回到這裡建立如「校隊 A 班」、「預備組」、「初階興趣班」，並勾選學生編班。
               </p>
               <div className="flex flex-wrap justify-center gap-3">
                 <button
                   onClick={() => setActiveTab('directory')}
-                  className="px-6 py-3 bg-slate-100 text-slate-700 rounded-2xl font-black text-sm hover:bg-slate-200 transition-all"
+                  className="px-6 py-3 bg-slate-100 text-slate-700 rounded-2xl font-bold text-sm hover:bg-slate-200 transition-all"
                 >
                   前往匯入全校名冊
                 </button>
                 <button
                   onClick={openCreateClassModal}
-                  className="px-6 py-3 bg-blue-600 text-white rounded-2xl font-black text-sm hover:bg-blue-700 transition-all shadow-md"
+                  className="px-6 py-3 bg-[#0B1B3A] text-white rounded-2xl font-bold text-sm hover:bg-[#132954] transition-all shadow-md"
                 >
                   立即建立第一個訓練班
                 </button>
@@ -692,14 +692,14 @@ export default function TrainingClassesPage({
                       <div className="flex items-start justify-between gap-3 mb-4">
                         <div>
                           <div className="flex items-center gap-2 mb-1">
-                            <span className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border ${levelStyle}`}>
+                            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${levelStyle}`}>
                               {tc.level || '校隊'}
                             </span>
                             <span className="text-xs text-slate-400 font-bold">
                               {members.length} / {capacity} 人
                             </span>
                           </div>
-                          <h3 className="text-2xl font-black text-slate-800">{tc.name}</h3>
+                          <h3 className="text-2xl font-bold text-slate-800">{tc.name}</h3>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -723,7 +723,7 @@ export default function TrainingClassesPage({
                       <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-4">
                         <div
                           className={`h-full rounded-full transition-all ${
-                            members.length > capacity ? 'bg-rose-500' : 'bg-blue-600'
+                            members.length > capacity ? 'bg-rose-500' : 'bg-[#0B1B3A]'
                           }`}
                           style={{ width: `${fillPercent}%` }}
                         />
@@ -759,7 +759,7 @@ export default function TrainingClassesPage({
                                 key={m.id}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
                               >
-                                <span className="text-[10px] text-blue-600 font-black">{m.class}</span>
+                                <span className="text-[10px] text-blue-600 font-bold">{m.class}</span>
                                 {m.name}
                               </span>
                             ))}
@@ -771,20 +771,20 @@ export default function TrainingClassesPage({
                     <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-2.5">
                       <button
                         onClick={() => openStudentPicker(tc)}
-                        className="flex-1 py-3 px-4 bg-blue-600 text-white rounded-2xl text-xs font-black hover:bg-blue-700 transition-all flex items-center justify-center gap-2 shadow-sm"
+                        className="flex-1 py-3 px-4 bg-[#0B1B3A] text-white rounded-2xl text-xs font-bold hover:bg-[#132954] transition-all flex items-center justify-center gap-2 shadow-sm"
                       >
                         <UserPlus size={16} /> 從總名冊勾選學員
                       </button>
                       <button
                         onClick={() => setScheduleGenClass(tc)}
-                        className="py-3 px-4 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                        className="py-3 px-4 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                         title="依星期幾自動批次產生整學期訓練日程"
                       >
                         <CalendarPlus size={15} /> 產生日程
                       </button>
                       <button
                         onClick={() => handleExportClassCsv(tc)}
-                        className="py-3 px-4 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-2xl text-xs font-black transition-all flex items-center justify-center gap-1.5"
+                        className="py-3 px-4 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-2xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
                       >
                         <Download size={15} /> 匯出名單
                       </button>
@@ -808,7 +808,7 @@ export default function TrainingClassesPage({
                 value={dirSearch}
                 onChange={(e) => setDirSearch(e.target.value)}
                 placeholder="搜尋姓名、班別（如 3A）、班號或家長姓名..."
-                className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold outline-none focus:border-blue-500"
+                className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold outline-none focus:border-[#0B1B3A]"
               />
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -816,8 +816,8 @@ export default function TrainingClassesPage({
                 <button
                   key={g}
                   onClick={() => setDirGrade(g)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
-                    dirGrade === g ? 'bg-blue-600 text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                    dirGrade === g ? 'bg-[#0B1B3A] text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                   }`}
                 >
                   {g === 'ALL' ? '全校' : `P${g}`}
@@ -829,14 +829,14 @@ export default function TrainingClassesPage({
           {/* 批量編班工具列 */}
           {dirSelectedKeys.size > 0 && (
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-blue-800 text-sm font-black">
+              <div className="flex items-center gap-2 text-blue-800 text-sm font-bold">
                 <CheckSquare size={18} /> 已勾選 {dirSelectedKeys.size} 位學生
               </div>
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                 <select
                   value={bulkTargetClassId}
                   onChange={(e) => setBulkTargetClassId(e.target.value)}
-                  className="flex-1 sm:w-48 px-3 py-2.5 bg-white border border-blue-200 rounded-xl text-xs font-black outline-none"
+                  className="flex-1 sm:w-48 px-3 py-2.5 bg-white border border-blue-200 rounded-xl text-xs font-bold outline-none"
                 >
                   <option value="">選擇目標訓練班...</option>
                   {trainingClasses.map((tc) => (
@@ -846,7 +846,7 @@ export default function TrainingClassesPage({
                 <button
                   onClick={handleBulkAssignFromDirectory}
                   disabled={isWorking || !bulkTargetClassId}
-                  className="px-4 py-2.5 bg-blue-600 text-white rounded-xl text-xs font-black hover:bg-blue-700 disabled:opacity-50"
+                  className="px-4 py-2.5 bg-[#0B1B3A] text-white rounded-xl text-xs font-bold hover:bg-[#132954] disabled:opacity-50"
                 >
                   加入訓練班
                 </button>
@@ -918,13 +918,13 @@ export default function TrainingClassesPage({
                         <td className="p-3.5">
                           <input type="checkbox" checked={checked} readOnly className="rounded" />
                         </td>
-                        <td className="p-3.5 font-mono font-black text-slate-700">
+                        <td className="p-3.5 font-mono font-bold text-slate-700">
                           {entry.class} ({entry.classNo})
                         </td>
-                        <td className="p-3.5 font-black text-slate-800">{entry.name}</td>
+                        <td className="p-3.5 font-bold text-slate-800">{entry.name}</td>
                         <td className="p-3.5">
                           {entry.teamStudent ? (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                               壁球隊員
                             </span>
                           ) : (
@@ -937,7 +937,7 @@ export default function TrainingClassesPage({
                           <div className="flex flex-wrap gap-1">
                             {enrolledClasses.length > 0 ? (
                               enrolledClasses.map((cn) => (
-                                <span key={cn} className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-black">
+                                <span key={cn} className="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold">
                                   {cn}
                                 </span>
                               ))
@@ -969,7 +969,7 @@ export default function TrainingClassesPage({
             className="bg-white rounded-3xl w-full max-w-lg p-6 sm:p-8 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-xl font-black text-slate-800">
+              <h3 className="text-xl font-bold text-slate-800">
                 {editingClassId ? '編輯訓練班設定' : '建立新訓練班'}
               </h3>
               <button type="button" onClick={() => setClassModalOpen(false)} className="p-2 text-slate-400 hover:text-slate-700">
@@ -986,7 +986,7 @@ export default function TrainingClassesPage({
                   value={classForm.name}
                   onChange={(e) => setClassForm({ ...classForm, name: e.target.value })}
                   placeholder="例如：校隊精英A班、低年級興趣班"
-                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-blue-500"
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-[#0B1B3A]"
                 />
               </div>
 
@@ -1064,14 +1064,14 @@ export default function TrainingClassesPage({
               <button
                 type="button"
                 onClick={() => setClassModalOpen(false)}
-                className="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 text-sm font-black hover:bg-slate-200"
+                className="px-5 py-3 rounded-xl bg-slate-100 text-slate-600 text-sm font-bold hover:bg-slate-200"
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={isWorking}
-                className="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-black hover:bg-blue-700 flex items-center gap-2 disabled:opacity-50"
+                className="px-6 py-3 rounded-xl bg-[#0B1B3A] text-white text-sm font-bold hover:bg-[#132954] flex items-center gap-2 disabled:opacity-50"
               >
                 {isWorking ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                 儲存訓練班
@@ -1093,9 +1093,9 @@ export default function TrainingClassesPage({
           >
             <div className="p-5 sm:p-6 border-b bg-slate-50 flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-xl font-black text-slate-800">編班挑選學員 — {assigningClass.name}</h3>
+                <h3 className="text-xl font-bold text-slate-800">編班挑選學員 — {assigningClass.name}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  已勾選 <span className="text-blue-600 font-black">{selectedKeys.size}</span> / {assigningClass.maxCapacity || 16} 人
+                  已勾選 <span className="text-blue-600 font-bold">{selectedKeys.size}</span> / {assigningClass.maxCapacity || 16} 人
                   （勾選全校名冊中的非隊員時，系統將自動為其建立壁球隊檔案）
                 </p>
               </div>
@@ -1113,7 +1113,7 @@ export default function TrainingClassesPage({
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
                   placeholder="搜尋姓名、班別或班號..."
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-blue-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold outline-none focus:border-[#0B1B3A]"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -1121,8 +1121,8 @@ export default function TrainingClassesPage({
                   <button
                     key={g}
                     onClick={() => setPickerGrade(g)}
-                    className={`px-3 py-2 rounded-xl text-xs font-black ${
-                      pickerGrade === g ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'
+                    className={`px-3 py-2 rounded-xl text-xs font-bold ${
+                      pickerGrade === g ? 'bg-[#0B1B3A] text-white' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
                     {g === 'ALL' ? '全校' : `P${g}`}
@@ -1132,7 +1132,7 @@ export default function TrainingClassesPage({
               <select
                 value={pickerSource}
                 onChange={(e) => setPickerSource(e.target.value)}
-                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-black outline-none"
+                className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none"
               >
                 <option value="ALL">全部學生</option>
                 <option value="TEAM">僅現有隊員</option>
@@ -1162,8 +1162,8 @@ export default function TrainingClassesPage({
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black text-blue-600 font-mono">{entry.class}</span>
-                          <span className="text-sm font-black text-slate-800 truncate">{entry.name}</span>
+                          <span className="text-xs font-bold text-blue-600 font-mono">{entry.class}</span>
+                          <span className="text-sm font-bold text-slate-800 truncate">{entry.name}</span>
                         </div>
                         <p className="text-[11px] text-slate-400 truncate mt-0.5">
                           {entry.teamStudent
@@ -1173,7 +1173,7 @@ export default function TrainingClassesPage({
                       </div>
                       <div
                         className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                          isChecked ? 'bg-blue-600 text-white' : 'bg-slate-100 text-transparent'
+                          isChecked ? 'bg-[#0B1B3A] text-white' : 'bg-slate-100 text-transparent'
                         }`}
                       >
                         <CheckCircle2 size={16} />
@@ -1192,7 +1192,7 @@ export default function TrainingClassesPage({
                 <button
                   type="button"
                   onClick={() => setAssigningClass(null)}
-                  className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-black hover:bg-slate-100"
+                  className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-100"
                 >
                   取消
                 </button>
@@ -1200,7 +1200,7 @@ export default function TrainingClassesPage({
                   type="button"
                   onClick={handleSaveClassMembers}
                   disabled={isWorking}
-                  className="px-6 py-3 rounded-xl bg-blue-600 text-white text-sm font-black hover:bg-blue-700 flex items-center gap-2 shadow-md disabled:opacity-50"
+                  className="px-6 py-3 rounded-xl bg-[#0B1B3A] text-white text-sm font-bold hover:bg-[#132954] flex items-center gap-2 shadow-md disabled:opacity-50"
                 >
                   {isWorking ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
                   儲存編班 ({selectedKeys.size}人)
@@ -1218,12 +1218,12 @@ export default function TrainingClassesPage({
           onClick={() => !isWorking && setScheduleGenClass(null)}
         >
           <div
-            className="bg-white rounded-[2rem] max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-indigo-50/70">
               <div>
-                <h3 className="text-xl font-black text-slate-800 flex items-center gap-2">
+                <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2">
                   <CalendarPlus className="text-indigo-600" size={22} /> 批次產生訓練日程
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
@@ -1275,7 +1275,7 @@ export default function TrainingClassesPage({
 
               <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-black text-slate-700">
+                  <span className="text-xs font-bold text-slate-700">
                     預計新增：{schedulePreview.newDates.length} 堂
                   </span>
                   {schedulePreview.skippedExisting.length > 0 && (
@@ -1287,7 +1287,7 @@ export default function TrainingClassesPage({
                 {schedulePreview.newDates.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
                     {schedulePreview.newDates.map((d) => (
-                      <span key={d} className="px-2.5 py-1 bg-white border border-indigo-100 text-indigo-700 rounded-lg text-[11px] font-black">
+                      <span key={d} className="px-2.5 py-1 bg-white border border-indigo-100 text-indigo-700 rounded-lg text-[11px] font-bold">
                         {d}
                       </span>
                     ))}
@@ -1303,7 +1303,7 @@ export default function TrainingClassesPage({
                 type="button"
                 disabled={isWorking}
                 onClick={() => setScheduleGenClass(null)}
-                className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-black hover:bg-slate-100"
+                className="px-5 py-3 rounded-xl bg-white border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-100"
               >
                 取消
               </button>
@@ -1311,7 +1311,7 @@ export default function TrainingClassesPage({
                 type="button"
                 disabled={isWorking || schedulePreview.newDates.length === 0}
                 onClick={handleGenerateSchedules}
-                className="px-6 py-3 rounded-xl bg-indigo-600 text-white text-sm font-black hover:bg-indigo-700 flex items-center gap-2 shadow-md disabled:opacity-50"
+                className="px-6 py-3 rounded-xl bg-[#0B1B3A] text-white text-sm font-bold hover:bg-[#132954] flex items-center gap-2 shadow-md disabled:opacity-50"
               >
                 {isWorking ? <Loader2 size={16} className="animate-spin" /> : <CalendarPlus size={16} />}
                 建立 {schedulePreview.newDates.length} 堂日程

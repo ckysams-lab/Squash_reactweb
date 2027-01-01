@@ -102,16 +102,16 @@ export default function CalendarPage({
             <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 p-2 bg-slate-50 rounded-2xl border border-slate-100">
                 <div className="flex gap-2">
                     <button onClick={goToBack} className="p-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-slate-500 font-bold">&lt;</button>
-                    <button onClick={goToCurrent} className="px-4 py-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-blue-600 font-black">今天</button>
+                    <button onClick={goToCurrent} className="px-4 py-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-blue-600 font-bold">今天</button>
                     <button onClick={goToNext} className="p-2 hover:bg-white hover:shadow-sm rounded-xl transition-all text-slate-500 font-bold">&gt;</button>
                 </div>
-                <h3 className="text-lg sm:text-xl font-black text-slate-800">{toolbar.label}</h3>
+                <h3 className="text-lg sm:text-xl font-bold text-slate-800">{toolbar.label}</h3>
                 <div className="flex gap-2">
                     {['month', 'week', 'agenda'].map(view => (
                         <button 
                             key={view} 
                             onClick={() => toolbar.onView(view)} 
-                            className={`px-4 py-2 rounded-xl transition-all font-bold text-xs sm:text-sm ${toolbar.view === view ? 'bg-blue-600 text-white shadow-md' : 'text-slate-500 hover:bg-white hover:shadow-sm'}`}
+                            className={`px-4 py-2 rounded-xl transition-all font-bold text-xs sm:text-sm ${toolbar.view === view ? 'bg-[#0B1B3A] text-white shadow-md' : 'text-slate-500 hover:bg-white hover:shadow-sm'}`}
                         >
                             {view === 'month' ? '月' : view === 'week' ? '週' : '列表'}
                         </button>
@@ -321,9 +321,9 @@ export default function CalendarPage({
             {/* 訓練詳情與出席報名 / 請假 Modal */}
             {activeSchedule && (
                 <div className="fixed inset-0 z-[300] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in" onClick={() => setSelectedScheduleId(null)}>
-                    <div className="bg-white rounded-3xl sm:rounded-[2.5rem] w-full max-w-lg p-6 sm:p-9 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6" onClick={(e) => e.stopPropagation()}>
+                    <div className="bg-white rounded-3xl sm:rounded-2xl w-full max-w-lg p-6 sm:p-9 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-6" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-start justify-between gap-4">
-                            <h3 className="text-xl sm:text-2xl font-black text-slate-800 flex items-center gap-3">
+                            <h3 className="text-xl sm:text-2xl font-bold text-slate-800 flex items-center gap-3">
                                 <span className="w-3 h-3 rounded-full bg-blue-500 shrink-0"></span>
                                 {activeSchedule.trainingClass} 訓練詳情
                             </h3>
@@ -356,12 +356,12 @@ export default function CalendarPage({
                         {/* 學員專屬：報名出席 / 申請請假 */}
                         {role === 'student' && (
                             <div className="space-y-3">
-                                <p className="text-xs font-black text-slate-400 uppercase tracking-widest">我的出席狀態回報</p>
+                                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">我的出席狀態回報</p>
                                 <div className="grid grid-cols-2 gap-3">
                                     <button
                                         type="button"
                                         onClick={() => handleStudentTrainingRsvp(activeSchedule, 'attending')}
-                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all ${
                                             myRsvp?.status === 'attending'
                                                 ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-200'
                                                 : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
@@ -372,9 +372,9 @@ export default function CalendarPage({
                                     <button
                                         type="button"
                                         onClick={() => handleStudentTrainingRsvp(activeSchedule, 'excused')}
-                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all ${
+                                        className={`py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all ${
                                             myRsvp?.status === 'excused'
-                                                ? 'bg-purple-600 text-white shadow-lg shadow-purple-200'
+                                                ? 'bg-[#0B1B3A] text-white shadow-lg shadow-purple-200'
                                                 : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
                                         }`}
                                     >
@@ -392,7 +392,7 @@ export default function CalendarPage({
                         {/* 出席與請假名單摘要（僅教練可見具體名單，避免學員得知其他同學所屬班別） */}
                         {role === 'admin' && (
                             <div className="space-y-3 pt-2 border-t border-slate-100">
-                                <div className="flex items-center justify-between text-xs font-black text-slate-500">
+                                <div className="flex items-center justify-between text-xs font-bold text-slate-500">
                                     <span>已回報出席：{attendingList.length} 人</span>
                                     <span>請假：{excusedList.length} 人</span>
                                 </div>
@@ -407,7 +407,7 @@ export default function CalendarPage({
                                 )}
                                 {excusedList.length > 0 && (
                                     <div className="space-y-1.5 bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100">
-                                        <p className="text-[11px] font-black text-purple-800">請假名單與原因：</p>
+                                        <p className="text-[11px] font-bold text-purple-800">請假名單與原因：</p>
                                         {excusedList.map((r, i) => (
                                             <p key={i} className="text-xs text-purple-700">
                                                 • {r.name} ({r.class})：{r.reason || '未填寫原因'}
@@ -418,7 +418,7 @@ export default function CalendarPage({
                                 {unrespondedList.length > 0 && (
                                     <div className="space-y-2 bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200">
                                         <div className="flex items-center justify-between gap-2">
-                                            <p className="text-[11px] font-black text-amber-900">
+                                            <p className="text-[11px] font-bold text-amber-900">
                                                 ⏳ 尚未回覆 ({unrespondedList.length} 人)
                                             </p>
                                             <button
@@ -435,7 +435,7 @@ export default function CalendarPage({
                                                         `已複製 ${unrespondedList.length} 位未回覆名單催促訊息，可直接貼到 WhatsApp！`
                                                     )
                                                 }
-                                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-black flex items-center gap-1"
+                                                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold flex items-center gap-1"
                                             >
                                                 <Copy size={11} /> 複製催促名單
                                             </button>
@@ -457,7 +457,7 @@ export default function CalendarPage({
                                 <button
                                     type="button"
                                     onClick={() => handleCopySingleScheduleWhatsApp(activeSchedule)}
-                                    className="flex-1 py-3 bg-emerald-50 text-emerald-700 font-black rounded-2xl hover:bg-emerald-600 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
+                                    className="flex-1 py-3 bg-emerald-50 text-emerald-700 font-bold rounded-2xl hover:bg-emerald-600 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
                                 >
                                     <Copy size={15}/> 複製通知
                                 </button>
@@ -466,7 +466,7 @@ export default function CalendarPage({
                                         deleteItem('schedules', activeSchedule.id);
                                         setSelectedScheduleId(null);
                                     }}
-                                    className="py-3 px-4 bg-rose-50 text-rose-600 font-black rounded-2xl hover:bg-rose-500 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
+                                    className="py-3 px-4 bg-rose-50 text-rose-600 font-bold rounded-2xl hover:bg-rose-500 hover:text-white transition-all text-xs sm:text-sm flex items-center justify-center gap-1.5"
                                 >
                                     <Trash2 size={15}/> 刪除
                                 </button>
@@ -475,7 +475,7 @@ export default function CalendarPage({
                                         setSelectedScheduleId(null);
                                         navigate('/admin/attendance');
                                     }}
-                                    className="flex-1 py-3 bg-blue-600 text-white font-black rounded-2xl hover:bg-blue-700 transition-all shadow-md text-xs sm:text-sm"
+                                    className="flex-1 py-3 bg-[#0B1B3A] text-white font-bold rounded-2xl hover:bg-[#132954] transition-all shadow-md text-xs sm:text-sm"
                                 >
                                     前往點名
                                 </button>
