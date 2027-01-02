@@ -16,6 +16,8 @@ import {
   computeAdvancedSquashAnalytics,
   buildDemoHawkEyeTrack,
   buildDeepAnalysisFromTimeline,
+  interpolatePose,
+  interpolateBall3D,
 } from '../features/hawkeye/courtVision';
 import {
   extractAudioHitTimestampsFromFile,
@@ -41,12 +43,33 @@ function formatTimeSec(sec = 0) {
   return `${mm}:${ss}`;
 }
 
-/** 依時間點在訓練模型輸出的時間軸中做線性插值，達成 60fps 零延遲同步回放 */
+/** 依時間點在訓練模型輸出的時間軸中做線性插值，達成 60fps 零延遲同步回放（含 13 點骨架與真實 3D 壁球） */
 function sampleTrackFrameAtTime(frames, t) {
-  if (!frames || frames.length === 0) return { p1: null, p2: null };
-  if (t <= frames[0].t) return { p1: frames[0].p1, p2: frames[0].p2 };
+  if (!frames || frames.length === 0) {
+    return { p1: null, p2: null, k1: null, k2: null, ball: null, ballTrail: [] };
+  }
+  const collectBallTrail = (endIdx, curBall) => {
+    const trail = [];
+    for (let i = Math.max(0, endIdx - 7); i <= endIdx; i += 1) {
+      const fr = frames[i];
+      if (!fr || t - fr.t > 0.72) continue;
+      if (Array.isArray(fr.b) && fr.b.length >= 3) {
+        trail.push({ x: Number(fr.b[0]), y: Number(fr.b[1]), z: Number(fr.b[2]) });
+      }
+    }
+    if (curBall) trail.push(curBall);
+    return trail;
+  };
+
+  if (t <= frames[0].t) {
+    const b0 = interpolateBall3D(frames[0].b, frames[0].b, 0, 0);
+    return { p1: frames[0].p1, p2: frames[0].p2, k1: frames[0].k1 || null, k2: frames[0].k2 || null, ball: b0, ballTrail: b0 ? [b0] : [] };
+  }
   const last = frames[frames.length - 1];
-  if (t >= last.t) return { p1: last.p1, p2: last.p2 };
+  if (t >= last.t) {
+    const bl = interpolateBall3D(last.b, last.b, 0, 0);
+    return { p1: last.p1, p2: last.p2, k1: last.k1 || null, k2: last.k2 || null, ball: bl, ballTrail: collectBallTrail(frames.length - 1, bl) };
+  }
 
   let lo = 0;
   let hi = frames.length - 1;
@@ -57,12 +80,21 @@ function sampleTrackFrameAtTime(frames, t) {
   }
   const a = frames[lo];
   const b = frames[hi];
-  const frac = b.t > a.t ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
+  const dt = Math.max(0, b.t - a.t);
+  const frac = dt > 0 ? Math.max(0, Math.min(1, (t - a.t) / dt)) : 0;
   const interp = (pa, pb) => {
     if (pa && pb) return { x: pa.x + (pb.x - pa.x) * frac, y: pa.y + (pb.y - pa.y) * frac };
     return pa || pb || null;
   };
-  return { p1: interp(a.p1, b.p1), p2: interp(a.p2, b.p2) };
+  const ball = interpolateBall3D(a.b, b.b, frac, dt);
+  return {
+    p1: interp(a.p1, b.p1),
+    p2: interp(a.p2, b.p2),
+    k1: interpolatePose(a.k1, b.k1, frac),
+    k2: interpolatePose(a.k2, b.k2, frac),
+    ball,
+    ballTrail: collectBallTrail(lo, ball),
+  };
 }
 
 export default function MatchHawkEyeAnalyzer() {
@@ -102,7 +134,7 @@ export default function MatchHawkEyeAnalyzer() {
   const [cloudStatus, setCloudStatus] = useState({ state: 'idle', message: '', elapsedSec: 0 });
   const [trainedTrack, setTrainedTrack] = useState(null); // { frames, shots, modelName, hitSource }
 
-  const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null });
+  const [liveCourtPos, setLiveCourtPos] = useState({ p1: null, p2: null, k1: null, k2: null, ball: null, ballTrail: [] });
   const [activeShot, setActiveShot] = useState(null);
   const [p1Metrics, setP1Metrics] = useState(() => computePlayerCourtMetrics([]));
   const [p2Metrics, setP2Metrics] = useState(() => computePlayerCourtMetrics([]));
@@ -240,10 +272,20 @@ export default function MatchHawkEyeAnalyzer() {
       // 透過 2D 卡爾曼濾波器平滑球員軌跡，消除遮擋瞬間跳幀
       const smoothedFrames = applyKalman2DSmoothing(finalFrames);
 
+      const ballTrackedCount = smoothedFrames.filter((f) => Array.isArray(f?.b) && f.b.length >= 3).length;
+      const ballTrackedPct =
+        typeof payload.ballTrackedPct === 'number'
+          ? payload.ballTrackedPct
+          : Math.round((ballTrackedCount / Math.max(1, smoothedFrames.length)) * 1000) / 10;
+      const hasPoseSkeleton = smoothedFrames.some((f) => Array.isArray(f?.k1) || Array.isArray(f?.k2));
+
       const trackObj = {
         frames: smoothedFrames,
         shots: finalShots,
         modelName: payload.model || 'Custom YOLO',
+        ballEngine: payload.ballEngine || null,
+        ballTrackedPct,
+        hasPoseSkeleton,
         hitSource,
       };
       setTrainedTrack(trackObj);
@@ -251,7 +293,9 @@ export default function MatchHawkEyeAnalyzer() {
       setP2Metrics(computePlayerCourtMetrics(smoothedFrames.map((f) => f.p2).filter(Boolean)));
       lastShotIdRef.current = '';
       setLiveCourtPos(sampleTrackFrameAtTime(smoothedFrames, currentTime));
-      toast.success(`已載入並套用 2D 卡爾曼平滑（${smoothedFrames.length} 幀、${finalShots.length} 拍球路）！`);
+      toast.success(
+        `已載入 3D 數位孿生數據（${smoothedFrames.length} 幀${hasPoseSkeleton ? ' · 真人骨架' : ''}${ballTrackedCount > 0 ? ` · 壁球追蹤 ${ballTrackedPct}%` : ''}）！`
+      );
     },
     [currentTime, toast]
   );
@@ -296,7 +340,7 @@ export default function MatchHawkEyeAnalyzer() {
     setDuration(0);
     setRallyResult({ rallies: [], activeSec: 0, deadTimeSavedPct: 0 });
     setTrainedTrack(null);
-    setLiveCourtPos({ p1: null, p2: null });
+    setLiveCourtPos({ p1: null, p2: null, k1: null, k2: null, ball: null, ballTrail: [] });
     setActiveShot(null);
     setP1Metrics(computePlayerCourtMetrics([]));
     setP2Metrics(computePlayerCourtMetrics([]));
@@ -449,9 +493,13 @@ export default function MatchHawkEyeAnalyzer() {
       await applyImportedTrackPayload(finalData);
       const validP1 = (finalData.frames || []).filter((f) => f?.p1).length;
       const validP2 = (finalData.frames || []).filter((f) => f?.p2).length;
+      const ballPctLabel =
+        typeof finalData.ballTrackedPct === 'number'
+          ? ` · 壁球追蹤 ${finalData.ballTrackedPct}%`
+          : '';
       setCloudStatus({
         state: 'done',
-        message: `分析完成！共回傳 ${finalData.frames?.length || 0} 幀（有效追蹤：${p1Name} ${validP1} 幀、${p2Name} ${validP2} 幀）`,
+        message: `分析完成！共回傳 ${finalData.frames?.length || 0} 幀（${p1Name} ${validP1} 幀、${p2Name} ${validP2} 幀${ballPctLabel}）`,
         elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
       });
       setTimeout(() => {
@@ -1001,11 +1049,27 @@ export default function MatchHawkEyeAnalyzer() {
             <HawkEye3DCourt
               p1Pos={liveCourtPos.p1}
               p2Pos={liveCourtPos.p2}
+              p1Pose={liveCourtPos.k1}
+              p2Pose={liveCourtPos.k2}
+              ballPos={liveCourtPos.ball}
+              ballTrail={liveCourtPos.ballTrail}
               activeShot={showShotLine ? activeShot : null}
             />
 
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">可拖曳上方 3D 球場調整視角</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2 text-slate-400">
+                <span>可拖曳上方 3D 球場調整視角</span>
+                {trainedTrack.hasPoseSkeleton && (
+                  <span className="px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold">
+                    真人可動骨架 ON
+                  </span>
+                )}
+                {trainedTrack.ballTrackedPct > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
+                    壁球追蹤 {trainedTrack.ballTrackedPct}%
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setShowShotLine((v) => !v)}
@@ -1013,7 +1077,7 @@ export default function MatchHawkEyeAnalyzer() {
                   showShotLine ? 'bg-amber-400/20 text-amber-300 border-amber-400/40' : 'bg-slate-800 text-slate-400 border-slate-700'
                 }`}
               >
-                3D 球路 {showShotLine ? 'ON' : 'OFF'}
+                戰術球路箭咀 {showShotLine ? 'ON' : 'OFF'}
               </button>
             </div>
 

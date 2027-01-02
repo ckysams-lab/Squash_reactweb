@@ -351,14 +351,62 @@ export function matchPlayersWithJerseyColor(tracked = [], lastP1, lastP2, p1Colo
 }
 
 /**
- * 對預掃描時間軸做前後雙向平滑（Zero-Phase Bidirectional Smoothing）並依「對手下一拍真實接球位置」重建 3D 球路！
+ * 將兩幀之間的 13 點歸一化骨架關節做 60fps 線性插值，使 3D 真人動作自然流暢
+ */
+export function interpolatePose(poseA, poseB, frac = 0) {
+  if (!Array.isArray(poseA) && !Array.isArray(poseB)) return null;
+  if (!Array.isArray(poseA)) return poseB;
+  if (!Array.isArray(poseB)) return poseA;
+  const len = Math.max(poseA.length, poseB.length);
+  const out = new Array(len);
+  for (let i = 0; i < len; i += 1) {
+    const a = poseA[i];
+    const b = poseB[i];
+    if (Array.isArray(a) && Array.isArray(b)) {
+      out[i] = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+    } else {
+      out[i] = a || b || null;
+    }
+  }
+  return out;
+}
+
+/**
+ * 將兩幀之間的真實 3D 壁球座標 [x, y, z] 做平滑插值（過濾過長漏檢間隔避免飛線）
+ */
+export function interpolateBall3D(ballA, ballB, frac = 0, dtSec = 0.1) {
+  const toObj = (b) => {
+    if (!b) return null;
+    if (Array.isArray(b) && b.length >= 3) {
+      return { x: Number(b[0]), y: Number(b[1]), z: Number(b[2]) };
+    }
+    if (typeof b === 'object' && Number.isFinite(b.x) && Number.isFinite(b.y)) {
+      return { x: b.x, y: b.y, z: Number.isFinite(b.z) ? b.z : 0.6 };
+    }
+    return null;
+  };
+  const a = toObj(ballA);
+  const b = toObj(ballB);
+  if (a && b && dtSec <= 0.35) {
+    return {
+      x: a.x + (b.x - a.x) * frac,
+      y: a.y + (b.y - a.y) * frac,
+      z: a.z + (b.z - a.z) * frac,
+    };
+  }
+  return frac < 0.5 ? a : b;
+}
+
+/**
+ * 對預掃描時間軸做前後雙向平滑（Zero-Phase Bidirectional Smoothing）並依「真實壁球軌跡／對手下一拍真實接球位置」重建 3D 球路，
+ * 同時嚴格過濾「發球前低手拍波落地」與「雙方靜止死球」誤判！
  */
 export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
   if (!Array.isArray(rawTimeline) || rawTimeline.length === 0) {
     return { frames: [], shots: [] };
   }
 
-  // 1. 前向＋反向雙向平滑，消除 MediaPipe 抖動且不產生時間延遲
+  // 1. 前向＋反向雙向平滑，消除抖動且不產生時間延遲
   const smoothSeries = (getter) => {
     const pts = rawTimeline.map(getter);
     const fwd = [];
@@ -388,6 +436,7 @@ export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
   const p2Smooth = smoothSeries((f) => f.p2);
 
   const frames = rawTimeline.map((f, i) => ({
+    ...f,
     t: f.t,
     p1: p1Smooth[i],
     p2: p2Smooth[i],
@@ -395,9 +444,44 @@ export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
     s2: f.s2 || 0,
   }));
 
-  // 2. 尋找真實擊球時間點（局部峰值＋最小冷卻 0.95 秒）
+  // 輔助函式：檢查某時刻之後 windowSec 內，雙方是否真有實戰跑動（過濾發球前原地拍地／死球）
+  const hasActiveRallyMotionAfter = (startIdx, windowSec = 1.25) => {
+    const startT = frames[startIdx]?.t || 0;
+    const p1Start = frames[startIdx]?.p1;
+    const p2Start = frames[startIdx]?.p2;
+    let maxMoveM = 0;
+    for (let j = startIdx + 1; j < frames.length; j += 1) {
+      const fj = frames[j];
+      if (fj.t - startT > windowSec) break;
+      if (p1Start && fj.p1) maxMoveM = Math.max(maxMoveM, logicalDistToMeters(p1Start, fj.p1));
+      if (p2Start && fj.p2) maxMoveM = Math.max(maxMoveM, logicalDistToMeters(p2Start, fj.p2));
+    }
+    return maxMoveM >= 1.15;
+  };
+
+  // 輔助函式：檢查某時刻之後 1.0 秒內，真實壁球是否真有飛向前牆（y <= 32）
+  const hasRealBallFrontWallFlight = (startIdx) => {
+    const startT = frames[startIdx]?.t || 0;
+    let sawBall = false;
+    let reachedFront = false;
+    for (let j = startIdx; j < frames.length; j += 1) {
+      const fj = frames[j];
+      if (fj.t - startT > 1.05) break;
+      const b = fj.b;
+      if (Array.isArray(b) && b.length >= 3) {
+        sawBall = true;
+        if (b[1] <= 34) {
+          reachedFront = true;
+          break;
+        }
+      }
+    }
+    return { sawBall, reachedFront };
+  };
+
+  // 2. 尋找真實擊球時間點（局部峰值＋最小冷卻 0.95 秒＋發球前拍地嚴格過濾）
   const rawHits = [];
-  const SWING_THRESH = 4.4;
+  const SWING_THRESH = 4.6;
   let lastHitT = -99;
   let lastHitter = null;
 
@@ -410,27 +494,55 @@ export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
 
     const hitter = isP1Peak && (!isP2Peak || f.s1 >= f.s2) ? 1 : 2;
     const peakSpeed = hitter === 1 ? f.s1 : f.s2;
-    if (lastHitter === hitter && peakSpeed < SWING_THRESH * 1.4) continue;
+    if (lastHitter === hitter && peakSpeed < SWING_THRESH * 1.45) continue;
 
     const fromPos = hitter === 1 ? f.p1 : f.p2;
     if (!fromPos) continue;
+
+    // 過濾 1：發球前低手拍波落地（手腕低於髖部下緣且雙方沒有實戰跑動）
+    const wristHeightRatio = hitter === 1 ? f.wh1 : f.wh2;
+    const activeMotion = hasActiveRallyMotionAfter(i, 1.25);
+    if (typeof wristHeightRatio === 'number' && wristHeightRatio < 0.50 && !activeMotion) {
+      continue;
+    }
+
+    // 過濾 2：死球靜止過濾（若揮拍後 1.25 秒雙方完全沒跑動，且也沒有真實壁球飛向前牆，視為死球／熱身拍波）
+    const ballFlight = hasRealBallFrontWallFlight(i);
+    if (!activeMotion && !ballFlight.reachedFront) {
+      continue;
+    }
+    // 若此段有偵測到真實壁球，但球完全留在中後場拍地沒飛向前牆，直接濾除假球路
+    if (ballFlight.sawBall && !ballFlight.reachedFront) {
+      continue;
+    }
+
     rawHits.push({ idx: i, t: f.t, hitter, fromPos, speed: peakSpeed });
     lastHitT = f.t;
     lastHitter = hitter;
   }
 
-  // 3. 依「下一拍對手真實接球位置」精準重建每一拍的 3D 球路與球種！
+  // 3. 依「真實壁球前牆撞擊點」與「下一拍對手真實接球位置」精準重建每一拍的 3D 球路與球種！
   const shots = rawHits.map((hit, k) => {
     const nextHit = rawHits[k + 1];
     let targetPos = null;
 
     if (nextHit && nextHit.hitter !== hit.hitter && nextHit.t - hit.t <= 3.5) {
-      // 直接使用對手下一拍真實擊球位置作為真實落點！
       targetPos = nextHit.fromPos;
     } else {
-      // 若為回合最後一拍，取 0.85 秒後對手衝刺到的位置
       const lookFrame = frames.find((fr) => fr.t >= hit.t + 0.85) || frames[frames.length - 1];
       targetPos = hit.hitter === 1 ? lookFrame?.p2 : lookFrame?.p1;
+    }
+
+    // 嘗試從真實壁球偵測中找出此拍最貼近前牆的撞擊高度與橫向位置
+    let realWallBall = null;
+    for (let j = hit.idx; j < frames.length; j += 1) {
+      const fj = frames[j];
+      if (fj.t - hit.t > 1.1) break;
+      if (Array.isArray(fj.b) && fj.b.length >= 3 && fj.b[1] <= 24) {
+        if (!realWallBall || fj.b[1] < realWallBall[1]) {
+          realWallBall = fj.b;
+        }
+      }
     }
 
     const from = hit.fromPos;
@@ -438,27 +550,28 @@ export function buildDeepAnalysisFromTimeline(rawTimeline = []) {
     const isServe = k === 0 && from.y >= 80 && from.y <= 118 && (from.x <= 30 || from.x >= 70);
 
     let shotType = 'Drive';
-    let wallZ = 1.9;
+    let wallZ = realWallBall ? Math.max(0.55, Math.min(4.3, realWallBall[2])) : 1.9;
     if (isServe) {
       shotType = 'Serve';
-      wallZ = 2.85;
-    } else if (bounce.y < 52) {
+      if (!realWallBall) wallZ = 2.85;
+    } else if (bounce.y < 52 || (realWallBall && realWallBall[2] < 1.05)) {
       shotType = 'Drop';
-      wallZ = 0.85;
+      if (!realWallBall) wallZ = 0.85;
     } else if (Math.abs(from.x - bounce.x) > 34) {
       shotType = 'Cross-Court';
-      wallZ = 2.15;
+      if (!realWallBall) wallZ = 2.15;
     } else if (from.y >= 52 && from.y <= 92 && hit.speed >= 6.5) {
       shotType = 'Volley';
-      wallZ = 1.45;
-    } else if (bounce.y > 125 && hit.speed < 5.5) {
+      if (!realWallBall) wallZ = 1.45;
+    } else if ((realWallBall && realWallBall[2] > 3.1) || (bounce.y > 125 && hit.speed < 5.5)) {
       shotType = 'Lob';
-      wallZ = 3.45;
+      if (!realWallBall) wallZ = 3.45;
     }
 
     const dy1 = Math.max(1, from.y - 2);
     const dy2 = Math.max(1, bounce.y - 2);
-    const wallX = Math.max(6, Math.min(94, (from.x * dy2 + bounce.x * dy1) / (dy1 + dy2)));
+    const fallbackWallX = Math.max(6, Math.min(94, (from.x * dy2 + bounce.x * dy1) / (dy1 + dy2)));
+    const wallX = realWallBall ? Math.max(4, Math.min(96, realWallBall[0])) : fallbackWallX;
 
     return {
       id: `deep_${k}_${Math.round(hit.t * 100)}`,
